@@ -638,6 +638,7 @@
     }
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
     items.push({ key: 'tie', name: m.tieOpt ? `螺桿 ${m.tieOpt.code} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長約 ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
+    items.push({ key: 'platenut', name: '盤帽（墊板＋螺帽）', spec: m.tieOpt ? `配螺桿 Ø${m.tieOpt.dia}` : '配繫桿', qty: L.quantities.ties * 2, unit: '個', note: `每支螺桿兩端各 1${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
     const n = Math.max(1, Math.round(nQty || 1));
     items.forEach((it) => { it.total = typeof it.qty === 'number' ? it.qty * n : it.qty; });
     return { items, nQty: n };

@@ -219,7 +219,7 @@
           }).join('') : '<tr><td colspan="6">單支上頂樑，無搭接</td></tr>'}</table>`;
       }
       lh += `<table class="t"><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr>${rules.map((x) => `<tr><td>${x.group}</td><td>${esc(x.label)}</td><td>${esc(x.detail)}</td><td>${ST[x.status]}</td></tr>`).join('')}</table>`;
-      lh += `<p>上頂樑每面 ${L.secZ.length} 列，距底 ${L.secZ.map((z) => n2(z, 0)).join('、')} mm。<br>直立蜂巢鋼每面 ${L.priX.length} 支，距牆端 ${L.priX.map((x) => n2(x, 0)).join('、')} mm，長 ${L.pri.pieces.map((q) => 'BB' + q).join('+')}${L.splicesPerBeam ? `（續接 ${L.splicesPerBeam} 處，${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec}）` : ''}。<br>螺桿沿每支蜂巢鋼 ${L.levels} 支，距底 ${L.tieZ.map((z) => n2(z, 0)).join('、')} mm，避開上頂樑列。</p>`;
+      lh += `<p>上頂樑每面 ${L.secZ.length} 列，距底 ${L.secZ.map((z) => n2(z, 0)).join('、')} mm。<br>直立蜂巢鋼每面 ${L.priX.length} 支，距牆端 ${L.priX.map((x) => n2(x, 0)).join('、')} mm，長 ${L.pri.pieces.map((q) => 'BB' + q).join('+')}${L.splicesPerBeam ? `（續接 ${L.splicesPerBeam} 處，${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec}）` : ''}。<br>螺桿沿每支蜂巢鋼 ${L.levels} 支，距底 ${L.tieZ.map((z) => n2(z, 0)).join('、')} mm，避開上頂樑列，穿過蜂巢鋼中央 50 mm 連續縫（螺桿高度不受孔位限制），兩端以盤帽（墊板＋螺帽）鎖固。</p>`;
       pages.push(lh);
     } else {
     let lh = head('六、上頂樑搭接及繫桿配置檢核');

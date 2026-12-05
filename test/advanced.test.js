@@ -105,4 +105,7 @@ assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
 assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);
 assert.ok(wb.brace.z % 100 === 0 && wb.brace.z >= 0.67 * wb.L.H - 1);
 
+// 盤帽 = 螺桿 × 2（柱、牆）
+[m, w0].forEach((mm) => { const it = A.bom(mm, 1).items; assert.strictEqual(it.find((x) => x.key === 'platenut').qty, it.find((x) => x.key === 'tie').qty * 2); });
+
 console.log('advanced engine tests passed');

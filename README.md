@@ -2,7 +2,7 @@
 
 部門內部使用之進階版（私有儲存庫）。行動版另置於公開儲存庫 `FormworkClaculation-C`。
 
-`core/` 為行動版之計算模組副本（目前同步至公開儲存庫 commit 8618702）（`calc.js`、`materials.js`、`design.js`、`layout.js`、`draw.js`、`zoom.js`、`watermark.js`）；行動版更新計算規則時，須同步更新此資料夾。
+`core/` 為行動版之計算模組副本（目前同步至公開儲存庫 commit 3a74c66）（`calc.js`、`materials.js`、`design.js`、`layout.js`、`draw.js`、`zoom.js`、`watermark.js`）；行動版更新計算規則時，須同步更新此資料夾。
 
 開啟方式：不需伺服器，直接以瀏覽器開啟 `index.html` 即可（可放在部門共用資料夾或打包 zip 傳送）；或 `npm start` 後瀏覽 `http://localhost:8000/`。
 
