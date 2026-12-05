@@ -53,10 +53,18 @@ assert.strictEqual(mi.L.tieMode, 'inside');
 assert.ok(mi.rules.filter((r) => r.key.startsWith('tieclash')).every((r) => r.status === 'ok'));
 assert.ok(A.bom(mi, 1).items.some((it) => it.key === 'pvc'));
 
-// 柱角斜撐：預設可調斜撐桿列入數量表；手動指定過高之主墊條層 → 超出適用長度 NG
-assert.ok(m.brace && m.brace.model);
-assert.ok(b.items.some((it) => it.key === 'brace') && b.items.some((it) => it.key === 'bracePin'));
-const mb = A.solve(A.DEFAULTS, { braceZ: m.L.priZ[m.L.priZ.length - 1] });
+// 柱角斜撐：預設依高度自動（8.5 m 柱可調斜撐桿撐不到 67% → 蜂巢鋼斜撐），列入數量表
+assert.strictEqual(m.brace.type, 'bb');
+assert.ok(m.brace.reach && m.brace.z >= 0.67 * m.L.H);
+assert.ok(m.brace.adjLen >= 285 && m.brace.adjLen <= 450);
+const bolt = b.items.find((it) => it.key === 'braceBolt');
+assert.strictEqual(bolt.qty, m.brace.n * (2 + m.brace.bbPieces.length - 1) * 4);
+assert.ok(b.items.some((it) => it.key === 'braceAdj') && b.items.some((it) => it.key === 'bracePin'));
+assert.ok(m.items.find((x) => x.key === 'brace').book === false);
+// 可調斜撐桿撐不到目標高度 → 警示；手動接最上層 → 超出長度 NG
+const ma = A.solve({ ...A.DEFAULTS, braceType: 'adj' });
+assert.strictEqual(ma.rules.find((r) => r.key === 'braceHt').status, 'warn');
+const mb = A.solve({ ...A.DEFAULTS, braceType: 'adj' }, { braceZ: m.L.priZ[m.L.priZ.length - 1] });
 assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
 
 // 報告編號格式

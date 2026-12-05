@@ -29,7 +29,8 @@
       ['載重係數', m.factor], ['設計側壓力 Pmax (kPa)', rd(m.pd)], ['設計側壓力 (tf/m²)', rd(m.pd / 9.80665, 3)], ['hc (m)', rd(r.hc)], [],
       ['主墊條配置', m.pDist ? `依實際側壓分佈（上限 ${m.s2cap} mm）` : '全高 Pmax'],
       ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
-      ['柱角斜撐', m.brace && m.brace.top ? `${m.brace.model ? m.brace.model.tube : '超出適用長度'} × ${m.brace.n}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端第 ${m.brace.level + 1} 層` : '不設'],
+      ['柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端第 ${m.brace.level + 1} 層（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
+      ['斜撐設計風壓 (kPa) / Fy (MPa)', m.brace ? `${inp.braceWind} / ${inp.braceFy}` : ''],
       ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，等級 ${inp.plyGrade}`],
       ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],
       ['次墊條間距 s1 (mm，實際最大)', rd(L.s1act, 0)], ['主墊條間距 s2 (mm，實際最大)', rd(L.s2act, 0)], ['繫桿間距 s3 (mm)', rd(L.s3act, 0)],
@@ -47,6 +48,9 @@
     const t = res.tie;
     chk.push(['繫桿', m.tieOpt ? m.tieOpt.label : '自訂', '', t.label || '', '', '', rd(t.force, 2), t.capacity ? rd(t.capacity, 2) : '', 'kN', t.capacity ? rd(t.ratio * 100, 1) : '',
       '', '', '', '', '', '', '', t.capacity ? rd(t.ratio * 100, 1) : '', t.capacity ? ST[A.statusOf(t.ratio, m.warn)] : '未檢核']);
+    const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
+    if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `風壓 ${bk.check.wind} kPa，Hb = ${rd(bk.check.Hb, 2)} kN`, rd(bk.len, 0), '',
+      rd(bk.check.P, 2), rd(bk.check.Pa, 2), 'kN', rd(bk.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(bk.check.ratio * 100, 1), ST[A.statusOf(bk.check.ratio, m.warn)]]);
     chk.push([], ['配置規則檢核'], ['類別', '項目', '說明', '判定']);
     m.rules.forEach((x) => chk.push([x.group, x.label, x.detail, ST[x.status]]));
     chk.push([], ['整體判定', ST[m.overall]]);

@@ -46,6 +46,7 @@
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceN: num('braceN') || 4, braceAng: num('braceAng') || 60,
+      braceHt: num('braceHt') || 67, braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
       s3: num('s3'), tieType: $('tieType').value, tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
@@ -150,7 +151,7 @@
         ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
       <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>
         <span>主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm</span>
-        <span>繫桿${m.isWall ? '' : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.model ? `・斜撐 ${m.brace.model.tube} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
+        <span>繫桿${m.isWall ? '' : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.top ? `・${m.brace.label} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
   }
 
   const deflTxt = (mb) => [mb.defl.abs > 0 ? `≤ ${mb.defl.abs} mm` : '', mb.defl.ratio > 0 ? (mb.defl.cant ? `2a/${mb.defl.base}` : `L/${mb.defl.ratio}`) : ''].filter(Boolean).join('、');
@@ -163,7 +164,14 @@
     h += m.res.members.map((mb) => `<tr><td>${mb.label}<br><small>${mb.tribLabel}，${mb.supportLabel}</small></td><td>${mb.sec.name}</td><td>${fmt(mb.L, 0)}</td><td>${fmt(mb.w, 2)}</td>
       <td>${cell(mb.bend, mb.rb)}</td><td>${cell(mb.shear, mb.rv)}</td><td>${fmt(mb.delta, 2)} / ${fmt(mb.deltaAllow, 2)}<small>（${deflTxt(mb)}）</small><br>${pct(mb.rd)}</td><td>${TAG[st(mb.ratio)]}</td></tr>`).join('');
     const t = m.res.tie;
-    h += `<tr><td>繫桿${t.label ? `<br><small>${t.label}</small>` : ''}</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : '½·'}p·h·b（h = ${fmt(t.trib, 0)}、b = ${fmt(t.width, 0)} mm）= ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr></tbody>`;
+    h += `<tr><td>繫桿${t.label ? `<br><small>${t.label}</small>` : ''}</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : '½·'}p·h·b（h = ${fmt(t.trib, 0)}、b = ${fmt(t.width, 0)} mm）= ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr>`;
+    const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
+    if (bk) {
+      const k = bk.check;
+      h += `<tr><td>斜撐軸壓<br><small>${esc(bk.label)}，L = ${fmt(bk.len, 0)}、θ = ${bk.ang}°（不列入計算書）</small></td><td>P = H<sub>b</sub> / cosθ<br><small>風壓 ${fmt(k.wind, 2)} kPa × 寬 ${fmt(k.bw, 0)} × 模板高，合力 F = ${fmt(k.Fh, 2)} kN 作用於距地 ${fmt(k.arm, 0)}；H<sub>b</sub> = F·${fmt(k.arm, 0)}/${fmt(bk.h + 100, 0)} = ${fmt(k.Hb, 2)} kN</small></td>
+        <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${bk.cap.parts.map((q) => `${esc(q.name)}：KL/r = ${fmt(q.KLr, 0)}，F<sub>a</sub> = ${fmt(q.Fa, 1)} MPa，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}（F<sub>y</sub> = ${k.Fy} MPa，AISC-ASD89，取小者）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
+    h += '</tbody>';
     $('chkTable').innerHTML = h;
     $('badge').textContent = OVERALL[m.overall]; $('badge').className = `badge ${m.overall}`;
     $('ruleTable').innerHTML = `<thead><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr></thead><tbody>${
@@ -317,15 +325,19 @@
     } else if (sel.k === 'brace') {
       const b = m.brace;
       title = '柱角斜撐';
-      h += `<label>斜撐<select data-field="braceType">${opt([['none', '不設'], ['adj', '實固可調斜撐桿']], inp.braceType)}</select></label>`;
+      h += `<label>斜撐型式<select data-field="braceType">${opt([['auto', '依高度自動'], ['adj', '實固可調斜撐桿'], ['bb', '蜂巢鋼斜撐（兩端調整器）'], ['none', '不設']], inp.braceType)}</select></label>`;
       if (b) {
-        h += `<label>上端接主墊條層<select data-act-input="braceLevel">${b.cands.slice().reverse().map((c) => `<option value="${c.z}" ${b.top && c.z === b.z ? 'selected' : ''}>第 ${c.i + 1} 層 z=${Math.round(c.z)}　L=${(c.len / 1000).toFixed(2)} m ${c.model ? c.model.tube : '（超出範圍）'}</option>`).join('')}</select></label>
+        h += `<label>上端接主墊條層<select data-act-input="braceLevel">${b.cands.slice().reverse().map((c) => `<option value="${c.z}" ${b.top && c.z === b.z ? 'selected' : ''}>第 ${c.i + 1} 層 z=${Math.round(c.z)}（${Math.round(c.z / L.H * 100)}%）L=${(c.len / 1000).toFixed(2)} m ${c.adj ? '可調' : ''}${c.bb ? (c.adj ? '／' : '') + '蜂巢鋼' : ''}${c.adj || c.bb ? '' : '超出範圍'}</option>`).join('')}</select></label>
           <div class="btns"><button type="button" data-act="braceAuto" ${b.manual ? '' : 'disabled'}>自動選層</button></div>
+          <label>斜撐上端高度 ≥ 模板高 (%)<input type="number" step="5" min="30" max="95" data-field="braceHt" value="${inp.braceHt}" /></label>
           <label>斜撐與地面夾角 (°)<input type="number" step="5" min="40" max="70" data-field="braceAng" value="${inp.braceAng}" /></label>
           <label>每柱支數<input type="number" step="1" min="2" max="8" data-field="braceN" value="${inp.braceN}" /></label>
-          ${b.top ? `<table class="ptable kv"><tr><td>上端高度（自地面）</td><td>${Math.round(b.h)} mm</td></tr><tr><td>斜撐長</td><td>${(b.len / 1000).toFixed(2)} m</td></tr><tr><td>水平距</td><td>${Math.round(b.d)} mm</td></tr><tr><td>型號</td><td>${b.model ? `${b.model.tube}（${b.model.min / 1000}～${b.model.max / 1000} m）` : '超出適用範圍'}</td></tr></table>` : ''}
-          ${m.rules.filter((r) => r.key === 'brace').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}
-          <p class="hint">上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1（膨脹螺絲 by site）。</p>`;
+          ${b.top ? `<table class="ptable kv"><tr><td>型式</td><td>${esc(b.label)}</td></tr><tr><td>上端高度（自地面）</td><td>${Math.round(b.h)} mm</td></tr><tr><td>斜撐長</td><td>${(b.len / 1000).toFixed(2)} m</td></tr><tr><td>水平距</td><td>${Math.round(b.d)} mm</td></tr>
+            ${b.type === 'bb' && b.adjLen ? `<tr><td>調整器伸長</td><td>各約 ${Math.round(b.adjLen)} mm（285～450）</td></tr>` : ''}
+            ${b.check && b.cap ? `<tr><td>軸壓 P / Pa</td><td>${fmt(b.check.P, 2)} / ${fmt(b.check.Pa, 1)} kN <span class="pct ${A.statusOf(b.check.ratio, m.warn)}">${fmt(b.check.ratio * 100, 0)}%</span></td></tr>` : ''}</table>` : ''}
+          ${m.rules.filter((r) => r.group === '斜撐').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}
+          <label>設計風壓 (kPa)<input type="number" step="0.05" min="0" data-field="braceWind" value="${inp.braceWind}" /></label>
+          <p class="hint">上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1（膨脹螺絲 by site）。斜撐僅供垂直度調整，不列入計算書。</p>`;
       }
     }
     $('pTitle').textContent = title;

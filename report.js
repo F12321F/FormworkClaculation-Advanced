@@ -75,6 +75,12 @@
   function build(m, P, bom) {
     const inp = m.inp, r = m.r, L = m.L, res = m.res;
     const pages = [];
+    // 斜撐不列入計算書：排除斜撐規則與數量
+    const rules = m.rules.filter((x) => x.book !== false);
+    const items = bom.items.filter((it) => !String(it.key).startsWith('brace'));
+    const RANK = { ok: 0, warn: 1, ng: 2 };
+    const bookEdits = [...new Set(m.edits)].filter((e) => !/斜撐/.test(e));
+    const bookOverall = [...m.items.filter((x) => x.book !== false).map((x) => x.status), ...rules.map((x) => x.status)].reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'ok');
     const elName = m.isWall ? '牆模' : '柱模';
     const head = (t) => `<div class="rh"><span>DESIGN CALCULATION SHEET</span><span>${esc(P.name || '')}${P.item ? '　' + esc(P.item) : ''}</span></div><h2>${t}</h2>`;
     const dimTxt = m.isWall ? `牆長 ${n2(inp.B)} m × 牆厚 ${n2(inp.D)} m × H ${n2(inp.htotal)} m` : `柱 ${n2(inp.B)} m × ${n2(inp.D)} m × H ${n2(inp.htotal)} m`;
@@ -95,7 +101,7 @@
     // 目錄
     const toc = ['一、設計參考', '二、設計條件', '三、材料性質及容許應力表', '四、側壓力計算（ACI 347R-14）', '五、構件檢核',
       '　　5-1 合板（面板）', '　　5-2 次墊條（上頂樑）', '　　5-3 主墊條（蜂巢鋼）', '　　5-4 繫桿', '　　5-5 次墊條端部懸臂',
-      '六、上頂樑搭接、繫桿及斜撐配置檢核', '七、模板配置圖', '八、材料數量表', '九、檢核結果總表及結論'];
+      '六、上頂樑搭接及繫桿配置檢核', '七、模板配置圖', '八、材料數量表', '九、檢核結果總表及結論'];
     pages.push(`<h1 class="tc">— 目　錄 —</h1><ol class="toc">${toc.map((t) => `<li><span class="tl">${t}</span><span class="dots"></span><span class="pn"></span></li>`).join('')}</ol>`);
 
     // 一、二、三
@@ -124,9 +130,8 @@
       <tr><td>判定準則</td><td>使用率（實際 ÷ 容許）≦ ${Math.round(m.warn * 100)}% 為 OK；${Math.round(m.warn * 100)}%～100% 為 ⚠ 警示；&gt; 100% 為 NG</td></tr>
       <tr><td>主墊條配置</td><td>${m.pDist ? `依實際側壓分佈 p(z) = min(γ·深度, P<sub>max</sub>) 配置，上段間距放大（上限 ${m.s2cap} mm）；各構件取控制位置之局部壓力檢核` : `全高以 P<sub>max</sub> 均布檢核`}</td></tr>
       ${m.isWall ? '' : `<tr><td>柱箍繫桿位置</td><td>${L.tieMode === 'inside' ? `柱內（螺桿穿柱加 PVC 套管，避開上頂樑），每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支` : '柱外（螺桿走柱外，柱箍以兩端繫桿支承）'}</td></tr>`}
-      ${m.isWall ? '' : `<tr><td>柱角斜撐</td><td>${m.brace && m.brace.top ? `實固可調斜撐桿 ${m.brace.model ? m.brace.model.tube : '（超出適用長度）'} × ${m.brace.n} 支，夾角 ${m.brace.ang}°` : '不設'}</td></tr>`}
       <tr><td>報告編號</td><td>${esc(P.reportId || '')}</td></tr>
-      <tr><td>配置方式</td><td>${m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '程式自動配置'}</td></tr></table>`
+      <tr><td>配置方式</td><td>${bookEdits.length ? `手動修改（${bookEdits.join('、')}）` : '程式自動配置'}</td></tr></table>`
       + `<h2>三、材料性質及容許應力表</h2><table class="t"><tr><th>構件</th><th>斷面</th><th>I (cm⁴)</th><th>Z (cm³)</th><th>E (MPa)</th><th>容許值</th><th>單位重 (kg/m)</th></tr>
       ${secProps('合板（每 1 m 寬）', m.plywood)}${secProps('次墊條', m.secondary)}${secProps('主墊條', m.primary)}</table>
       <p>合板容許應力：依木構造規範表 4.6-1～4.6-3、4.6-6，跨距與面板纖維${m.dir === '90' ? '垂直（弱向）' : '平行（強向）'}，長期 Lfb = ${n2(m.allow.FbKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²、Lfr = ${n2(m.allow.FvKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²，${inp.plyTerm === 'short' ? '短期 = 2 × 長期，' : ''}採用 Fb = ${m.allow.FbKgf} kgf/cm² = ${n2(m.allow.Fb, 2)} MPa、Fv = ${m.allow.FvKgf} kgf/cm² = ${n2(m.allow.Fv, 3)} MPa、E = ${n2(m.allow.EKgf, 0)} kgf/cm² = ${n2(m.allow.E, 0)} MPa。<br>
@@ -175,7 +180,7 @@
     pages.push(mh);
 
     // 六、搭接及配置規則
-    let lh = head('六、上頂樑搭接、繫桿及斜撐配置檢核');
+    let lh = head('六、上頂樑搭接及繫桿配置檢核');
     if (m.secondary.lengths) {
       lh += `<p>上頂樑不可對接，僅能並排搭接（上段往面板中央側錯開 50 mm，不在同一垂直線）；每個搭接段內須有 2 排主墊條整寬壓住${m.isWall ? '' : '（柱模 X、Y 向主墊條上下錯開，斷面帶寬 2 × ' + m.primary.width + ' mm）'}。夾板垂直接縫上之錯開段以角木補強（by site，不計數量）。</p>`;
       lh += `<p>上頂樑分段（由下而上）：${L.sec.pieces.map((p, i) => `TB${p}（${n2(L.sec.starts[i], 0)}～${n2(L.sec.starts[i] + p, 0)}）`).join('、')}。</p>`;
@@ -187,25 +192,18 @@
         }).join('') : '<tr><td colspan="6">單支上頂樑，無搭接</td></tr>'}</table>`;
     } else lh += `<p>次墊條（${esc(m.secondary.name)}）無標準長度分段，不需搭接檢核。</p>`;
     if (L.tieMode === 'inside') lh += `<p>柱內繫螺桿穿柱（PVC 套管），距柱角位置：X 向 ${L.tieX.map((x) => n2(x, 0)).join('、')} mm；Y 向 ${L.tieY.map((x) => n2(x, 0)).join('、')} mm，須距上頂樑中心 ≥ 60 mm。</p>`;
-    if (m.brace && m.brace.top) {
-      const b = m.brace, BP = M.BRACE_PARTS;
-      lh += `<h3>柱角斜撐</h3><div class="eq">實固可調斜撐桿，每柱 ${b.n} 支，與地面夾角 θ = ${b.ang}°；上端接第 ${b.level + 1} 層主墊條（距模板底 ${n2(b.z, 0)} mm${b.manual ? '，手動指定' : ''}）<br>
-        上端高度（自地面，扣底座插銷 100 mm）h = 預澆置 ${n2(m.inp.prepour * 1000, 0)} + ${n2(b.z, 0)} − 100 = ${n2(b.h, 0)} mm<br>
-        斜撐長 L = h ÷ sin θ = ${n2(b.h, 0)} ÷ sin ${b.ang}° = <b>${n2(b.len / 1000, 2)} m</b>；水平距 d = h ÷ tan θ = ${n2(b.d, 0)} mm<br>
-        ${b.model ? `選用 ${b.model.tube}（適用 ${b.model.min / 1000}～${b.model.max / 1000} m）　${ST.ok}` : `超出可調斜撐桿適用範圍 ${b.minL / 1000}～${b.maxL / 1000} m　${ST.ng}`}<br>
-        配件：上端 ${BP.topSeat}＋六角插銷 ×${BP.topPins}；下端${BP.base}＋六角插銷 ×${BP.basePins}（膨脹螺絲 by site）</div>`;
-    }
-    lh += `<table class="t"><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr>${m.rules.map((x) => `<tr><td>${x.group}</td><td>${esc(x.label)}</td><td>${esc(x.detail)}</td><td>${ST[x.status]}</td></tr>`).join('')}</table>`;
+    lh += `<table class="t"><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr>${rules.map((x) => `<tr><td>${x.group}</td><td>${esc(x.label)}</td><td>${esc(x.detail)}</td><td>${ST[x.status]}</td></tr>`).join('')}</table>`;
     const f0 = L.faces[0];
     lh += `<p>次墊條位置（${esc(f0.label)}，距面板左緣 mm）：${f0.secX.map((x) => n2(x, 0)).join('、')}${L.faces[1] ? `；${esc(L.faces[1].label)}：${L.faces[1].secX.map((x) => n2(x, 0)).join('、')}` : ''}。<br>主墊條共 ${L.levels} 層，距模板底 ${L.priZ.map((z) => n2(z, 0)).join('、')} mm。</p>`;
     pages.push(lh);
 
     // 七、配置圖
-    const ev = E.elevation(m, f0.key, { hits: false });
-    const pv = E.plan(m, { hits: false });
+    // 斜撐僅供垂直度調整，不列入計算書（圖面、數量表、檢核表皆不含）
+    const ev = E.elevation(m, f0.key, { hits: false, noBrace: true });
+    const pv = E.plan(m, { hits: false, noBrace: true });
     let dh = head('七、模板配置圖') + `<div class="figwrap">${figSvg(ev, 'drawing big', wmText)}<div class="cap">圖 7-1　${m.isWall ? '牆模' : '柱模'}立面配置圖${m.isWall ? '' : `（${esc(f0.label)}${Math.abs(L.faces[0].width - L.faces[1].width) < 1 ? '，四面相同' : ''}）`}</div></div>`;
     if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) {
-      dh += `<div class="figwrap">${figSvg(E.elevation(m, L.faces[1].key, { hits: false }), 'drawing big', wmText)}<div class="cap">圖 7-1b　柱模立面配置圖（${esc(L.faces[1].label)}）</div></div>`;
+      dh += `<div class="figwrap">${figSvg(E.elevation(m, L.faces[1].key, { hits: false, noBrace: true }), 'drawing big', wmText)}<div class="cap">圖 7-1b　柱模立面配置圖（${esc(L.faces[1].label)}）</div></div>`;
     }
     dh += `<div class="figwrap">${figSvg(pv, 'drawing mid', wmText)}<div class="cap">圖 7-2　${m.isWall ? '牆模' : '柱模'}平面配置圖</div></div>`;
     pages.push(dh);
@@ -213,20 +211,20 @@
     // 八、數量表
     pages.push(head('八、材料數量表') + `<p>${elName}${P.item ? ' ' + esc(P.item) : ''}，每座數量 × ${bom.nQty} 座。數量為估算值，未計損耗、轉用及牆端模；夾板以裁切排版計算。</p>
       <table class="t"><tr><th style="width:6%">項次</th><th style="width:22%">材料名稱</th><th style="width:15%">規格</th><th style="width:9%">每座數量</th><th style="width:9%">總數量</th><th style="width:7%">單位</th><th>備註</th></tr>${
-      bom.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.spec)}</td><td>${it.qty}</td><td>${it.total}</td><td>${it.unit}</td><td class="l sm">${esc(it.note)}</td></tr>`).join('')}</table>`);
+      items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.spec)}</td><td>${it.qty}</td><td>${it.total}</td><td>${it.unit}</td><td class="l sm">${esc(it.note)}</td></tr>`).join('')}</table>`);
 
     // 九、總表及結論
     const rows = res.members.map((mb) => ({ label: mb.label, ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a)), ratio: mb.ratio }));
     if (t.capacity) rows.push({ label: '繫桿', ctrl: ['拉力', t.ratio], ratio: t.ratio });
-    const concl = m.overall === 'ok'
+    const concl = bookOverall === 'ok'
       ? `經檢核，各構件使用率均 ≦ ${Math.round(m.warn * 100)}%，且上頂樑搭接、夾板接縫及主墊條配置均符合規定，本模板配置可承受設計側壓力 ${n2(m.pd, 2)} kN/m²，結構安全無虞。`
-      : m.overall === 'warn'
+      : bookOverall === 'warn'
         ? `經檢核，各構件應力及變形均未超過容許值，惟部分項目使用率介於 ${Math.round(m.warn * 100)}%～100% 或配置建議未符合（標示 ⚠），施工時應確實依配置圖施作，必要時縮小間距以預留餘裕。`
         : '經檢核，有項目標示 NG（使用率 &gt; 100% 或配置規則不符），本配置不足以承受設計側壓力，須修改配置後重新檢核，不得依本配置施工。';
     pages.push(head('九、檢核結果總表及結論') + `<table class="t"><tr><th>項次</th><th>檢核項目</th><th>控制因素</th><th>使用率</th><th>判定</th></tr>${
       rows.map((x, i) => `<tr><td>${i + 1}</td><td>${x.label}</td><td>${x.ctrl[0]}</td><td>${n2(x.ratio * 100, 1)}%</td><td>${ST[A.statusOf(x.ratio, m.warn)]}</td></tr>`).join('')}
-      ${m.rules.map((x, i) => `<tr><td>${rows.length + i + 1}</td><td>${esc(x.label)}</td><td>${x.group}</td><td>-</td><td>${ST[x.status]}</td></tr>`).join('')}</table>
-      <h3>結論</h3><p class="concl ${m.overall}">${concl}</p>
+      ${rules.map((x, i) => `<tr><td>${rows.length + i + 1}</td><td>${esc(x.label)}</td><td>${x.group}</td><td>-</td><td>${ST[x.status]}</td></tr>`).join('')}</table>
+      <h3>結論</h3><p class="concl ${bookOverall}">${concl}</p>
       <p class="disc">註：本計算書由程式依輸入條件產生，僅供模板設計參考；實際施工應由專業技師依相關規範及現場條件檢核確認。</p>`);
     return pages;
   }

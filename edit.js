@@ -27,13 +27,13 @@
     };
   }
 
-  function drawCtx(m, swap) {
+  function drawCtx(m, swap, noBrace) {
     const inp = m.inp;
     return {
       isWall: m.isWall, B: (swap ? inp.D : inp.B) * 1000, D: (swap ? inp.B : inp.D) * 1000,
       prePour: Math.round(inp.prepour * 1000), Htotal: inp.htotal * 1000,
       tPly: m.t, dSec: m.secondary.depth, dPri: m.primary.depth, wPri: m.primary.width, names: names(m),
-      brace: m.brace && m.brace.top ? { ...m.brace, model: m.brace.model || { tube: '（超出適用長度）', min: m.brace.minL, max: m.brace.maxL } } : null,
+      brace: !noBrace && m.brace && m.brace.top ? { ...m.brace } : null,
     };
   }
 
@@ -48,7 +48,7 @@
     const fi = Math.max(0, L.faces.findIndex((f) => f.key === faceKey));
     const f = L.faces[fi];
     const Lv = fi === 0 ? L : { ...L, faces: [f, ...L.faces.filter((_, k) => k !== fi)], tieX: L.tieY || L.tieX, tieY: L.tieX };
-    const c = drawCtx(m, fi === 1);
+    const c = drawCtx(m, fi === 1, o.noBrace);
     const title = m.isWall ? '牆模立面配置圖' : `柱模立面配置圖（${f.label}，面寬 ${Math.round(f.width)}）`;
     const ev = DR.elevation(Lv, { ...c, title });
     if (o.hits === false) return ev;
@@ -124,7 +124,7 @@
 
   /** 平面圖 */
   function plan(m, o = {}) {
-    const L = m.L, c = drawCtx(m, false);
+    const L = m.L, c = drawCtx(m, false, o.noBrace);
     const pv = DR.plan(L, { ...c, title: m.isWall ? '牆模平面配置圖' : '柱模平面配置圖' });
     if (o.hits === false) return pv;
     const t = c.tPly, ds = c.dSec, dp = c.dPri, priLen = L.pri.total, sel = o.sel || {};
