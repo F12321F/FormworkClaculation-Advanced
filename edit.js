@@ -87,6 +87,8 @@
       const bxA = W + c.dSec + c.dPri, zA = c.brace.z + c.wPri;
       braceLine = [bxA, -zA, bxA + c.brace.d, c.prePour - 100];
       s += `<line x1="${r1(braceLine[0])}" y1="${r1(braceLine[1])}" x2="${r1(braceLine[2])}" y2="${r1(braceLine[3])}" class="hit hitline" data-k="brace" stroke-width="${r1(fs * 0.9)}"><title>柱角斜撐（點選修改）</title></line>`;
+      const hb = fs * 0.9;
+      s += hit(braceLine[2] - hb, c.prePour - hb, 2 * hb, 2 * hb, { k: 'bracebase' }, '斜撐底座（左右拖曳設定水平距）').replace('class="hit"', 'class="hit basehit"');
     }
     s += '</g>';
 

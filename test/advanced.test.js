@@ -67,6 +67,12 @@ assert.strictEqual(ma.rules.find((r) => r.key === 'braceHt').status, 'warn');
 const mb = A.solve({ ...A.DEFAULTS, braceType: 'adj' }, { braceZ: m.L.priZ[m.L.priZ.length - 1] });
 assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
 
+// 指定斜撐水平距：長度 = hypot(h, d)、夾角 = atan2(h, d)；夾角 > 75° 警示
+const md = A.solve({ ...A.DEFAULTS, braceD: 1500 });
+assert.ok(Math.abs(md.brace.len - Math.hypot(md.brace.h, 1500)) < 1e-6 && md.brace.d === 1500);
+assert.ok(md.brace.ang > 75 && md.rules.some((r) => r.key === 'braceAng' && r.status === 'warn'));
+assert.ok(Math.abs(md.brace.check.P - md.brace.check.Hb / Math.cos(md.brace.angRad)) < 1e-9);
+
 // 報告編號格式
 assert.ok(/^SC-\d{8}-[0-9A-Z]{7}$/.test(A.reportId({ inp: A.DEFAULTS })));
 

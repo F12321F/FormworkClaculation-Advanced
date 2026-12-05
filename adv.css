@@ -153,6 +153,7 @@ svg text { fill: var(--fg); font-family: system-ui, "Noto Sans TC", "Microsoft J
 .hit { fill: transparent; stroke: none; cursor: pointer; }
 .hit:hover { fill: var(--accent); fill-opacity: .18; }
 .hit[data-k="pri"] { cursor: ns-resize; }
+.hit[data-k="bracebase"] { cursor: ew-resize; fill: #ea580c; fill-opacity: .15; }
 .hit[data-k="ply"]:hover { fill-opacity: .06; }
 .hit.hitline { stroke: transparent; fill: none; pointer-events: stroke; }
 .hit.hitline:hover { stroke: var(--accent); stroke-opacity: .25; }
