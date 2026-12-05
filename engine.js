@@ -25,7 +25,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceN: 4, braceAng: 60, braceHt: 67, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', tieCap: 0, support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -55,7 +55,8 @@
     }
     const warn = Math.min(1, Math.max(0.5, (inp.warnPct || 90) / 100));
     const steel = { Fy: inp.steelFy, E: inp.steelE };
-    const tieOpt = M.TIE_RODS.find((x) => x.key === inp.tieType) || null;
+    const tieBase = M.TIE_RODS.find((x) => x.key === inp.tieType) || null;
+    const tieOpt = tieBase ? M.tieWith(tieBase, inp.nutType || 'WN-92P') : null;
     const tieCap = tieOpt ? tieOpt.safeKN : (inp.tieCap || 0);
     const tieShare = isWall || inside ? 1 : 0.5;
 
@@ -492,7 +493,7 @@
           detail: bad.length ? `螺桿 ${bad.map(Math.round).join('、')} mm 與上頂樑距離 < 60 mm` : `螺桿位置 ${ts.map(Math.round).join('、')} mm（距柱角）` });
       });
     }
-    // 4. 最底層主墊條距模板底
+    // 4. 最底層主墊條距模板底（柱）
     const b0 = L.priZ[0], bMin = m.inp.botMin || 0, bMax = m.inp.botMax || Infinity;
     out.push({ key: 'bottom', group: '主墊條', label: '最底層主墊條距模板底', status: b0 >= bMin && b0 <= bMax ? 'ok' : 'warn',
       detail: `${Math.round(b0)} mm（建議 ${bMin}～${bMax} mm，防止漏漿）` });
@@ -506,6 +507,8 @@
     out.push({ key: 'overlap', group: '主墊條', label: '主墊條層間淨距／範圍', status: over.length || outZ.length ? 'ng' : 'ok',
       detail: over.length ? `距底 ${over.join('、')} mm 與下層主墊條斷面重疊` : outZ.length ? `距底 ${outZ.map(Math.round).join('、')} mm 超出模板` : `${L.levels} 層，斷面無重疊` });
     }
+    // 盤帽型號：指定型號無此規格時改用另一型號
+    if (m.tieOpt && m.tieOpt.swapped) out.push({ key: 'nutswap', group: '繫桿', label: '盤帽型號', status: 'warn', detail: `${m.inp.nutType} 無 ${m.tieOpt.thread} Ø${m.tieOpt.dia} 規格，改用 ${m.tieOpt.plate.code}（安全荷重 ${m.tieOpt.plate.safe.toLocaleString()} kgf）` });
     // 柱角斜撐（僅 App 檢核，不列入計算書：book = false）
     if (m.brace) {
       const b = m.brace;
@@ -646,7 +649,8 @@
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
     items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長約 ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
     const plate = m.tieOpt && m.tieOpt.plate;
-    items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * 2, unit: '個', note: `每支螺桿兩端各 1${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
+    if (m.tieOpt && !plate && m.tieOpt.nutAlt) items.push({ key: 'platenut', name: '螺母＋墊板', spec: m.tieOpt.nutAlt, qty: L.quantities.ties * 2, unit: '組', note: '每支螺桿兩端各 1，墊板 by site' });
+    else items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * 2, unit: '個', note: `每支螺桿兩端各 1${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
     const n = Math.max(1, Math.round(nQty || 1));
     items.forEach((it) => { it.total = typeof it.qty === 'number' ? it.qty * n : it.qty; });
     return { items, nQty: n };

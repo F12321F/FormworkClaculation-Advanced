@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceN: num('braceN') || 4, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0, braceSp: num('braceSp') || 2400, braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
-      s3: num('s3'), tieType: $('tieType').value, tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -393,11 +393,12 @@
     } else if (sel.k === 'tie') {
       title = '繫桿';
       h += `<label>繫桿<select data-field="tieType">${opt(TIE_ITEMS, inp.tieType)}</select></label>
+        <label>盤帽<select data-field="nutType">${opt([['WN-92P', 'WN-92P（底板 118×118）'], ['WN-94', 'WN-94（底板 100）']], inp.nutType)}</select></label>
         ${inp.tieType === 'custom' ? `<label>自訂容許拉力 (kN)<input type="number" data-field="tieCap" value="${inp.tieCap || ''}" /></label>` : ''}
         ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）']], inp.tieMode)}</select></label>`}
         ${m.isWall || inp.tieMode === 'inside' ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
         ${L.tieMode === 'inside' ? `<p class="hint">穿柱螺桿距柱角：X 向 ${L.tieX.map(Math.round).join('、')}；Y 向 ${L.tieY.map(Math.round).join('、')} mm（自動避開上頂樑）。</p>` : ''}
-        ${m.tieOpt ? `<p class="hint">安全荷重 = min(螺桿 ${m.tieOpt.rod.toLocaleString()}, ${m.tieOpt.plate ? `盤帽 ${m.tieOpt.plate.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia} ${m.tieOpt.plate.safe.toLocaleString()}` : '盤帽另洽'}) = ${m.tieOpt.safeKgf.toLocaleString()} kgf${m.tieOpt.byNut ? '（受盤帽控制）' : ''}；盤帽與螺桿須同為珠牙或同為鋼筋牙。</p>` : ''}
+        ${m.tieOpt ? `<p class="hint">安全荷重 = ${m.tieOpt.plate ? `min(螺桿 ${m.tieOpt.rod.toLocaleString()}, 盤帽 ${m.tieOpt.plate.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia} ${m.tieOpt.plate.safe.toLocaleString()})` : `螺桿 ${m.tieOpt.rod.toLocaleString()}`} = ${m.tieOpt.safeKgf.toLocaleString()} kgf${m.tieOpt.byNut ? '（受盤帽控制）' : ''}${m.tieOpt.test ? `；螺桿依試驗報告：破壞荷重 ${m.tieOpt.test.breaking.toLocaleString()} kgf ÷ 安全係數 ${m.tieOpt.test.sf}` : ''}${!m.tieOpt.plate && m.tieOpt.nutAlt ? `；配 ${m.tieOpt.nutAlt}` : ''}${m.tieOpt.swapped ? `；⚠ ${inp.nutType} 無此規格，改用 ${m.tieOpt.plate.code}` : ''}。盤帽與螺桿須同為珠牙或同為鋼筋牙。</p>` : ''}
         <p>拉力 T = ${fmt(m.res.tie.force, 2)} kN（${esc(m.res.tie.label || '最大負擔層')}），容許 ${fmt(m.tieCap, 1)} kN</p>${itemRow('tie')}
         ${m.rules.filter((r) => r.group === '繫桿').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}`;
     } else if (sel.k === 'brace') {
