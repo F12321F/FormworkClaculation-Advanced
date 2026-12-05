@@ -1,0 +1,469 @@
+/* 進階版主程式：輸入 → 求解 → 圖面（點選／拖曳修改）→ 檢核、數量、計算書、Excel */
+(function () {
+  'use strict';
+  const C = window.FormworkCalc, M = window.FormworkMaterials, A = window.FormworkAdv;
+  const E = window.FormworkEdit, WM = window.FormworkWatermark, Z = window.FormworkZoom;
+  const RP = window.FormworkReport, XL = window.FormworkXlsx;
+  WM.overlay();
+
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '—');
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const TAG = { ok: '<span class="st ok">OK</span>', warn: '<span class="st warn">⚠ 警示</span>', ng: '<span class="st ng">NG</span>' };
+  const OVERALL = { ok: '全部 OK', warn: '⚠ 有項目接近上限', ng: '有項目 NG' };
+
+  // ------------------------------------------------------------ 表單初始化
+  const fill = (sel, items) => { sel.innerHTML = items.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); };
+  fill($('chemistry'), Object.entries(C.CHEMISTRY).map(([k, v]) => [k, `${v.label}（Cc = ${v.cc}）`]));
+  fill($('plySize'), M.PLYWOOD_SIZES.map((s) => [s.key, s.label]));
+  fill($('plyThk'), M.PLYWOOD_THICKNESS.map((t) => [t, `${t} mm${t === 18 ? '（六分）' : t === 15 ? '（五分）' : ''}`]));
+  fill($('secType'), M.SECONDARY_OPTIONS.map((o) => [o.key, o.label]));
+  fill($('priType'), M.PRIMARY_OPTIONS.map((o) => [o.key, o.label]));
+  const TIE_ITEMS = [...M.TIE_RODS.map((t) => [t.key, `${t.label}　${t.safeKgf.toLocaleString()} kgf`]), ['custom', '自訂容許拉力']];
+  fill($('tieType'), TIE_ITEMS);
+  $('secType').value = 'TopBeam'; $('priType').value = 'BaseBeam'; $('tieType').value = 'TR17';
+  $('projDate').value = new Date().toISOString().slice(0, 10);
+  function syncTube() {
+    const opt = M.SECONDARY_OPTIONS.find((o) => o.key === $('secType').value);
+    $('secThkRow').hidden = !opt.tube;
+    if (opt.tube) {
+      const prev = parseFloat($('secThk').value), list = M.TUBE_THICKNESS[opt.tube];
+      fill($('secThk'), list.map((t) => [t, `${t.toFixed(1)} mm`]));
+      $('secThk').value = list.includes(prev) ? prev : (opt.tube === 50 ? 2.3 : 3.2);
+    }
+  }
+  syncTube();
+
+  const elementType = () => document.querySelector('input[name=element]:checked').value;
+  const num = (id) => parseFloat($(id).value);
+  function readInputs() {
+    return {
+      element: elementType(), B: num('B'), D: num('D'), htotal: num('htotal'), prepour: num('prepour') || 0,
+      rate: num('rate'), temp: num('temp'), density: num('density'), chemistry: $('chemistry').value, hydro: $('hydro').checked,
+      factor: num('factor') || 1, plySize: $('plySize').value, plyThk: +$('plyThk').value, plyOrient: $('plyOrient').value,
+      plyGrade: $('plyGrade').value, plyTerm: $('plyTerm').value, secType: $('secType').value, secThk: num('secThk'),
+      s1auto: $('s1auto').checked, s1: num('s1'), priType: $('priType').value, s2auto: $('s2auto').checked,
+      s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
+      s3: num('s3'), tieType: $('tieType').value, tieCap: num('tieCap') || 0, support: $('support').value,
+      plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
+      stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
+    };
+  }
+  function readProject() {
+    const v = (id) => $(id).value.trim();
+    return {
+      name: v('projName'), sub: v('projSub'), client: v('projClient'), designer: v('projDesigner'), item: v('projItem'),
+      qty: Math.max(1, Math.round(num('projQty') || 1)), date: v('projDate'), rev: v('projRev'),
+      calc: v('projCalc'), check: v('projCheck'), approve: v('projApprove'),
+    };
+  }
+
+  // ------------------------------------------------------------ 狀態
+  let ov = {};
+  let hist = [];
+  let sel = null;
+  let model = null;
+  let face = 'X';
+  const snapshot = () => { hist.push(JSON.stringify(ov)); if (hist.length > 100) hist.shift(); };
+  const zElev = Z.attachZoom($('elev'), $('elevTools'));
+  const zPlan = Z.attachZoom($('plan'), $('planTools'));
+
+  const wmText = () => {
+    const n = $('projName').value.trim();
+    return `SUCOOT 實固股份有限公司${n ? ' · ' + n : ''} · ${new Date().toLocaleDateString('zh-TW')}`;
+  };
+
+  function update() {
+    const inp = readInputs();
+    const isWall = inp.element === 'wall';
+    $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
+    $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
+    $('s3Row').hidden = !isWall;
+    $('tieCapRow').hidden = inp.tieType !== 'custom';
+    $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
+    $('hnet').textContent = fmt(inp.htotal - inp.prepour, 2);
+    document.querySelectorAll('.wp').forEach((e) => { e.textContent = Math.round(Math.min(100, Math.max(50, inp.warnPct))); });
+    model = A.solve(inp, ov);
+    if (!model.ok) {
+      $('errors').hidden = false; $('errors').innerHTML = model.errors.map((e) => `• ${esc(e)}`).join('<br>');
+      ['summary', 'chkTable', 'ruleTable', 'bomTable', 'pBody', 'elev', 'plan'].forEach((id) => { $(id).innerHTML = ''; });
+      return;
+    }
+    $('errors').hidden = true;
+    if (inp.s1auto) $('s1').value = model.s1max;
+    if (inp.s2auto) $('s2').value = model.s2max;
+    // 面選擇
+    const faces = model.L.faces;
+    if (!faces.some((f) => f.key === face)) face = faces[0].key;
+    $('faceSel').innerHTML = faces.map((f) => `<option value="${f.key}" ${f.key === face ? 'selected' : ''}>${f.label}</option>`).join('');
+    $('faceSel').hidden = faces.length < 2;
+    validateSel();
+    render();
+  }
+
+  function validateSel() {
+    if (!sel || !model || !model.ok) return;
+    const L = model.L;
+    if (sel.k === 'pri' && !(sel.i < L.priZ.length)) sel = null;
+    else if ((sel.k === 'sec' || sel.k === 'secline')) {
+      const f = L.faces.find((x) => x.key === sel.face);
+      if (!f || !(sel.j < f.secX.length)) sel = null;
+      else if (sel.k === 'sec' && !(sel.p < L.sec.pieces.length)) sel.p = 0;
+    }
+  }
+
+  function render() {
+    renderDrawings();
+    renderSummary();
+    renderChecks();
+    renderPanel();
+    const mb = $('manualBar');
+    mb.hidden = !model.manual;
+    if (model.manual) mb.innerHTML = `✎ 手動配置中（已修改：${[...new Set(model.edits)].join('、')}），檢核已依修改後之配置重新計算。<button type="button" data-act="auto">回到自動配置</button>`;
+    $('btnUndo').disabled = !hist.length;
+    if (!$('viewBook').hidden) renderBook();
+  }
+
+  function renderDrawings() {
+    const ev = E.elevation(model, face, { sel });
+    $('elev').innerHTML = WM.wrap(ev.svg, ev.vb, wmText());
+    if (!drag || !drag.mode) zElev.setBase(...ev.vb); // 拖曳中維持視圖不跳動
+    const pv = E.plan(model, { sel });
+    $('plan').innerHTML = WM.wrap(pv.svg, pv.vb, wmText());
+    zPlan.setBase(...pv.vb);
+  }
+
+  function renderSummary() {
+    const m = model, L = m.L, b = A.bom(m, readProject().qty);
+    const q = (k) => b.items.filter((x) => x.key === k).reduce((a, x) => a + (typeof x.total === 'number' ? x.total : 0), 0);
+    const ng = m.rules.filter((r) => r.status !== 'ok');
+    $('summary').innerHTML = `
+      <div class="sum-status ${m.overall}">${OVERALL[m.overall]}${m.manual ? '<small>（手動配置）</small>' : ''}</div>
+      <div class="sum-p">P<sub>max</sub> = <b>${fmt(m.pd, 1)}</b> kPa（${fmt(m.pd / 9.80665, 2)} tf/m²），hc = ${fmt(m.r.hc, 2)} m</div>
+      <div class="chips">${m.items.map((x) => `<span class="chip ${x.status}" data-focus="${x.key}">${x.label} ${fmt(x.ratio * 100, 0)}%<small>${x.ctrl}</small></span>`).join('')}
+        ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
+      <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>
+        <span>主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm</span></div>`;
+  }
+
+  const deflTxt = (mb) => [mb.defl.abs > 0 ? `≤ ${mb.defl.abs} mm` : '', mb.defl.ratio > 0 ? (mb.defl.cant ? `2a/${mb.defl.base}` : `L/${mb.defl.ratio}`) : ''].filter(Boolean).join('、');
+  function renderChecks() {
+    const m = model, st = (r) => A.statusOf(r, m.warn);
+    const dp = (x) => (x.unit === 'MPa' && x.allow < 5 ? 3 : 2);
+    const pct = (r) => `<span class="pct ${st(r)}">${fmt(r * 100, 0)}%</span>`;
+    const cell = (x, r) => `${fmt(x.act, dp(x))} / ${fmt(x.allow, dp(x))} ${x.unit}<br>${pct(r)}`;
+    let h = `<thead><tr><th>構件</th><th>斷面</th><th>L (mm)</th><th>w (N/mm)</th><th>彎曲 實際/容許</th><th>剪力 實際/容許</th><th>撓度 δ/δa (mm)</th><th>判定</th></tr></thead><tbody>`;
+    h += m.res.members.map((mb) => `<tr><td>${mb.label}<br><small>${mb.tribLabel}，${mb.supportLabel}</small></td><td>${mb.sec.name}</td><td>${fmt(mb.L, 0)}</td><td>${fmt(mb.w, 2)}</td>
+      <td>${cell(mb.bend, mb.rb)}</td><td>${cell(mb.shear, mb.rv)}</td><td>${fmt(mb.delta, 2)} / ${fmt(mb.deltaAllow, 2)}<small>（${deflTxt(mb)}）</small><br>${pct(mb.rd)}</td><td>${TAG[st(mb.ratio)]}</td></tr>`).join('');
+    const t = m.res.tie;
+    h += `<tr><td>繫桿</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : '½·'}P·s₂·s₃ = ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr></tbody>`;
+    $('chkTable').innerHTML = h;
+    $('badge').textContent = OVERALL[m.overall]; $('badge').className = `badge ${m.overall}`;
+    $('ruleTable').innerHTML = `<thead><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr></thead><tbody>${
+      m.rules.map((r) => `<tr class="${r.status}"><td>${r.group}</td><td>${esc(r.label)}</td><td>${esc(r.detail)}</td><td>${TAG[r.status]}</td></tr>`).join('')}</tbody>`;
+    const b = A.bom(m, readProject().qty);
+    $('bomTable').innerHTML = `<thead><tr><th>材料</th><th>規格</th><th>每座數量</th><th>總數量（× ${b.nQty} 座）</th><th>備註</th></tr></thead><tbody>${
+      b.items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.spec)}</td><td>${it.qty} ${it.unit}</td><td><b>${it.total}</b> ${typeof it.total === 'number' ? it.unit : ''}</td><td class="l">${esc(it.note)}</td></tr>`).join('')}</tbody>`;
+  }
+
+  // ------------------------------------------------------------ 修改操作
+  const H = () => model.L.H;
+  const curPriZ = () => (ov.priZ ? ov.priZ : (ov.priZ = [...model.L.priZ]));
+  const curSec = () => (ov.sec ? ov.sec : (ov.sec = { pieces: [...model.L.sec.pieces], starts: [...model.L.sec.starts] }));
+  const syncFaces = () => !model.isWall && $('syncXY') ? $('syncXY').checked : !model.isWall && Math.abs(model.L.faces[0].width - model.L.faces[1].width) < 1;
+  const curSecX = (fk) => {
+    ov.secX = ov.secX || {};
+    if (!ov.secX[fk]) ov.secX[fk] = [...model.L.faces.find((f) => f.key === fk).secX];
+    return ov.secX[fk];
+  };
+  function setSecX(fk, arr) {
+    ov.secX = ov.secX || {};
+    ov.secX[fk] = arr.map(Math.round).sort((a, b) => a - b);
+    if (syncFaces()) model.L.faces.forEach((f) => { if (f.key !== fk && Math.abs(f.width - model.L.faces.find((g) => g.key === fk).width) < 1) ov.secX[f.key] = [...ov.secX[fk]]; });
+  }
+
+  const ACT = {
+    auto() { snapshot(); ov = {}; sel = null; update(); },
+    priSet(v) { const z = curPriZ(); z[sel.i] = A.r10(Math.min(Math.max(v, 0), H())); reorderPri(); update(); },
+    priMove(d) { const z = curPriZ(); z[sel.i] = A.r10(Math.min(Math.max(z[sel.i] + d, 0), H())); reorderPri(); update(); },
+    priAdd(where) {
+      const z = curPriZ(), i = sel.i, cur = z[i];
+      const nb = where === 'above' ? (i < z.length - 1 ? z[i + 1] : H()) : (i > 0 ? z[i - 1] : 0);
+      const nz = A.r10((cur + nb) / 2);
+      z.push(nz); z.sort((a, b) => a - b); sel = { k: 'pri', i: z.indexOf(nz) }; update();
+    },
+    priDel() { const z = curPriZ(); if (z.length <= 1) return; z.splice(sel.i, 1); sel = null; update(); },
+    priEven() {
+      const z = curPriZ(), n = z.length;
+      if (n < 3) return;
+      const a = z[0], b = z[n - 1];
+      for (let k = 0; k < n; k++) z[k] = A.r10(a + ((b - a) * k) / (n - 1));
+      update();
+    },
+    pieceLen(p, v) { const s = curSec(); s.pieces[p] = +v; update(); },
+    pieceStart(p, v) { const s = curSec(); if (p > 0) s.starts[p] = Math.round(+v); update(); },
+    pieceAdd() {
+      const s = curSec(), n = s.pieces.length, top = s.starts[n - 1] + s.pieces[n - 1];
+      const len = M.TOPBEAM_LENGTHS[0];
+      s.pieces.push(len); s.starts.push(Math.max(0, top - 800)); update();
+    },
+    pieceDel() { const s = curSec(); if (s.pieces.length <= 1) return; s.pieces.pop(); s.starts.pop(); sel = sel && sel.k === 'sec' ? { ...sel, p: 0 } : sel; update(); },
+    lineSet(v) { const a = [...curSecX(sel.face)]; a[sel.j] = Math.round(+v); setSecX(sel.face, a); const nv = Math.round(+v); sel.j = ov.secX[sel.face].indexOf(nv); update(); },
+    lineDel() { const a = [...curSecX(sel.face)]; if (a.length <= 2) return; a.splice(sel.j, 1); setSecX(sel.face, a); sel = null; update(); },
+    lineAdd() {
+      const a = [...curSecX(sel.face)];
+      let gi = 1;
+      for (let i = 1; i < a.length; i++) if (a[i] - a[i - 1] > a[gi] - a[gi - 1]) gi = i;
+      const nx = Math.round((a[gi] + a[gi - 1]) / 2);
+      a.push(nx); setSecX(sel.face, a); sel = { k: 'secline', face: sel.face, j: ov.secX[sel.face].indexOf(nx) }; update();
+    },
+    lineEven() {
+      // 保留夾板接縫及兩端次墊條，其餘於相鄰固定點間等分（支數不變）
+      const f = model.L.faces.find((x) => x.key === sel.face);
+      const a = [...curSecX(sel.face)];
+      const fixed = a.filter((x, i) => i === 0 || i === a.length - 1 || f.grid.jointX.some((j) => Math.abs(j - x) <= 30));
+      const out = [];
+      for (let k = 1; k < fixed.length; k++) {
+        const n = a.filter((x) => x > fixed[k - 1] + 0.5 && x < fixed[k] - 0.5).length + 1;
+        for (let q = 0; q < n; q++) out.push(fixed[k - 1] + ((fixed[k] - fixed[k - 1]) * q) / n);
+      }
+      out.push(fixed[fixed.length - 1]);
+      setSecX(sel.face, out); update();
+    },
+  };
+  function reorderPri() {
+    const z = ov.priZ, v = z[sel.i];
+    z.sort((a, b) => a - b);
+    sel = { k: 'pri', i: z.indexOf(v) };
+  }
+  /** 修改輸入欄位（更換構件） */
+  function setField(id, value) {
+    const el = $(id);
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // ------------------------------------------------------------ 修改面板
+  const opt = (items, v) => items.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('');
+  function renderPanel() {
+    const m = model, L = m.L, inp = m.inp;
+    let title = '配置修改', h = '';
+    const secTypeSel = `<label>次墊條斷面<select data-field="secType">${opt(M.SECONDARY_OPTIONS.map((o) => [o.key, o.label]), inp.secType)}</select></label>`
+      + (m.secOpt.tube ? `<label>管厚<select data-field="secThk">${opt(M.TUBE_THICKNESS[m.secOpt.tube].map((t) => [t, t.toFixed(1) + ' mm']), m.secThk)}</select></label>` : '');
+    const priTypeSel = `<label>主墊條斷面（全部層）<select data-field="priType">${opt(M.PRIMARY_OPTIONS.map((o) => [o.key, o.label]), inp.priType)}</select></label>`;
+    const itemRow = (k) => { const it = m.items.find((x) => x.key === k); return it ? `<div class="pstat">${it.label}使用率 <b class="pct ${it.status}">${fmt(it.ratio * 100, 0)}%</b> ${TAG[it.status]}<small>（${it.ctrl}控制）</small></div>` : ''; };
+    if (!sel) {
+      h += `<p class="hint">點選立面圖或平面圖上的構件以修改。主墊條可直接上下拖曳；次墊條上段可上下拖曳調整搭接位置、左右拖曳調整位置。</p>`;
+      h += `<h4>主墊條高程（${L.levels} 層）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔寬</th><th>使用率</th></tr></thead><tbody>${
+        m.levelInfo.slice().reverse().map((li) => `<tr data-sel-pri="${li.i}"><td>${li.i + 1}</td><td>${Math.round(li.z)}</td><td>${Math.round(li.below)}</td><td>${Math.round(li.trib)}</td><td><span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
+      h += `<div class="btns"><button type="button" data-act="priEven" title="保留最上、最下層，中間各層等分">中間層等分</button></div>`;
+      if (m.secondary.lengths) h += `<h4>上頂樑分段</h4><p>${L.sec.pieces.map((p, i) => `第 ${i + 1} 段 TB${p}（${Math.round(L.sec.starts[i])}～${Math.round(L.sec.starts[i] + p)}）`).join('<br>')}</p>`;
+    } else if (sel.k === 'pri') {
+      const li = m.levelInfo[sel.i];
+      title = `主墊條 第 ${sel.i + 1} 層`;
+      h += `<label>距模板底 z (mm)<input type="number" step="10" data-act-input="priSet" value="${Math.round(li.z)}" /></label>
+        <div class="btns"><button type="button" data-act="priMove" data-v="-50">▼ 50</button><button type="button" data-act="priMove" data-v="-10">▼ 10</button><button type="button" data-act="priMove" data-v="10">▲ 10</button><button type="button" data-act="priMove" data-v="50">▲ 50</button></div>
+        <div class="btns"><button type="button" data-act="priAdd" data-v="above">＋ 上方加一層</button><button type="button" data-act="priAdd" data-v="below">＋ 下方加一層</button><button type="button" class="danger" data-act="priDel" ${L.levels <= 1 ? 'disabled' : ''}>刪除此層</button></div>
+        <table class="ptable kv"><tr><td>下方間距</td><td>${Math.round(li.below)} mm</td></tr><tr><td>上方間距</td><td>${Math.round(li.above)} mm</td></tr>
+        <tr><td>負擔寬度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>本層主墊條</td><td><span class="pct ${A.statusOf(li.chk.ratio, m.warn)}">${fmt(li.chk.ratio * 100, 0)}%</span> ${TAG[A.statusOf(li.chk.ratio, m.warn)]}</td></tr>
+        <tr><td>本層繫桿</td><td>${fmt(li.tie, 2)} kN ${m.tieCap ? `<span class="pct ${A.statusOf(li.tieRatio, m.warn)}">${fmt(li.tieRatio * 100, 0)}%</span>` : ''}</td></tr></table>
+        <p class="hint">上下層間距 = 次墊條跨距（容許 ${Math.round(m.s2max)} mm）；端部懸臂容許 ${Math.round(m.aMax)} mm。</p>${priTypeSel}${itemRow('primary')}${itemRow('secondary')}${itemRow('cantilever')}`;
+    } else if (sel.k === 'pritype') {
+      title = '主墊條';
+      h += priTypeSel + itemRow('primary') + itemRow('tie') + `<p class="hint">點選立面圖中的主墊條可調整各層高度、增減層數。</p>`;
+    } else if (sel.k === 'sec' || sel.k === 'secline') {
+      const f = L.faces.find((x) => x.key === sel.face);
+      title = `次墊條 #${sel.j + 1}${L.faces.length > 1 ? `（${f.label}）` : ''}`;
+      const sameW = !m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) < 1;
+      h += `<label>位置 x（距面板左緣，mm）<input type="number" step="5" data-act-input="lineSet" value="${Math.round(f.secX[sel.j])}" /></label>
+        ${sameW ? `<label class="chk"><input type="checkbox" id="syncXY" checked /> X、Y 向面同步修改（四面配置相同）</label>` : ''}
+        <div class="btns"><button type="button" data-act="lineAdd">＋ 於最大間距加一支</button><button type="button" class="danger" data-act="lineDel">刪除此支</button><button type="button" data-act="lineEven">等分（保留接縫）</button></div>
+        <p class="hint">夾板垂直接縫：${f.grid.jointX.map(Math.round).join('、') || '無'} mm（接縫處必須有次墊條）。</p>`;
+      if (m.secondary.lengths) {
+        const s = L.sec;
+        h += `<h4>上頂樑分段（全部次墊條同步）</h4><table class="ptable"><thead><tr><th>段</th><th>長度</th><th>起點 z</th><th>頂端</th></tr></thead><tbody>${
+          s.pieces.map((p, i) => `<tr class="${sel.k === 'sec' && +sel.p === i ? 'on' : ''}"><td>${i + 1}</td><td><select data-act-input="pieceLen" data-p="${i}">${opt(M.TOPBEAM_LENGTHS.map((l) => [l, 'TB' + l]), p)}</select></td>
+          <td>${i ? `<input type="number" step="50" data-act-input="pieceStart" data-p="${i}" value="${Math.round(s.starts[i])}" />` : '0'}</td><td>${Math.round(s.starts[i] + p)}</td></tr>`).join('')}</tbody></table>
+          <div class="btns"><button type="button" data-act="pieceAdd">＋ 加一段</button><button type="button" class="danger" data-act="pieceDel" ${s.pieces.length <= 1 ? 'disabled' : ''}>刪除最上段</button></div>
+          <p class="hint">上頂樑不可對接，須並排搭接；每個搭接段內須有 2 排主墊條整寬壓住。</p>`;
+        m.rules.filter((r) => r.group === '上頂樑搭接').forEach((r) => { h += `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`; });
+      }
+      h += secTypeSel + itemRow('secondary') + itemRow('cantilever') + itemRow('plywood');
+    } else if (sel.k === 'ply') {
+      title = '合板';
+      h += `<label>尺寸<select data-field="plySize">${opt(M.PLYWOOD_SIZES.map((s) => [s.key, s.label]), inp.plySize)}</select></label>
+        <label>厚度<select data-field="plyThk">${opt(M.PLYWOOD_THICKNESS.map((t) => [t, t + ' mm']), inp.plyThk)}</select></label>
+        <label>擺放<select data-field="plyOrient">${opt([['vertical', '直放'], ['horizontal', '橫放']], inp.plyOrient)}</select></label>
+        <label>等級<select data-field="plyGrade">${opt([['A', 'A'], ['B', 'B'], ['C', 'C']], inp.plyGrade)}</select></label>
+        <p class="hint">更換尺寸、厚度或方向會改變面板分割，手動修改之配置將重設為自動配置。</p>${itemRow('plywood')}`;
+    } else if (sel.k === 'tie') {
+      title = '繫桿';
+      h += `<label>繫桿<select data-field="tieType">${opt(TIE_ITEMS, inp.tieType)}</select></label>
+        ${inp.tieType === 'custom' ? `<label>自訂容許拉力 (kN)<input type="number" data-field="tieCap" value="${inp.tieCap || ''}" /></label>` : ''}
+        ${m.isWall ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
+        <p>拉力 T = ${fmt(m.res.tie.force, 2)} kN（最大負擔層），容許 ${fmt(m.tieCap, 1)} kN</p>${itemRow('tie')}`;
+    }
+    $('pTitle').textContent = title;
+    $('pBody').innerHTML = h;
+    $('pClose').hidden = !sel;
+    $('panel').classList.toggle('has-sel', !!sel);
+  }
+
+  $('pBody').addEventListener('click', (e) => {
+    const tr = e.target.closest('[data-sel-pri]');
+    if (tr) { sel = { k: 'pri', i: +tr.dataset.selPri }; render(); return; }
+    const b = e.target.closest('button[data-act]');
+    if (!b || b.disabled) return;
+    snapshot();
+    const v = b.dataset.v;
+    ACT[b.dataset.act](v !== undefined && !isNaN(+v) ? +v : v);
+  });
+  $('pBody').addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.dataset.field) { setField(el.dataset.field, el.value); return; }
+    if (el.dataset.actInput) {
+      snapshot();
+      const p = el.dataset.p;
+      if (p !== undefined) ACT[el.dataset.actInput](+p, el.value); else ACT[el.dataset.actInput](+el.value);
+    }
+  });
+  $('pClose').addEventListener('click', () => { sel = null; render(); });
+  document.body.addEventListener('click', (e) => { const b = e.target.closest('#manualBar [data-act=auto]'); if (b) ACT.auto(); });
+  $('btnAuto').addEventListener('click', () => ACT.auto());
+  $('btnUndo').addEventListener('click', () => { if (!hist.length) return; ov = JSON.parse(hist.pop()); update(); });
+  $('faceSel').addEventListener('change', (e) => { face = e.target.value; render(); });
+  $('summary').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-focus]'); if (!c) return;
+    const k = c.dataset.focus;
+    if (k === 'primary' || k === 'tie') sel = { k: k === 'tie' ? 'tie' : 'pritype' };
+    else if (k === 'plywood') sel = { k: 'ply' };
+    else sel = { k: 'secline', face, j: 1 };
+    validateSel(); render();
+  });
+
+  // ------------------------------------------------------------ 圖面點選與拖曳
+  function selFromHit(el) {
+    const d = el.dataset;
+    if (d.k === 'pri') return { k: 'pri', i: +d.i };
+    if (d.k === 'sec') return { k: 'sec', face: d.face, j: +d.j, p: +d.p };
+    if (d.k === 'secline') return { k: 'secline', face: d.face, j: +d.j };
+    return { k: d.k };
+  }
+  let drag = null, raf = 0;
+  function bindDrawing(svg, editable) {
+    svg.addEventListener('pointerdown', (e) => {
+      if (svg.closest('.zoombox').classList.contains('zactive')) return;
+      const el = e.target.closest('.hit');
+      if (!el) return;
+      sel = selFromHit(el);
+      if (sel.k === 'secline' && el.closest('#elev')) sel = { ...sel, k: 'sec' };
+            drag = null;
+      if (editable && (sel.k === 'pri' || sel.k === 'sec')) {
+        drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: null, moved: false, snap: JSON.stringify(ov), sel: { ...sel } };
+        if (sel.k === 'pri') drag.z0 = model.L.priZ[sel.i];
+        else { drag.s0 = model.L.sec.starts[sel.p]; drag.x00 = model.L.faces.find((f) => f.key === sel.face).secX[sel.j]; }
+        try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        e.preventDefault();
+      }
+      render();
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (!drag || drag.svg !== svg || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.cx, dy = e.clientY - drag.cy;
+      if (!drag.mode) {
+        if (Math.hypot(dx, dy) < 4) return;
+        if (drag.sel.k === 'pri') drag.mode = 'z';
+        else drag.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : (drag.sel.p > 0 ? 'start' : null);
+        if (!drag.mode) { drag = null; return; }
+        hist.push(drag.snap);
+      }
+      // 以按下時之比例換算（圖面重繪時 viewBox 可能改變）
+      const ddx = dx * drag.k, ddy = dy * drag.k;
+      if (drag.mode === 'z') {
+        const z = curPriZ(), i = drag.sel.i;
+        const lo = i > 0 ? z[i - 1] + 10 : 0, hi = i < z.length - 1 ? z[i + 1] - 10 : H();
+        z[i] = A.r10(Math.min(Math.max(drag.z0 - ddy, lo), hi));
+      } else if (drag.mode === 'start') {
+        const s = curSec();
+        s.starts[drag.sel.p] = Math.round(Math.min(Math.max(drag.s0 - ddy, 0), H()) / 10) * 10;
+      } else if (drag.mode === 'x') {
+        const a = [...curSecX(drag.sel.face)], f = model.L.faces.find((ff) => ff.key === drag.sel.face);
+        const lo = drag.sel.j > 0 ? a[drag.sel.j - 1] + 10 : 25, hi = drag.sel.j < a.length - 1 ? a[drag.sel.j + 1] - 10 : f.width - 25;
+        a[drag.sel.j] = Math.round(Math.min(Math.max(drag.x00 + ddx, lo), hi) / 5) * 5;
+        setSecX(drag.sel.face, a);
+      }
+      drag.moved = true;
+      sel = drag.sel;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); });
+    });
+    const end = (e) => {
+      if (!drag || drag.svg !== svg || e.pointerId !== drag.id) return;
+      drag = null;
+      update();
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+  }
+  bindDrawing($('elev'), true);
+  bindDrawing($('plan'), false);
+
+  // ------------------------------------------------------------ 輸入變更
+  const dims = { column: { B: '1.3', D: '1.3' }, wall: { B: '6.0', D: '0.3' } };
+  let lastEl = elementType();
+  document.querySelectorAll('input[name=element]').forEach((el) => el.addEventListener('change', () => {
+    dims[lastEl] = { B: $('B').value, D: $('D').value };
+    lastEl = elementType();
+    $('B').value = dims[lastEl].B; $('D').value = dims[lastEl].D;
+  }));
+  document.getElementById('inputs').addEventListener('change', onInput);
+  document.getElementById('inputs').addEventListener('input', (e) => { if (e.target.type === 'number' || e.target.type === 'text' || e.target.type === 'date') onInput(e); });
+  let lastSecHasLen = true;
+  function onInput(e) {
+    const el = e.target;
+    if (el.id === 'secType') syncTube();
+    const geo = el.hasAttribute('data-geo') || el.name === 'element';
+    if (geo && Object.keys(ov).length) { ov = {}; hist = []; sel = null; }
+    if (el.id === 'secType') {
+      const has = !!M.SECONDARY_OPTIONS.find((o) => o.key === el.value).sucoot;
+      if (has !== lastSecHasLen) delete ov.sec;
+      lastSecHasLen = has;
+    }
+    update();
+  }
+
+  // ------------------------------------------------------------ 計算書、列印、Excel
+  function renderBook() {
+    const proj = readProject();
+    const b = A.bom(model, proj.qty);
+    const book = $('book');
+    book.innerHTML = '';
+    RP.render(book, RP.build(model, proj, b));
+  }
+  function showView(v) {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === v));
+    $('viewDesign').hidden = v !== 'design';
+    $('viewBook').hidden = v !== 'book';
+    if (v === 'book' && model && model.ok) renderBook();
+  }
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
+  let prevView = 'design';
+  function printPdf() {
+    if (!model || !model.ok) return;
+    prevView = $('viewBook').hidden ? 'design' : 'book';
+    showView('book');
+    document.body.classList.add('printing');
+    setTimeout(() => window.print(), 50);
+  }
+  window.addEventListener('afterprint', () => { document.body.classList.remove('printing'); if (prevView === 'design') showView('design'); });
+  $('btnPdf').addEventListener('click', printPdf);
+  $('btnPdf2').addEventListener('click', printPdf);
+  $('btnXlsx').addEventListener('click', () => {
+    if (!model || !model.ok) return;
+    const proj = readProject();
+    XL.exportBook(model, proj, A.bom(model, proj.qty));
+  });
+
+  // 供測試使用
+  window.__adv = { get model() { return model; }, get ov() { return ov; }, get sel() { return sel; }, update, ACT, setSel(s) { sel = s; render(); } };
+  update();
+})();

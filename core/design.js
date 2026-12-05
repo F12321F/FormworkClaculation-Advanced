@@ -1,0 +1,157 @@
+/**
+ * 模板構件設計檢核（容許應力法）
+ * 傳力路徑：合板 → 次墊條 → 主墊條 → 繫桿
+ * 單位：N、mm、MPa
+ */
+(function (root) {
+  'use strict';
+
+  /** 等跨均布載重之係數：M = m·wL²、V = v·wL、δ = d·wL⁴/EI */
+  const SUPPORT = {
+    continuous: { m: 0.1, v: 0.6, d: 1 / 145, label: '連續梁（三跨以上）' },
+    simple: { m: 0.125, v: 0.5, d: 5 / 384, label: '簡支梁' },
+    cantilever: { m: 0.5, v: 1, d: 1 / 8, label: '懸臂' },
+  };
+  /** 懸臂撓度限制：以 2a/n 計（相當於跨距 2a 之梁），絕對值不變 */
+  const cantDefl = (d) => ({ ratio: d.ratio > 0 ? d.ratio / 2 : 0, abs: d.abs, cant: true, base: d.ratio });
+
+  /**
+   * 單一構件檢核
+   * @param {number} w   均布載重 (N/mm)
+   * @param {number} L   跨距 (mm)
+   * @param {object} sec 斷面 { I, Z, Aw, shearFactor, E, Fb, Fv }
+   * @param {object} coef SUPPORT 係數
+   * @param {object} defl { ratio, abs }  撓度限制 L/ratio 及絕對值 (mm，0 = 不限)
+   */
+  function checkBeam(w, L, sec, coef, defl) {
+    const M = coef.m * w * L * L;
+    const V = coef.v * w * L;
+    const delta = (coef.d * w * L ** 4) / (sec.E * sec.I);
+    const deltaAllow = Math.min(defl.ratio > 0 ? L / defl.ratio : Infinity, defl.abs > 0 ? defl.abs : Infinity);
+
+    let bend, shear, Lb, Lv;
+    if (sec.Mallow) {
+      // 廠商公布之容許彎矩、容許剪力
+      bend = { act: M / 1e6, allow: sec.Mallow / 1e6, unit: 'kN·m', sym: 'M' };
+      shear = { act: V / 1e3, allow: sec.Vallow / 1e3, unit: 'kN', sym: 'V' };
+      Lb = Math.sqrt(sec.Mallow / (coef.m * w));
+      Lv = sec.Vallow / (coef.v * w);
+    } else {
+      const fb = M / sec.Z;
+      const fv = (sec.shearFactor * V) / sec.Aw;
+      bend = { act: fb, allow: sec.Fb, unit: 'MPa', sym: 'f<sub>b</sub>' };
+      shear = { act: fv, allow: sec.Fv, unit: 'MPa', sym: 'f<sub>v</sub>' };
+      Lb = Math.sqrt((sec.Fb * sec.Z) / (coef.m * w));
+      Lv = (sec.Fv * sec.Aw) / (sec.shearFactor * coef.v * w);
+    }
+    const rb = bend.act / bend.allow, rv = shear.act / shear.allow, rd = delta / deltaAllow;
+
+    // 容許最大跨距
+    const Ld1 = defl.ratio > 0 ? Math.cbrt((sec.E * sec.I) / (coef.d * w * defl.ratio)) : Infinity;
+    const Ld2 = defl.abs > 0 ? Math.pow((defl.abs * sec.E * sec.I) / (coef.d * w), 0.25) : Infinity;
+    const Lmax = Math.min(Lb, Lv, Ld1, Ld2);
+    const ctrl = Lmax === Lb ? '彎矩' : Lmax === Lv ? '剪力' : '撓度';
+
+    return {
+      w, L, M, V, bend, shear, fb: bend.act, fv: shear.act, delta, deltaAllow, rb, rv, rd,
+      ratio: Math.max(rb, rv, rd), ok: rb <= 1 && rv <= 1 && rd <= 1,
+      Lmax, Lctrl: ctrl,
+    };
+  }
+
+  /**
+   * 模板系統設計
+   * @param {object} p
+   * @param {number} p.pressure 設計側壓力 (kPa)
+   * @param {object} p.plywood  合板斷面
+   * @param {object} p.secondary 次墊條斷面
+   * @param {object} p.primary   主墊條斷面
+   * @param {number} p.s1 次墊條間距（合板跨距）mm
+   * @param {number} p.s2 主墊條間距（次墊條跨距）mm
+   * @param {number} p.s3 繫桿間距（主墊條跨距）mm
+   * @param {string} p.support 'continuous' | 'simple'
+   * @param {object} p.defl { ratio, abs }
+   * @param {number} [p.tieCapacity] 繫桿容許拉力 (kN)，0 或未填 = 不檢核
+   * @param {string} [p.primarySupport] 主墊條支承條件（柱箍為單跨，應取 'simple'），預設同 support
+   * @param {number} [p.tieShare=1] 繫桿負擔比例：牆（格狀對拉）= 1；柱箍兩端各一支 = 0.5
+   */
+  function designFormwork(p) {
+    const errors = [];
+    if (!(p.pressure > 0)) errors.push('設計側壓力須大於 0');
+    ['s1', 's2', 's3'].forEach((k) => { if (!(p[k] > 0)) errors.push(`間距 ${k} 須大於 0`); });
+    const deflPly = p.deflPly || p.defl;
+    const deflSteel = p.deflSteel || p.defl;
+    const hasLimit = (d) => d && (d.ratio > 0 || d.abs > 0);
+    if (!hasLimit(deflPly) || !hasLimit(deflSteel)) errors.push('合板及鋼材須各設定至少一項撓度限制（L/n 或上限 mm）');
+    const coef = SUPPORT[p.support];
+    if (!coef) errors.push('支承條件無效');
+    if (errors.length) return { ok: false, errors };
+
+    const q = p.pressure / 1000; // kPa → N/mm²
+    const members = [];
+
+    const coefPrimary = SUPPORT[p.primarySupport] || coef;
+    const add = (key, label, sec, w, L, tribLabel, c = coef, dOverride) => {
+      const defl = dOverride || (key === 'plywood' ? deflPly : deflSteel);
+      members.push({ key, label, sec, tribLabel, supportLabel: c.label, defl, ...checkBeam(w, L, sec, c, defl) });
+    };
+
+    // 合板：取 1 m 寬板帶，跨距 = 次墊條間距
+    add('plywood', '合板', p.plywood, q * p.plywood.b, p.s1, '1 m 寬板帶');
+    // 次墊條：負擔寬度 s1，跨距 = 主墊條間距
+    add('secondary', '次墊條', p.secondary, q * p.s1, p.s2, `負擔寬度 ${Math.round(p.s1)} mm`);
+    // 次墊條端部懸臂（模板上下端最外一層主墊條以外）
+    if (p.cantilever > 0) add('cantilever', '次墊條端部懸臂', p.secondary, q * p.s1, p.cantilever, `負擔寬度 ${Math.round(p.s1)} mm`, SUPPORT.cantilever, cantDefl(deflSteel));
+    // 主墊條：負擔寬度 s2（次墊條反力以均布載重近似），跨距 = 繫桿間距
+    const t2 = p.trib2 > 0 ? p.trib2 : p.s2; // 主墊條負擔寬度（預設 = 間距）
+    add('primary', '主墊條', p.primary, q * t2, p.s3, `負擔寬度 ${Math.round(t2)} mm`, coefPrimary);
+
+    // 繫桿拉力（負擔面積法）
+    const share = p.tieShare > 0 ? p.tieShare : 1;
+    const tieForce = (share * q * t2 * p.s3) / 1000; // kN
+    const tie = {
+      force: tieForce, share,
+      capacity: p.tieCapacity > 0 ? p.tieCapacity : null,
+    };
+    tie.ratio = tie.capacity ? tieForce / tie.capacity : null;
+    tie.ok = tie.capacity ? tie.ratio <= 1 : null;
+
+    const allOk = members.every((m) => m.ok) && tie.ok !== false;
+    return { ok: true, coef, members, tie, allOk };
+  }
+
+  /** 合板片數估算：每一面取較省之擺放方向 */
+  function plywoodSheets(faces, height, size) {
+    let total = 0;
+    const detail = faces.map((fw) => {
+      const a = Math.ceil(fw / size.w) * Math.ceil(height / size.l);
+      const b = Math.ceil(fw / size.l) * Math.ceil(height / size.w);
+      const n = Math.min(a, b);
+      total += n;
+      return { width: fw, sheets: n, vertical: a <= b };
+    });
+    const area = faces.reduce((s, fw) => s + fw * height, 0) / 1e6;
+    const sheetArea = (size.w * size.l) / 1e6;
+    return { detail, total, area, usage: area / (total * sheetArea) };
+  }
+
+  /**
+   * 給定跨距時，構件可承受之最大均布載重 w (N/mm)（彎曲、剪力、撓度取小）
+   */
+  function maxLoad(sec, L, coef, defl) {
+    const wb = sec.Mallow ? sec.Mallow / (coef.m * L * L) : (sec.Fb * sec.Z) / (coef.m * L * L);
+    const wv = sec.Mallow ? sec.Vallow / (coef.v * L) : (sec.Fv * sec.Aw) / (sec.shearFactor * coef.v * L);
+    const wd1 = defl.ratio > 0 ? (sec.E * sec.I) / (coef.d * L ** 3 * defl.ratio) : Infinity;
+    const wd2 = defl.abs > 0 ? (defl.abs * sec.E * sec.I) / (coef.d * L ** 4) : Infinity;
+    return Math.min(wb, wv, wd1, wd2);
+  }
+
+  /** 給定均布載重時之容許最大跨距 (mm) */
+  function maxSpan(sec, w, coef, defl) {
+    return checkBeam(w, 1000, sec, coef, defl).Lmax;
+  }
+
+  const api = { SUPPORT, cantDefl, checkBeam, maxLoad, maxSpan, designFormwork, plywoodSheets };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.FormworkDesign = api;
+})(typeof self !== 'undefined' ? self : this);

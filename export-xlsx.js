@@ -1,0 +1,86 @@
+/* Excel 匯出（純前端，SheetJS）：設計條件、檢核表、數量表、配置明細 */
+(function (root) {
+  'use strict';
+  const C = root.FormworkCalc, A = root.FormworkAdv;
+  const ST = { ok: 'OK', warn: '⚠ 警示', ng: 'NG' };
+  const rd = (v, d = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : '');
+
+  function sheet(rows, widths, merges) {
+    const ws = root.XLSX.utils.aoa_to_sheet(rows);
+    if (widths) ws['!cols'] = widths.map((w) => ({ wch: w }));
+    if (merges) ws['!merges'] = merges;
+    return ws;
+  }
+
+  function workbook(m, P, bom) {
+    const X = root.XLSX, inp = m.inp, r = m.r, L = m.L, res = m.res;
+    const wb = X.utils.book_new();
+    wb.Props = { Title: '模板設計計算', Company: 'SUCOOT' };
+    const el = m.isWall ? '牆模' : '柱模';
+
+    // 1. 設計條件
+    const cond = [
+      ['系統模板結構計算 — 設計條件'], [],
+      ['工程名稱', P.name], ['副標題', P.sub], ['業主', P.client], ['設計單位', P.designer], ['構件', `${el} ${P.item || ''}`.trim()],
+      ['數量（座）', P.qty], ['日期', P.date], ['版次', P.rev], ['計算／校核／核准', [P.calc, P.check, P.approve].join(' / ')], [],
+      ['結構尺寸 B (m)', inp.B], [m.isWall ? '牆厚 (m)' : '柱深 D (m)', inp.D], ['全高度 (m)', inp.htotal], ['預澆置高度 (m)', inp.prepour], ['淨澆置高度 h (m)', rd(m.h)],
+      ['澆置速率 R (m/h)', inp.rate], ['溫度 T (°C)', inp.temp], ['混凝土密度 (kg/m³)', inp.density], ['水泥／摻料', C.CHEMISTRY[inp.chemistry].label],
+      ['Cw', rd(r.Cw, 3)], ['Cc', r.Cc], ['ACI 公式值 (kPa)', r.formula == null ? '採液壓' : rd(r.formula)], ['下限 30Cw (kPa)', rd(r.minP)], ['液壓 ρgh (kPa)', rd(r.hydro)],
+      ['載重係數', m.factor], ['設計側壓力 Pmax (kPa)', rd(m.pd)], ['設計側壓力 (tf/m²)', rd(m.pd / 9.80665, 3)], ['hc (m)', rd(r.hc)], [],
+      ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，等級 ${inp.plyGrade}`],
+      ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],
+      ['次墊條間距 s1 (mm，實際最大)', rd(L.s1act, 0)], ['主墊條間距 s2 (mm，實際最大)', rd(L.s2act, 0)], ['繫桿間距 s3 (mm)', rd(L.s3act, 0)],
+      ['主墊條層數', L.levels], ['配置方式', m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '自動配置'],
+      ['警示門檻 (%)', Math.round(m.warn * 100)], ['整體判定', ST[m.overall]],
+    ];
+    X.utils.book_append_sheet(wb, sheet(cond, [30, 50], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }]), '設計條件');
+
+    // 2. 檢核表
+    const chk = [['構件檢核（使用率 = 實際 ÷ 容許）'], [],
+      ['構件', '斷面', '支承', '負擔', '跨距 L (mm)', 'w (N/mm)', '彎曲 實際', '彎曲 容許', '單位', '彎曲使用率 (%)', '剪力 實際', '剪力 容許', '單位', '剪力使用率 (%)', 'δ (mm)', 'δa (mm)', '撓度使用率 (%)', '最大使用率 (%)', '判定']];
+    res.members.forEach((mb) => chk.push([mb.label, mb.sec.name, mb.supportLabel, mb.tribLabel, rd(mb.L, 0), rd(mb.w, 3),
+      rd(mb.bend.act, 3), rd(mb.bend.allow, 3), mb.bend.unit, rd(mb.rb * 100, 1), rd(mb.shear.act, 4), rd(mb.shear.allow, 4), mb.shear.unit, rd(mb.rv * 100, 1),
+      rd(mb.delta, 3), rd(mb.deltaAllow, 2), rd(mb.rd * 100, 1), rd(mb.ratio * 100, 1), ST[A.statusOf(mb.ratio, m.warn)]]));
+    const t = res.tie;
+    chk.push(['繫桿', m.tieOpt ? m.tieOpt.label : '自訂', '', '', '', '', rd(t.force, 2), t.capacity ? rd(t.capacity, 2) : '', 'kN', t.capacity ? rd(t.ratio * 100, 1) : '',
+      '', '', '', '', '', '', '', t.capacity ? rd(t.ratio * 100, 1) : '', t.capacity ? ST[A.statusOf(t.ratio, m.warn)] : '未檢核']);
+    chk.push([], ['配置規則檢核'], ['類別', '項目', '說明', '判定']);
+    m.rules.forEach((x) => chk.push([x.group, x.label, x.detail, ST[x.status]]));
+    chk.push([], ['整體判定', ST[m.overall]]);
+    X.utils.book_append_sheet(wb, sheet(chk, [22, 30, 18, 18, 11, 10, 10, 10, 7, 12, 10, 10, 7, 12, 9, 9, 12, 12, 9]), '檢核表');
+
+    // 3. 數量表
+    const q = [[`材料數量表（${el}${P.item ? ' ' + P.item : ''}，× ${bom.nQty} 座）`], [], ['項次', '材料名稱', '規格', '每座數量', '總數量', '單位', '備註']];
+    bom.items.forEach((it, i) => q.push([i + 1, it.name, it.spec, it.qty, it.total, it.unit, it.note]));
+    q.push([], ['註：數量為估算值，未計損耗、轉用及牆端模；角木補強 by site 不計數量。']);
+    X.utils.book_append_sheet(wb, sheet(q, [6, 26, 22, 10, 10, 6, 70]), '數量表');
+
+    // 4. 配置明細
+    const lay = [['主墊條配置'], ['層', '距模板底 z (mm)', '下方間距 (mm)', '負擔寬度 (mm)', '主墊條使用率 (%)', '繫桿拉力 (kN)', '判定']];
+    m.levelInfo.forEach((li) => lay.push([li.i + 1, rd(li.z, 0), rd(li.below, 0), rd(li.trib, 0), rd(li.chk.ratio * 100, 1), rd(li.tie, 2), ST[li.status]]));
+    lay.push([], ['次墊條位置（距面板左緣 mm）']);
+    L.faces.forEach((f) => lay.push([f.label, ...f.secX.map((x) => rd(x, 0))]));
+    lay.push([], ['上頂樑分段（由下而上）'], ['段', '長度 (mm)', '起點 z (mm)', '頂端 z (mm)']);
+    L.sec.pieces.forEach((p, i) => lay.push([i + 1, p, rd(L.sec.starts[i], 0), rd(L.sec.starts[i] + p, 0)]));
+    lay.push([], ['搭接段', '起 (mm)', '迄 (mm)', '長度 (mm)']);
+    L.sec.laps.forEach((lp, i) => lay.push([i + 1, rd(lp.z0, 0), rd(lp.z1, 0), rd(lp.len, 0)]));
+    lay.push([], ['主墊條長度', L.pri.pieces.join(' + ')], ['繫桿每層支數', L.tiesPerLevel], ['繫桿長度約 (mm)', Math.ceil(L.tieLen / 50) * 50]);
+    X.utils.book_append_sheet(wb, sheet(lay, [16, 16, 14, 14, 16, 14, 10]), '配置明細');
+    return wb;
+  }
+
+  function exportBook(m, P, bom) {
+    const wb = workbook(m, P, bom);
+    const name = `${P.name || '模板設計'}${P.item ? '_' + P.item : ''}_檢核及數量表.xlsx`.replace(/[\\/:*?"<>|]/g, '_');
+    const data = root.XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
+    const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return name;
+  }
+
+  root.FormworkXlsx = { workbook, exportBook };
+})(typeof self !== 'undefined' ? self : this);

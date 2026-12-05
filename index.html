@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>柱模／牆模設計 進階版</title>
+  <link rel="stylesheet" href="adv.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="ttl">
+      <h1>柱模／牆模側壓力計算及設計 <small class="tag">進階版</small></h1>
+      <p class="sub">點圖修改配置 · 即時檢核 · 計算書 · PDF／Excel</p>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab on" data-view="design" role="tab">設計</button>
+      <button type="button" class="tab" data-view="book" role="tab">計算書</button>
+    </nav>
+    <div class="actions">
+      <button type="button" id="btnUndo" title="復原上一步修改">↶ 復原</button>
+      <button type="button" id="btnAuto" title="清除手動修改，回到自動配置">自動配置</button>
+      <button type="button" id="btnPdf" class="pri-btn">列印 PDF</button>
+      <button type="button" id="btnXlsx" class="pri-btn alt">匯出 Excel</button>
+    </div>
+  </header>
+
+  <div id="manualBar" class="manual-bar" hidden></div>
+
+  <!-- ======================= 設計畫面 ======================= -->
+  <main id="viewDesign" class="design">
+    <aside class="inputs" id="inputs">
+      <details open>
+        <summary>工程資訊（計算書封面）</summary>
+        <label>工程名稱<input type="text" id="projName" placeholder="例：○○新建工程" /></label>
+        <label>副標題／區域<input type="text" id="projSub" placeholder="選填" /></label>
+        <label>業主<input type="text" id="projClient" placeholder="選填" /></label>
+        <label>設計單位<input type="text" id="projDesigner" value="SUCOOT 實固股份有限公司" /></label>
+        <label>構件編號<input type="text" id="projItem" placeholder="例：C1" /></label>
+        <label>柱（牆）數量<input type="number" id="projQty" value="1" min="1" step="1" /></label>
+        <label>日期<input type="date" id="projDate" /></label>
+        <label>版次<input type="text" id="projRev" value="0" /></label>
+        <label>計算者<input type="text" id="projCalc" placeholder="選填" /></label>
+        <label>校核者<input type="text" id="projCheck" placeholder="選填" /></label>
+        <label>核准者<input type="text" id="projApprove" placeholder="選填" /></label>
+      </details>
+      <details open>
+        <summary>結構</summary>
+        <div class="seg">
+          <label><input type="radio" name="element" value="column" checked /><span>柱模</span></label>
+          <label><input type="radio" name="element" value="wall" /><span>牆模</span></label>
+        </div>
+        <label><span id="lbB">柱寬 B (m)</span><input type="number" id="B" value="1.3" step="0.05" min="0" data-geo /></label>
+        <label><span id="lbD">柱深 D (m)</span><input type="number" id="D" value="1.3" step="0.05" min="0" data-geo /></label>
+        <label>全高度 (m)<input type="number" id="htotal" value="8.5" step="0.1" min="0" data-geo /></label>
+        <label>預澆置高度 (m)<input type="number" id="prepour" value="0.2" step="0.05" min="0" data-geo /></label>
+        <div class="derived">淨澆置高度 h = <b id="hnet">—</b> m</div>
+      </details>
+      <details open>
+        <summary>澆置與混凝土</summary>
+        <label>澆置速率 R (m/h)<input type="number" id="rate" value="2.0" step="0.1" min="0" /></label>
+        <label>澆置溫度 T (°C)<input type="number" id="temp" value="25" step="1" /></label>
+        <label>混凝土密度 (kg/m³)<input type="number" id="density" value="2400" step="10" min="0" /></label>
+        <label>水泥／摻料<select id="chemistry"></select></label>
+        <label class="chk"><input type="checkbox" id="hydro" /> 採全液壓（自充填等）</label>
+        <label>載重係數<input type="number" id="factor" value="1.0" step="0.05" min="0" /></label>
+      </details>
+      <details>
+        <summary>合板</summary>
+        <label>尺寸 (mm)<select id="plySize" data-geo></select></label>
+        <label>厚度<select id="plyThk" data-geo></select></label>
+        <label>擺放方向<select id="plyOrient" data-geo><option value="vertical">直放（長邊垂直）</option><option value="horizontal">橫放（長邊水平）</option></select></label>
+        <label>等級（CNS 11671 1 級）<select id="plyGrade"><option>A</option><option>B</option><option>C</option></select></label>
+        <label>容許應力<select id="plyTerm"><option value="short">短期（長期 × 2）</option><option value="long">長期</option></select></label>
+      </details>
+      <details>
+        <summary>墊條與繫桿</summary>
+        <label>次墊條<select id="secType"></select></label>
+        <label id="secThkRow">管厚 t (mm)<select id="secThk"></select></label>
+        <label class="chk"><input type="checkbox" id="s1auto" checked /> 次墊條間距自動</label>
+        <label>次墊條最大間距 s₁ (mm)<input type="number" id="s1" value="250" step="10" min="50" /></label>
+        <label>主墊條<select id="priType"></select></label>
+        <label class="chk"><input type="checkbox" id="s2auto" checked /> 主墊條間距自動</label>
+        <label>自動間距取整 (mm)<select id="s2round"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
+        <label>主墊條最大間距 s₂ (mm)<input type="number" id="s2" value="1500" step="50" min="100" /></label>
+        <label>最底層距模板底 (mm)<span class="pair"><input type="number" id="botMin" value="300" step="10" /> ～ <input type="number" id="botMax" value="400" step="10" /></span></label>
+        <label id="s3Row" hidden>繫桿最大水平間距 s₃ (mm)<input type="number" id="s3" value="1200" step="50" min="100" data-geo /></label>
+        <label>繫桿（實固螺桿）<select id="tieType"></select></label>
+        <label id="tieCapRow" hidden>自訂容許拉力 (kN)<input type="number" id="tieCap" step="1" min="0" /></label>
+      </details>
+      <details>
+        <summary>檢核設定</summary>
+        <label>合板／次墊條支承<select id="support"><option value="continuous">連續梁（三跨以上）</option><option value="simple">簡支梁</option></select></label>
+        <label>合板撓度上限 (mm)<input type="number" id="plyDeflAbs" value="3" step="0.5" min="0" /></label>
+        <label>合板撓度 L /（0 = 不用）<input type="number" id="plyDeflRatio" value="0" step="10" min="0" /></label>
+        <label>鋼材撓度 L /<input type="number" id="stDeflRatio" value="360" step="10" min="0" /></label>
+        <label>鋼材撓度上限 (mm，0 = 不用)<input type="number" id="stDeflAbs" value="0" step="0.5" min="0" /></label>
+        <label>警示門檻（使用率 %）<input type="number" id="warnPct" value="90" step="5" min="50" max="100" /></label>
+        <label>一般鋼材 Fy (MPa)<input type="number" id="steelFy" value="245" step="5" /></label>
+        <label>一般鋼材 E (MPa)<input type="number" id="steelE" value="200000" step="1000" /></label>
+      </details>
+      <div id="errors" class="errors" hidden></div>
+    </aside>
+
+    <section class="center">
+      <div class="summary" id="summary"></div>
+      <div class="draw-grid">
+        <div class="drawbox">
+          <div class="dhead"><h3>立面圖 <select id="faceSel" title="檢視之模板面"></select></h3><div class="ztools" id="elevTools"></div></div>
+          <div class="zoombox"><svg id="elev" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
+        </div>
+        <div class="drawbox">
+          <div class="dhead"><h3>平面圖</h3><div class="ztools" id="planTools"></div></div>
+          <div class="zoombox"><svg id="plan" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
+        </div>
+      </div>
+      <p class="hint">點選圖上構件即可修改：<b>主墊條</b>可上下拖曳調整高度、增減層數；<b>次墊條</b>可拖曳上段調整搭接位置、修改分段長度或位置；點選合板、繫桿可更換構件。點兩下圖面空白處啟用縮放。</p>
+
+      <h3>設計檢核 <span id="badge" class="badge"></span></h3>
+      <p class="legend-status"><span class="st ok">OK</span> 使用率 ≤ <b class="wp">90</b>%　<span class="st warn">⚠ 警示</span> <b class="wp">90</b>%～100%　<span class="st ng">NG</span> &gt; 100%</p>
+      <div class="table-wrap"><table class="dtable" id="chkTable"></table></div>
+      <h3>配置規則檢核</h3>
+      <div class="table-wrap"><table class="dtable" id="ruleTable"></table></div>
+      <h3>材料數量表</h3>
+      <div class="table-wrap"><table class="dtable" id="bomTable"></table></div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <div class="phead"><h3 id="pTitle">配置修改</h3><button type="button" id="pClose" class="xbtn" title="取消選取">✕</button></div>
+      <div id="pBody"></div>
+    </aside>
+  </main>
+
+  <!-- ======================= 計算書 ======================= -->
+  <main id="viewBook" class="bookview" hidden>
+    <div class="booktools">
+      <span>計算書預覽（A4）</span>
+      <button type="button" id="btnPdf2" class="pri-btn">列印 PDF</button>
+    </div>
+    <div id="book"></div>
+  </main>
+
+  <script src="core/calc.js"></script>
+  <script src="core/materials.js"></script>
+  <script src="core/design.js"></script>
+  <script src="core/layout.js"></script>
+  <script src="core/draw.js"></script>
+  <script src="core/zoom.js"></script>
+  <script src="core/watermark.js"></script>
+  <script src="vendor/xlsx.mini.min.js"></script>
+  <script src="engine.js"></script>
+  <script src="edit.js"></script>
+  <script src="report.js"></script>
+  <script src="export-xlsx.js"></script>
+  <script src="adv-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,309 @@
+/**
+ * 計算書（HTML，A4 分頁，列印另存 PDF）
+ * 版面沿用使用者「三角背撐架 單面牆模」App 之計算書格式：
+ *   封面 → 目錄（自動頁碼）→ 內文（頁首 DESIGN CALCULATION SHEET、頁尾「第 n 頁，共 N 頁」，表格可跨頁並重複表頭）
+ */
+(function (root) {
+  'use strict';
+  const D = root.FormworkDesign, M = root.FormworkMaterials, C = root.FormworkCalc;
+  const E = root.FormworkEdit, WM = root.FormworkWatermark, DR = root.FormworkDraw, A = root.FormworkAdv;
+
+  const n2 = (v, d = 2) => (v == null || !Number.isFinite(+v) ? '-' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const ST = { ok: '<b class="ok">OK</b>', warn: '<b class="warn">⚠ 警示</b>', ng: '<b class="ng">NG</b>' };
+  const KGF = 9.80665;
+  const COEF_TXT = {
+    continuous: { m: '1/10', v: '0.6', d: '1/145' },
+    simple: { m: '1/8', v: '1/2', d: '5/384' },
+    cantilever: { m: '1/2', v: '1', d: '1/8' },
+  };
+  const coefKey = (c) => (c === D.SUPPORT.simple ? 'simple' : c === D.SUPPORT.cantilever ? 'cantilever' : 'continuous');
+
+  // 每頁浮水印圖樣（與 watermark.js 全頁圖層相同之 logo 平鋪）
+  let tileUrl = null;
+  function wmTile() {
+    if (tileUrl) return tileUrl;
+    const AR = 65 / 305;
+    const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="300"><g transform="rotate(-22 210 150)" opacity=".9">
+      <image href="${WM.LOGO}" x="40" y="60" width="230" height="${230 * AR}"/>
+      <image href="${WM.LOGO}" x="250" y="190" width="140" height="${140 * AR}"/>
+      <text x="30" y="160" font-size="11" fill="#1b1462" font-family="sans-serif">SUCOOT 實固股份有限公司</text></g></svg>`;
+    tileUrl = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(tile)}")`;
+    return tileUrl;
+  }
+
+  // ---------------------------------------------------------------- 圖
+  function figSvg(o, cls, wmText) {
+    return `<svg viewBox="${o.vb.join(' ')}" class="fig ${cls || ''}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${WM.wrap(o.svg, o.vb, wmText)}</svg>`;
+  }
+
+  // ---------------------------------------------------------------- 構件檢核計算式
+  function memberHtml(m, mb, o) {
+    const ck = coefKey(o.coef), ct = COEF_TXT[ck], sec = mb.sec;
+    const st = A.statusOf(mb.ratio, m.warn);
+    let h = `<div class="eq">`;
+    h += `<b>(1) 載重</b>　w = P × ${o.tribTxt} = ${n2(m.pd, 2)} kN/m² × ${n2(o.trib, 0)} mm ÷ 1000 = <b>${n2(mb.w, 3)} N/mm</b>（${n2(mb.w, 3)} kN/m）<br>`;
+    h += `支承條件：${o.coef.label}；${o.spanTxt} L = <b>${n2(mb.L, 0)} mm</b><br>`;
+    h += `<b>(2) 彎矩</b>　M = ${ct.m} · w · L² = ${ct.m} × ${n2(mb.w, 3)} × ${n2(mb.L, 0)}² = ${n2(mb.M / 1e6, 3)} kN·m<br>`;
+    if (sec.Mallow) {
+      h += `　　容許彎矩 Ma = ${n2(sec.Mallow / 1e6, 2)} kN·m（實固型錄${sec.joint ? '，繫接點' : ''}）⇒ M / Ma = ${n2(mb.rb, 3)}　${ST[A.statusOf(mb.rb, m.warn)]}<br>`;
+    } else {
+      h += `　　f<sub>b</sub> = M / Z = ${n2(mb.M, 0)} / ${n2(sec.Z, 0)} = ${n2(mb.bend.act, 3)} MPa ${mb.rb <= 1 ? '≦' : '&gt;'} F<sub>b</sub> = ${n2(sec.Fb, 3)} MPa ⇒ 比值 ${n2(mb.rb, 3)}　${ST[A.statusOf(mb.rb, m.warn)]}<br>`;
+    }
+    h += `<b>(3) 剪力</b>　V = ${ct.v} · w · L = ${ct.v} × ${n2(mb.w, 3)} × ${n2(mb.L, 0)} = ${n2(mb.V / 1e3, 3)} kN<br>`;
+    if (sec.Mallow) {
+      h += `　　容許剪力 Va = ${n2(sec.Vallow / 1e3, 1)} kN ⇒ V / Va = ${n2(mb.rv, 3)}　${ST[A.statusOf(mb.rv, m.warn)]}<br>`;
+    } else {
+      h += `　　f<sub>v</sub> = ${sec.shearFactor === 1.5 ? '1.5V / A' : 'V / Aw'} = ${sec.shearFactor === 1.5 ? '1.5 × ' : ''}${n2(mb.V, 0)} / ${n2(sec.Aw, 0)} = ${n2(mb.shear.act, 4)} MPa ${mb.rv <= 1 ? '≦' : '&gt;'} F<sub>v</sub> = ${n2(sec.Fv, 4)} MPa ⇒ 比值 ${n2(mb.rv, 3)}　${ST[A.statusOf(mb.rv, m.warn)]}<br>`;
+    }
+    const dl = mb.defl;
+    const lim = [dl.ratio > 0 ? (dl.cant ? `2a/${dl.base} = ${n2(mb.L / dl.ratio, 2)}` : `L/${dl.ratio} = ${n2(mb.L / dl.ratio, 2)}`) : '', dl.abs > 0 ? `${dl.abs}` : ''].filter(Boolean).join('、');
+    h += `<b>(4) 撓度</b>　δ = ${ct.d} · w · L⁴ / (E · I) = ${ct.d} × ${n2(mb.w, 3)} × ${n2(mb.L, 0)}⁴ / (${n2(sec.E, 0)} × ${n2(sec.I, 0)}) = ${n2(mb.delta, 3)} mm<br>`;
+    h += `　　δa = min(${lim}) = ${n2(mb.deltaAllow, 2)} mm ⇒ δ / δa = ${n2(mb.rd, 3)}　${ST[A.statusOf(mb.rd, m.warn)]}<br>`;
+    h += `<b>(5) 結果</b>　最大使用率 ${n2(mb.ratio * 100, 1)}%（容許最大跨距 ${n2(mb.Lmax, 0)} mm，${mb.Lctrl}控制）⇒ ${ST[st]}</div>`;
+    return h;
+  }
+
+  function secProps(label, s) {
+    return `<tr><td>${label}</td><td>${esc(s.name)}</td><td>${n2(s.I / 1e4, 1)}</td><td>${n2(s.Z / 1e3, 2)}</td><td>${n2(s.E, 0)}</td><td>${s.Mallow
+      ? `Ma = ${n2(s.Mallow / 1e6, 1)} kN·m<br>Va = ${n2(s.Vallow / 1e3, 1)} kN` : `Fb = ${n2(s.Fb, 2)} MPa<br>Fv = ${n2(s.Fv, s.Fv < 5 ? 3 : 1)} MPa`}</td><td>${s.kg ? n2(s.kg, 2) : '-'}</td></tr>`;
+  }
+
+  // ---------------------------------------------------------------- 計算書內容
+  function build(m, P, bom) {
+    const inp = m.inp, r = m.r, L = m.L, res = m.res;
+    const pages = [];
+    const elName = m.isWall ? '牆模' : '柱模';
+    const head = (t) => `<div class="rh"><span>DESIGN CALCULATION SHEET</span><span>${esc(P.name || '')}${P.item ? '　' + esc(P.item) : ''}</span></div><h2>${t}</h2>`;
+    const dimTxt = m.isWall ? `牆長 ${n2(inp.B)} m × 牆厚 ${n2(inp.D)} m × H ${n2(inp.htotal)} m` : `柱 ${n2(inp.B)} m × ${n2(inp.D)} m × H ${n2(inp.htotal)} m`;
+    const wmText = `SUCOOT 實固股份有限公司${P.name ? ' · ' + P.name : ''}`;
+
+    // 封面
+    pages.push(`<div class="cover">
+      <div class="c1">${esc(P.name || '工程名稱')}</div><div class="c2">${esc(P.sub || '')}</div>
+      <div class="c3">系 統 模 板 結 構 計 算 書</div>
+      <div class="c4">- ${elName.split('').join(' ')} -</div>
+      <div class="c5">${dimTxt}${P.item ? `<br>構件編號 ${esc(P.item)}　共 ${P.qty} 座` : ''}</div>
+      <div class="c6">${P.client ? `業主：${esc(P.client)}` : ''}</div>
+      <div class="c6b">${P.designer ? `設計單位：${esc(P.designer)}` : ''}</div>
+      <table class="sign"><tr><th>版次</th><th>日期</th><th>計算</th><th>校核</th><th>核准</th></tr>
+        <tr><td>${esc(P.rev || '0')}</td><td>${esc(P.date || '')}</td><td>${esc(P.calc || '')}</td><td>${esc(P.check || '')}</td><td>${esc(P.approve || '')}</td></tr></table>
+      <div class="c7"><img src="${WM.LOGO}" alt="SUCOOT" class="clogo"/><br>${esc(P.date || '')}</div></div>`);
+
+    // 目錄
+    const toc = ['一、設計參考', '二、設計條件', '三、材料性質及容許應力表', '四、側壓力計算（ACI 347R-14）', '五、構件檢核',
+      '　　5-1 合板（面板）', '　　5-2 次墊條（上頂樑）', '　　5-3 主墊條（蜂巢鋼）', '　　5-4 繫桿', '　　5-5 次墊條端部懸臂',
+      '六、上頂樑搭接及配置規則檢核', '七、模板配置圖', '八、材料數量表', '九、檢核結果總表及結論'];
+    pages.push(`<h1 class="tc">— 目　錄 —</h1><ol class="toc">${toc.map((t) => `<li><span class="tl">${t}</span><span class="dots"></span><span class="pn"></span></li>`).join('')}</ol>`);
+
+    // 一、二、三
+    const chem = C.CHEMISTRY[inp.chemistry];
+    const tie = m.tieOpt;
+    pages.push(head('一、設計參考') + `<ol class="ref">
+      <li>美國混凝土協會 ACI 347R-14 Guide to Formwork for Concrete（§4.2.2 新拌混凝土側壓力）。</li>
+      <li>木構造建築物設計及施工技術規範 第四章 §4.6 結構用合板（內政部國土管理署）。</li>
+      <li>鋼構造建築物鋼結構設計技術規範（容許應力設計法）。</li>
+      <li>實固股份有限公司「系統模板」型錄（2022）：上頂樑 TopBeam、蜂巢鋼 BaseBeam 之斷面性質及容許彎矩、容許剪力。</li>
+      <li>實固螺桿（牙條）BS-84 珠牙、TR-81 鋼筋牙安全荷重。</li></ol>`
+      + `<h2>二、設計條件</h2><table class="t"><tr><th style="width:32%">項目</th><th>內容</th></tr>
+      <tr><td>工程名稱</td><td>${esc(P.name || '-')}</td></tr><tr><td>業主</td><td>${esc(P.client || '-')}</td></tr>
+      <tr><td>構件</td><td>${elName}${P.item ? ` ${esc(P.item)}` : ''}，共 ${P.qty} 座</td></tr>
+      <tr><td>結構尺寸</td><td>${dimTxt}</td></tr>
+      <tr><td>預澆置高度 / 淨澆置高度 h</td><td>${n2(inp.prepour)} m / ${n2(m.h)} m</td></tr>
+      <tr><td>澆置速率 R / 溫度 T</td><td>${n2(inp.rate, 1)} m/h / ${n2(inp.temp, 0)} °C</td></tr>
+      <tr><td>混凝土密度 / 單位重 γ</td><td>${n2(inp.density, 0)} kg/m³ / ${n2(r.gamma, 2)} kN/m³</td></tr>
+      <tr><td>水泥／摻料（化學係數 Cc）</td><td>${esc(chem.label)}（Cc = ${chem.cc}）${inp.hydro ? '；採全液壓' : ''}</td></tr>
+      <tr><td>載重係數</td><td>${n2(m.factor, 2)}</td></tr>
+      <tr><td>面板</td><td>${m.t} mm 結構用合板 ${m.size.w}×${m.size.l}，${m.orient === 'vertical' ? '直放' : '橫放'}，CNS 11671 1 級 ${inp.plyGrade}，${inp.plyTerm === 'short' ? '短期容許應力（長期 × 2）' : '長期容許應力'}</td></tr>
+      <tr><td>次墊條</td><td>${esc(m.secondary.name)}</td></tr>
+      <tr><td>主墊條</td><td>${esc(m.primary.name)}${L.splicesPerBeam > 0 ? `（續接以 ${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec} 螺栓）` : ''}</td></tr>
+      <tr><td>繫桿</td><td>${tie ? esc(tie.label) + `，安全荷重 ${tie.safeKgf.toLocaleString()} kgf` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}</td></tr>
+      <tr><td>撓度限制</td><td>合板 ${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；鋼材 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `≦ ${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}；懸臂以 2a/${m.deflSteel.ratio || 360} 計</td></tr>
+      <tr><td>判定準則</td><td>使用率（實際 ÷ 容許）≦ ${Math.round(m.warn * 100)}% 為 OK；${Math.round(m.warn * 100)}%～100% 為 ⚠ 警示；&gt; 100% 為 NG</td></tr>
+      <tr><td>配置方式</td><td>${m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '程式自動配置'}</td></tr></table>`
+      + `<h2>三、材料性質及容許應力表</h2><table class="t"><tr><th>構件</th><th>斷面</th><th>I (cm⁴)</th><th>Z (cm³)</th><th>E (MPa)</th><th>容許值</th><th>單位重 (kg/m)</th></tr>
+      ${secProps('合板（每 1 m 寬）', m.plywood)}${secProps('次墊條', m.secondary)}${secProps('主墊條', m.primary)}</table>
+      <p>合板容許應力：依木構造規範表 4.6-1～4.6-3、4.6-6，跨距與面板纖維${m.dir === '90' ? '垂直（弱向）' : '平行（強向）'}，長期 Lfb = ${n2(m.allow.FbKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²、Lfr = ${n2(m.allow.FvKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²，${inp.plyTerm === 'short' ? '短期 = 2 × 長期，' : ''}採用 Fb = ${m.allow.FbKgf} kgf/cm² = ${n2(m.allow.Fb, 2)} MPa、Fv = ${m.allow.FvKgf} kgf/cm² = ${n2(m.allow.Fv, 3)} MPa、E = ${n2(m.allow.EKgf, 0)} kgf/cm² = ${n2(m.allow.E, 0)} MPa。<br>
+      實固構件直接採用廠商公布之容許彎矩、容許剪力${m.primary.joint ? '；蜂巢鋼有續接，採繫接點容許值（Ma = 13.0 kN·m、Va = 90 kN）' : ''}。一般型鋼 Fb = 0.6Fy、Fv = 0.4Fy。</p>`);
+
+    // 四、側壓力
+    const Tk = n2(inp.temp + 17.8, 1);
+    let ph = '<h2>四、側壓力計算（ACI 347R-14）</h2>';
+    ph += `<p>依 ACI 347R-14 §4.2.2.1，單位重係數 C<sub>W</sub> = ${n2(r.Cw, 3)}（密度 ${inp.density} kg/m³），化學係數 C<sub>C</sub> = ${n2(r.Cc, 1)}，澆置速率 R = ${n2(inp.rate, 2)} m/h，混凝土溫度 T = ${inp.temp} °C，淨澆置高度 h = ${n2(m.h)} m。</p>`;
+    if (r.formulaKey === 'column' || r.formulaKey === 'wallA') {
+      ph += `<p>${r.formulaKey === 'column' ? '柱（平面尺寸皆 ≦ 2 m），所有澆置速率' : '牆，R &lt; 2.1 m/h 且 h ≦ 4.2 m'}，側壓力為：</p><div class="eq">C<sub>max</sub> = C<sub>W</sub>·C<sub>C</sub>【 7.2 + 785R ÷ (T + 17.8) 】 (kPa)<br>= ${n2(r.Cw, 3)} × ${n2(r.Cc, 1)} × 【 7.2 + 785 × ${n2(inp.rate, 2)} ÷ ${Tk} 】<br>= ${n2(r.Cw, 3)} × ${n2(r.Cc, 1)} × 【 7.2 + ${n2(785 * inp.rate / (inp.temp + 17.8), 2)} 】 = <b>${n2(r.formula, 2)} kN/m²</b></div>`;
+    } else if (r.formulaKey === 'wallB') {
+      ph += `<p>牆，${inp.rate < 2.1 ? 'R &lt; 2.1 m/h 且 h &gt; 4.2 m' : '2.1 ≦ R ≦ 4.5 m/h'}，側壓力為：</p><div class="eq">C<sub>max</sub> = C<sub>W</sub>·C<sub>C</sub>【 7.2 + 1156 ÷ (T + 17.8) + 244R ÷ (T + 17.8) 】 (kPa)<br>= ${n2(r.Cw, 3)} × ${n2(r.Cc, 1)} × 【 7.2 + 1156 ÷ ${Tk} + 244 × ${n2(inp.rate, 2)} ÷ ${Tk} 】 = <b>${n2(r.formula, 2)} kN/m²</b></div>`;
+    } else {
+      ph += `<p>牆，R &gt; 4.5 m/h，依規範以液壓計。</p>`;
+    }
+    ph += `<div class="eq">下限 30C<sub>W</sub> = 30 × ${n2(r.Cw, 3)} = ${n2(r.minP, 2)} kN/m²；上限（液壓）ρgh = ${n2(r.gamma, 2)} × ${n2(m.h, 2)} = ${n2(r.hydro, 2)} kN/m²<br>`;
+    ph += `${r.notes.length ? esc(r.notes.join(' ')) + '<br>' : ''}採用 P<sub>max</sub> = <b>${n2(r.pmax, 2)} kN/m²</b>${m.factor !== 1 ? `，× 載重係數 ${m.factor} = <b>${n2(m.pd, 2)} kN/m²</b>` : ''}（= ${n2(m.pd / KGF, 3)} tf/m²）</div>`;
+    ph += `<div class="eq">最大側壓力深度 h<sub>c</sub> = P<sub>max</sub> ÷ γ = ${n2(r.pmax, 2)} ÷ ${n2(r.gamma, 2)} = <b>${n2(r.hc, 2)} m</b>；單位寬度合力 F = ${n2(r.force * m.factor, 2)} kN/m，作用點距底 ${n2(r.yBar, 2)} m</div>`;
+    ph += `<p>設計時取 P<sub>max</sub> 沿全高均布，保守檢核各構件。</p>`;
+    const pc = DR.pressureChart(r, m.h, m.factor);
+    ph += `<div class="figwrap">${figSvg(pc, 'pchart', wmText).replace('class="fig pchart"', 'class="fig pchart" style="max-height:105mm"')}<div class="cap">圖 4-1　側壓力分佈圖</div></div>`;
+    pages[pages.length - 1] += ph; // 接續前節，不另起新頁
+
+    // 五、構件檢核
+    const mem = (k) => res.members.find((x) => x.key === k);
+    let mh = head('五、構件檢核');
+    mh += `<p>傳力路徑：合板 → 次墊條 → 主墊條 → 繫桿。間距採配置圖實際最大值：次墊條間距 s₁ = ${n2(L.s1act, 0)} mm、主墊條間距 s₂ = ${n2(L.s2act, 0)} mm、繫桿間距 s₃ = ${n2(L.s3act, 0)} mm；q = P<sub>max</sub> = ${n2(m.pd, 2)} kN/m² = ${n2(m.q, 5)} N/mm²。</p>`;
+    mh += `<h3>&lt;5-1&gt; 合板（面板）</h3><p>取 1 m 寬板帶，跨距 = 次墊條間距。斷面 b = 1000 mm、t = ${m.t} mm：I = bt³/12 = ${n2(m.plywood.I, 0)} mm⁴，Z = bt²/6 = ${n2(m.plywood.Z, 0)} mm³，A = ${n2(m.plywood.Aw, 0)} mm²。</p>`
+      + memberHtml(m, mem('plywood'), { coef: m.coef, trib: 1000, tribTxt: '板帶寬 1000 mm', spanTxt: '次墊條間距' });
+    mh += `<h3>&lt;5-2&gt; 次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}）</h3><p>負擔寬度 = 次墊條間距 s₁，跨距 = 主墊條間距 s₂（取最大值）。</p>`
+      + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '主墊條最大間距' });
+    mh += `<h3>&lt;5-3&gt; 主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}）</h3><p>${m.isWall ? '主墊條以繫桿支承，跨距 = 繫桿水平間距 s₃。' : '柱箍以兩端繫桿支承之單跨簡支梁檢核，跨距 = 繫桿間距（柱邊 + 2 ×（合板 + 次墊條 + 淨距））。'}負擔寬度取各層最大值（上下半跨，端層含懸臂），次墊條集中反力以均布載重近似。</p>`
+      + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: L.tribMax, tribTxt: '最大負擔寬度', spanTxt: '繫桿間距' });
+    mh += `<table class="t sm"><tr><th>層</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔寬度 (mm)</th><th>主墊條使用率</th><th>繫桿拉力 (kN)</th><th>判定</th></tr>${
+      m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.chk.ratio * 100, 1)}%</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
+    const t = res.tie;
+    mh += `<h3>&lt;5-4&gt; 繫桿</h3><div class="eq">繫桿拉力 T = ${t.share === 1 ? '' : '½ × '}q × 負擔寬度 × s₃ = ${t.share === 1 ? '' : '0.5 × '}${n2(m.q, 5)} × ${n2(L.tribMax, 0)} × ${n2(L.s3act, 0)} ÷ 1000 = <b>${n2(t.force, 2)} kN</b>（${n2(t.force * 1000 / KGF, 0)} kgf）<br>${
+      t.capacity ? `容許拉力 Ta = ${tie ? `${tie.safeKgf.toLocaleString()} kgf = ` : ''}${n2(t.capacity, 2)} kN${tie && tie.byNut ? '（受 WN-95 螺帽控制）' : ''} ⇒ T / Ta = ${n2(t.ratio, 3)}　${ST[A.statusOf(t.ratio, m.warn)]}` : '未輸入容許拉力，不檢核'}</div>`;
+    if (!m.isWall) mh += `<p>柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。</p>`;
+    const cm = mem('cantilever');
+    mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂</h3><p>模板上下端最外層主墊條以外之次墊條以懸臂檢核（M = w·a²/2、V = w·a、δ = w·a⁴/8EI ≦ 2a/${m.deflSteel.ratio || 360}）。底部懸臂 a = ${n2(L.bottomGap, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%），頂部懸臂 a = ${n2(L.topGap, 0)} mm（使用率 ${n2(m.cantTop.ratio * 100, 1)}%）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者檢核：</p>`
+      + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長' }) : '');
+    pages.push(mh);
+
+    // 六、搭接及配置規則
+    let lh = head('六、上頂樑搭接及配置規則檢核');
+    if (m.secondary.lengths) {
+      lh += `<p>上頂樑不可對接，僅能並排搭接（上段往面板中央側錯開 50 mm，不在同一垂直線）；每個搭接段內須有 2 排主墊條整寬壓住${m.isWall ? '' : '（柱模 X、Y 向主墊條上下錯開，斷面帶寬 2 × ' + m.primary.width + ' mm）'}。夾板垂直接縫上之錯開段以角木補強（by site，不計數量）。</p>`;
+      lh += `<p>上頂樑分段（由下而上）：${L.sec.pieces.map((p, i) => `TB${p}（${n2(L.sec.starts[i], 0)}～${n2(L.sec.starts[i] + p, 0)}）`).join('、')}。</p>`;
+      lh += `<table class="t"><tr><th>搭接段</th><th>範圍 (mm)</th><th>搭接長 (mm)</th><th>段內整寬壓住之主墊條 z (mm)</th><th>排數</th><th>判定</th></tr>${
+        L.sec.laps.length ? L.sec.laps.map((lp, i) => {
+          const rr = m.rules.find((x) => x.key === `lap${i}`) || {};
+          const inside = L.priZ.filter((z) => { const b = A.priBand(m, z); return b.lo >= lp.z0 - 0.5 && b.hi <= lp.z1 + 0.5; });
+          return `<tr><td>${i + 1}</td><td>${n2(lp.z0, 0)}～${n2(lp.z1, 0)}</td><td>${n2(lp.len, 0)}</td><td>${inside.map((z) => n2(z, 0)).join('、') || '-'}</td><td>${inside.length}</td><td>${ST[rr.status || 'ng']}</td></tr>`;
+        }).join('') : '<tr><td colspan="6">單支上頂樑，無搭接</td></tr>'}</table>`;
+    } else lh += `<p>次墊條（${esc(m.secondary.name)}）無標準長度分段，不需搭接檢核。</p>`;
+    lh += `<table class="t"><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr>${m.rules.map((x) => `<tr><td>${x.group}</td><td>${esc(x.label)}</td><td>${esc(x.detail)}</td><td>${ST[x.status]}</td></tr>`).join('')}</table>`;
+    const f0 = L.faces[0];
+    lh += `<p>次墊條位置（${esc(f0.label)}，距面板左緣 mm）：${f0.secX.map((x) => n2(x, 0)).join('、')}${L.faces[1] ? `；${esc(L.faces[1].label)}：${L.faces[1].secX.map((x) => n2(x, 0)).join('、')}` : ''}。<br>主墊條共 ${L.levels} 層，距模板底 ${L.priZ.map((z) => n2(z, 0)).join('、')} mm。</p>`;
+    pages.push(lh);
+
+    // 七、配置圖
+    const ev = E.elevation(m, f0.key, { hits: false });
+    const pv = E.plan(m, { hits: false });
+    let dh = head('七、模板配置圖') + `<div class="figwrap">${figSvg(ev, 'drawing big', wmText)}<div class="cap">圖 7-1　${m.isWall ? '牆模' : '柱模'}立面配置圖${m.isWall ? '' : `（${esc(f0.label)}${Math.abs(L.faces[0].width - L.faces[1].width) < 1 ? '，四面相同' : ''}）`}</div></div>`;
+    if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) {
+      dh += `<div class="figwrap">${figSvg(E.elevation(m, L.faces[1].key, { hits: false }), 'drawing big', wmText)}<div class="cap">圖 7-1b　柱模立面配置圖（${esc(L.faces[1].label)}）</div></div>`;
+    }
+    dh += `<div class="figwrap">${figSvg(pv, 'drawing mid', wmText)}<div class="cap">圖 7-2　${m.isWall ? '牆模' : '柱模'}平面配置圖</div></div>`;
+    pages.push(dh);
+
+    // 八、數量表
+    pages.push(head('八、材料數量表') + `<p>${elName}${P.item ? ' ' + esc(P.item) : ''}，每座數量 × ${bom.nQty} 座。數量為估算值，未計損耗、轉用及牆端模；夾板以裁切排版計算。</p>
+      <table class="t"><tr><th style="width:6%">項次</th><th style="width:22%">材料名稱</th><th style="width:15%">規格</th><th style="width:9%">每座數量</th><th style="width:9%">總數量</th><th style="width:7%">單位</th><th>備註</th></tr>${
+      bom.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.spec)}</td><td>${it.qty}</td><td>${it.total}</td><td>${it.unit}</td><td class="l sm">${esc(it.note)}</td></tr>`).join('')}</table>`);
+
+    // 九、總表及結論
+    const rows = res.members.map((mb) => ({ label: mb.label, ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a)), ratio: mb.ratio }));
+    if (t.capacity) rows.push({ label: '繫桿', ctrl: ['拉力', t.ratio], ratio: t.ratio });
+    const concl = m.overall === 'ok'
+      ? `經檢核，各構件使用率均 ≦ ${Math.round(m.warn * 100)}%，且上頂樑搭接、夾板接縫及主墊條配置均符合規定，本模板配置可承受設計側壓力 ${n2(m.pd, 2)} kN/m²，結構安全無虞。`
+      : m.overall === 'warn'
+        ? `經檢核，各構件應力及變形均未超過容許值，惟部分項目使用率介於 ${Math.round(m.warn * 100)}%～100% 或配置建議未符合（標示 ⚠），施工時應確實依配置圖施作，必要時縮小間距以預留餘裕。`
+        : '經檢核，有項目標示 NG（使用率 &gt; 100% 或配置規則不符），本配置不足以承受設計側壓力，須修改配置後重新檢核，不得依本配置施工。';
+    pages.push(head('九、檢核結果總表及結論') + `<table class="t"><tr><th>項次</th><th>檢核項目</th><th>控制因素</th><th>使用率</th><th>判定</th></tr>${
+      rows.map((x, i) => `<tr><td>${i + 1}</td><td>${x.label}</td><td>${x.ctrl[0]}</td><td>${n2(x.ratio * 100, 1)}%</td><td>${ST[A.statusOf(x.ratio, m.warn)]}</td></tr>`).join('')}
+      ${m.rules.map((x, i) => `<tr><td>${rows.length + i + 1}</td><td>${esc(x.label)}</td><td>${x.group}</td><td>-</td><td>${ST[x.status]}</td></tr>`).join('')}</table>
+      <h3>結論</h3><p class="concl ${m.overall}">${concl}</p>
+      <p class="disc">註：本計算書由程式依輸入條件產生，僅供模板設計參考；實際施工應由專業技師依相關規範及現場條件檢核確認。</p>`);
+    return pages;
+  }
+
+  // ---------------------------------------------------------------- 排版：分頁、頁碼、目錄頁碼（同三角背撐架 App）
+  function render(target, pagesHtml) {
+    const box = document.createElement('div');
+    box.className = 'bookmeasure';
+    box.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden';
+    target.appendChild(box);
+    const probe = document.createElement('div'); probe.style.height = '100mm'; box.appendChild(probe);
+    const mm = probe.getBoundingClientRect().height / 100; probe.remove();
+    const LIM = 262 * mm; // 297 − 上下邊距 2×14 − 頁尾
+    const NUM = /^[\s\-−+±~～<>≦≧]*([\d.,]|OK|NG|⚠|Ø?\d)/;
+    const alignTable = (tb) => {
+      const cols = {};
+      Array.from(tb.rows).forEach((r) => { let x = 0; Array.from(r.cells).forEach((c) => { const k = x; x += c.colSpan || 1; if (c.tagName !== 'TD') return; const tx = c.textContent.trim(); if (!tx || tx === '-') return; cols[k] = cols[k] || [0, 0]; cols[k][1]++; if (NUM.test(tx)) cols[k][0]++; }); });
+      Array.from(tb.rows).forEach((r) => { let x = 0; Array.from(r.cells).forEach((c) => { const k = x; x += c.colSpan || 1; if (c.tagName !== 'TD' || c.classList.contains('l')) return; const s = cols[k]; c.style.textAlign = s && s[0] * 2 >= s[1] ? 'center' : 'left'; }); });
+    };
+    const sheets = [], start = []; let cur = null, rh = null;
+    const Hh = () => cur.getBoundingClientRect().height;
+    const base = () => (cur.firstElementChild && cur.firstElementChild.classList.contains('rh') ? 1 : 0);
+    const newSheet = (cont) => {
+      const s = document.createElement('div'); s.className = 'a4 pg';
+      const w = document.createElement('div'); w.className = 'wm-sheet'; w.style.backgroundImage = wmTile(); s.appendChild(w);
+      const b = document.createElement('div'); b.className = 'pgb'; s.appendChild(b); box.appendChild(s);
+      sheets.push(s); cur = b;
+      if (cont && rh) b.appendChild(rh.cloneNode(true));
+    };
+    const breakBefore = (el) => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      const prev = cur.lastElementChild;
+      const carry = prev && /^H[1-4]$/.test(prev.tagName) && cur.children.length > base() + 1 ? prev : null;
+      if (carry) cur.removeChild(carry);
+      newSheet(true);
+      if (carry) cur.appendChild(carry);
+      cur.appendChild(el);
+    };
+    const splitTable = (tb) => {
+      const rows = Array.from(tb.rows);
+      let nh = rows.findIndex((r) => !Array.from(r.cells).every((c) => c.tagName === 'TH'));
+      if (nh < 0) nh = 0;
+      const hdr = rows.slice(0, nh);
+      const mk = () => { const tt = tb.cloneNode(false), b = document.createElement('tbody'); tt.appendChild(b); hdr.forEach((r) => b.appendChild(r.cloneNode(true))); return tt; };
+      let tt = mk(); cur.appendChild(tt); let n = 0;
+      for (const r of rows.slice(nh)) {
+        tt.tBodies[0].appendChild(r);
+        if (Hh() > LIM) {
+          if (n > 0) { tt.tBodies[0].removeChild(r); tt = mk(); newSheet(true); cur.appendChild(tt); tt.tBodies[0].appendChild(r); n = 0; }
+          else if (cur.children.length > base() + 1) breakBefore(tt);
+        }
+        n++;
+      }
+    };
+    const place = (node) => {
+      if (node.nodeType === 3 && !node.textContent.trim()) return;
+      cur.appendChild(node);
+      if (node.nodeType !== 1 || Hh() <= LIM) return;
+      if (node.tagName === 'TABLE' && node.rows.length > 1) { cur.removeChild(node); splitTable(node); return; }
+      if (cur.children.length <= base() + 1) return;
+      breakBefore(node);
+    };
+    pagesHtml.forEach((html) => {
+      const tmp = document.createElement('div'); tmp.innerHTML = html;
+      tmp.querySelectorAll('table.t').forEach(alignTable);
+      rh = tmp.querySelector(':scope > .rh');
+      start.push(sheets.length);
+      newSheet(false);
+      Array.from(tmp.childNodes).forEach(place);
+    });
+    // 頁碼（封面、目錄不編）
+    const n0 = start[2] != null ? start[2] : 0, total = sheets.length - n0;
+    sheets.forEach((s, k) => {
+      if (k < n0) return;
+      const f = document.createElement('div'); f.className = 'pgf'; f.textContent = `第 ${k - n0 + 1} 頁，共 ${total} 頁`; s.appendChild(f);
+    });
+    // 目錄頁碼
+    const heads = [];
+    sheets.forEach((s, k) => { if (k >= n0) s.querySelectorAll('h2,h3').forEach((h) => heads.push({ t: h.textContent.trim(), pg: k - n0 + 1 })); });
+    let last = 0;
+    sheets.forEach((s) => s.querySelectorAll('ol.toc li').forEach((li) => {
+      const lab = li.querySelector('.tl').textContent.replace(/^[\s　]+/, '');
+      let mm2, key = lab;
+      if ((mm2 = lab.match(/^(\S+?、)/))) key = mm2[1];
+      else if ((mm2 = lab.match(/^(\d+-\d+)/))) key = `<${mm2[1]}>`;
+      let i = heads.findIndex((h, j) => j >= last && h.t.startsWith(key));
+      if (i < 0) i = heads.findIndex((h, j) => j >= last && h.t.includes(key));
+      if (i >= 0) last = i;
+      li.querySelector('.pn').textContent = heads.length ? heads[last].pg : '';
+    }));
+    sheets.forEach((s) => target.appendChild(s));
+    box.remove();
+    return sheets.length;
+  }
+
+  root.FormworkReport = { build, render };
+})(typeof self !== 'undefined' ? self : this);

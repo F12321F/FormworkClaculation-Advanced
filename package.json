@@ -1,0 +1,10 @@
+{
+  "name": "formwork-advanced",
+  "version": "1.0.0",
+  "description": "柱模／牆模設計 進階版（部門內部使用）",
+  "private": true,
+  "scripts": {
+    "test": "node test/advanced.test.js",
+    "start": "python3 -m http.server 8000"
+  }
+}

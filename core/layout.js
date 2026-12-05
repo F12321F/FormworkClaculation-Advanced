@@ -1,0 +1,419 @@
+/**
+ * 模板配置計算（純函式）
+ * 依合板尺寸、墊條最大間距配置次墊條、主墊條位置，並選定構件長度與數量。
+ * 單位：mm
+ */
+(function (root) {
+  'use strict';
+
+  /**
+   * 在必要位置之間等分補點，使相鄰間距不超過 maxSpacing
+   * @param {number[]} required 必要位置（會排序、合併過近者）
+   * @param {number} maxSpacing
+   * @param {number} [mergeTol=60] 相距小於此值之必要位置合併為一點
+   */
+  function distribute(required, maxSpacing, mergeTol = 60, keep = []) {
+    const req = [...required].sort((a, b) => a - b);
+    const isKeep = (x) => keep.some((k) => Math.abs(k - x) < 1e-6);
+    const merged = [];
+    req.forEach((x) => {
+      const last = merged[merged.length - 1];
+      if (last !== undefined && x - last < mergeTol) {
+        // 合併過近之點：優先保留必要點（如合板接縫），否則取中點
+        merged[merged.length - 1] = isKeep(last) ? last : isKeep(x) ? x : (last + x) / 2;
+      } else merged.push(x);
+    });
+    const pos = [merged[0]];
+    let maxGap = 0;
+    for (let i = 1; i < merged.length; i++) {
+      const a = merged[i - 1], b = merged[i], len = b - a;
+      const n = Math.max(1, Math.ceil(len / maxSpacing - 1e-9));
+      for (let k = 1; k <= n; k++) pos.push(a + (len * k) / n);
+      maxGap = Math.max(maxGap, len / n);
+    }
+    return { positions: pos, maxGap };
+  }
+
+  /**
+   * 主墊條高度位置（距模板底 z）
+   * - 必要位置（上頂樑搭接段內之主墊條）必設；其間以不超過 s 等分
+   * - 端段：取最少層數使間距 ≤ s 且端部懸臂 ≤ aMax，並使跨距與懸臂之使用比例一致（λ = 實際/容許）
+   * - 位置取 10 mm 整數
+   * @param {number} H 模板高度
+   * @param {number[]} joints 必要位置
+   * @param {number} s 主墊條最大間距（次墊條容許跨距）
+   * @param {number} aMax 次墊條端部容許懸臂長
+   * @param {number} [minBot=130] 最下層距底最小值；@param {number} [minTop=130] 最上層距頂最小值
+   */
+  function priLevels(H, joints, s, aMax, minBot = 130, minTop = 130, botMax = Infinity) {
+    const r10 = (x) => Math.round(x / 10) * 10;
+    const S = Math.max(s - 10, 50), A = Math.max(aMax - 10, 0); // 預留取整誤差
+    const Ab = Math.max(Math.min(A, botMax - 5), minBot); // 最底層距底上限（防漏漿）
+    const js = joints.filter((z) => z >= minBot && z <= H - minTop).sort((a, b) => a - b);
+    // 由 from 往端部（距離 len）配置，回傳距 from 之偏移（由近而遠）
+    const endSeg = (len, minEnd, Ae) => {
+      if (len <= Ae) return [];
+      const k = Math.ceil((len - Ae) / S - 1e-9);
+      const lam = len / (k * S + Ae);
+      let d = lam * S;
+      if (len - k * d < minEnd) d = (len - minEnd) / k;
+      return Array.from({ length: k }, (_, i) => (i + 1) * d);
+    };
+    let pos;
+    if (js.length) {
+      pos = js.length > 1 ? distribute(js, S, 1).positions : [js[0]];
+      endSeg(js[0], minBot, Ab).forEach((o) => pos.unshift(js[0] - o));
+      const jt = js[js.length - 1];
+      endSeg(H - jt, minTop, A).forEach((o) => pos.push(jt + o));
+    } else {
+      const k = Math.max(0, Math.ceil((H - Ab - A) / S - 1e-9));
+      const lam = H / (k * S + Ab + A);
+      const zb = Math.max(minBot, lam * Ab), zt = Math.min(H - minTop, H - lam * A);
+      pos = k === 0 ? [Math.min(H / 2, Ab)] : Array.from({ length: k + 1 }, (_, i) => zb + ((zt - zb) * i) / k);
+    }
+    pos = pos.map(r10);
+    let maxGap = 0;
+    for (let i = 1; i < pos.length; i++) maxGap = Math.max(maxGap, pos[i] - pos[i - 1]);
+    return { positions: pos, maxGap, bottomGap: pos[0], topGap: H - pos[pos.length - 1] };
+  }
+
+  /** 以標準長度組合達到所需長度：先取最長者，餘數取不小於餘數之最短標準長度 */
+  function combineLengths(need, std) {
+    const max = std[std.length - 1];
+    const pieces = [];
+    let rest = need;
+    while (rest > max) { pieces.push(max); rest -= max; }
+    if (rest > 0) pieces.push(std.find((l) => l >= rest - 1e-9));
+    return { pieces, total: pieces.reduce((a, b) => a + b, 0) };
+  }
+
+  /**
+   * 搭接組合（構件不能對接續接時，如上頂樑）：上下兩支重疊 lap 以上，
+   * 搭接段由主墊條壓住。下段取最長標準長度，最上一支取足夠之最短長度，
+   * 多出之長度併入第一個搭接段，使構件上下端與模板齊平。
+   * @returns {{pieces:number[], total:number, laps:{z0:number,z1:number,len:number}[]}}
+   */
+  function lapLengths(need, std, lap) {
+    const max = std[std.length - 1];
+    if (need <= max) { const l = std.find((x) => x >= need - 1e-9); return { pieces: [l], total: l, laps: [] }; }
+    for (let n = 2; n < 50; n++) {
+      const rest = need + (n - 1) * lap - (n - 1) * max;
+      const last = std.find((l) => l >= rest - 1e-9);
+      if (last === undefined || rest > max) continue;
+      const pieces = [...Array(n - 1).fill(max), last];
+      const extra = pieces.reduce((a, b) => a + b, 0) - need - (n - 1) * lap;
+      const laps = [];
+      let top = 0; // 目前已覆蓋之高度
+      pieces.forEach((l, i) => {
+        const start = i === 0 ? 0 : top - (lap + (i === 1 ? extra : 0));
+        if (i > 0) laps.push({ z0: start, z1: top, len: top - start });
+        top = start + l;
+      });
+      return { pieces, total: need, laps };
+    }
+    return { pieces: [need], total: need, laps: [] };
+  }
+
+  /**
+   * 次墊條分段與主墊條位置之最佳化
+   * - 上頂樑並排搭接：第 i 支（由下往上）起點 start[i]，搭接段 = 上下兩支重疊範圍
+   * - 每個搭接段內須有 2 排主墊條，主墊條斷面帶（柱：X、Y 向上下錯開，帶寬 2w；牆：w）
+   *   完全落在搭接段內並留 margin，兩排間淨距 ≥ clear
+   * - 以主墊條層數最少為優先，其次上頂樑總長最短、最大間距最小
+   * - 最上一支可伸出模板頂 ≤ topMax
+   */
+  function planSecondary(H, std, o) {
+    const s = o.s, w = o.wPri, margin = 50, clear = 50, topMax = 300;
+    const bandLo = w / 2, bandHi = o.isCol ? 1.5 * w : w / 2, band = bandLo + bandHi;
+    const lapMin = 2 * band + clear + 2 * margin;
+    const lv = (js) => priLevels(H, js, s, o.aMax, Math.max(w / 2 + 50, o.botMin || 0), bandHi + 50, o.botMax ?? Infinity);
+    if (!std) {
+      return { sec: { pieces: [H], starts: [0], total: H, laps: [], lapMin }, joints: [], levels: lv([]) };
+    }
+    const max = std[std.length - 1];
+    let best = null;
+    const consider = (pieces, starts) => {
+      const n = pieces.length;
+      const top = starts[n - 1] + pieces[n - 1];
+      const laps = [];
+      for (let i = 1; i < n; i++) laps.push({ z0: starts[i], z1: starts[i - 1] + pieces[i - 1] });
+      if (laps.some((l) => l.z1 - l.z0 < lapMin - 1e-6)) return;
+      // 每個搭接段 2 排主墊條：下排 a、上排 b，於可行範圍內以 50 mm 步距嘗試
+      const opts = laps.map((l) => {
+        const aMin = l.z0 + margin + bandLo, bMax = l.z1 - margin - bandHi;
+        const list = [];
+        const lim = bMax - band - clear;
+        for (let a = aMin; a <= lim + 1e-6 && list.length < 30; a += 50) list.push([Math.round(a), Math.round(bMax)]);
+        for (let b = bMax - 50; b >= aMin + band + clear - 1e-6 && list.length < 60; b -= 50) list.push([Math.round(aMin), Math.round(b)]);
+        return list;
+      });
+      const tbLen = pieces.reduce((x, y) => x + y, 0);
+      const walk = (i, js) => {
+        if (i === opts.length) {
+          const r = lv(js);
+          const key = [r.positions.length, tbLen, Math.round(r.maxGap), top - H];
+          const better = !best || key.some((v, k) => key.slice(0, k).every((u, j) => u === best.key[j]) && v < best.key[k]);
+          if (better) best = { key, r, js: [...js], sec: { pieces, starts, total: top, laps: laps.map((l) => ({ ...l, len: l.z1 - l.z0 })), lapMin } };
+          return;
+        }
+        opts[i].forEach((ab) => walk(i + 1, [...js, ...ab]));
+      };
+      walk(0, []);
+    };
+    // 單支
+    const one = std.find((l) => l >= H - 1e-9);
+    if (one !== undefined) consider([one], [0]);
+    // 兩支
+    if (!best) {
+      std.forEach((p1) => std.forEach((p2) => {
+        for (let t = 0; t <= topMax; t += 100) {
+          const st = H + t - p2;
+          if (st > 0 && p1 - st >= lapMin) consider([p1, p2], [0, st]);
+        }
+      }));
+    }
+    // 三支以上：前段取最長，最後一支變化
+    for (let n = 3; !best && n <= 6; n++) {
+      std.forEach((pl) => {
+        for (let t = 0; t <= topMax; t += 100) {
+          const pieces = [...Array(n - 1).fill(max), pl];
+          const total = pieces.reduce((x, y) => x + y, 0);
+          const extra = total - (H + t) - (n - 1) * lapMin;
+          if (extra < 0) continue;
+          // 多出長度依 100 mm 分配給第一個搭接段，其餘均分
+          for (let e = 0; e <= extra + 1e-6; e += 100) {
+            const laps = Array(n - 1).fill(lapMin);
+            laps[0] += e;
+            const restE = extra - e;
+            for (let i = 1; i < n - 1; i++) laps[i] += restE / (n - 2);
+            if (n === 2) laps[0] = lapMin + extra;
+            const starts = [0];
+            for (let i = 1; i < n; i++) starts.push(starts[i - 1] + pieces[i - 1] - laps[i - 1]);
+            if (n - 2 === 0 || Math.abs(starts[n - 1] + pl - (H + t)) < 1e-6) consider(pieces, starts.map(Math.round));
+          }
+        }
+      });
+    }
+    if (!best) return { sec: { pieces: [H], starts: [0], total: H, laps: [], lapMin }, joints: [], levels: lv([]) };
+    return { sec: best.sec, joints: best.js, levels: best.r };
+  }
+
+  /**
+   * 合板分割：沿寬度、高度先排整片，餘數為裁切片
+   * @param {number} W 面寬
+   * @param {number} H 高度
+   * @param {number} pw 合板沿面寬方向尺寸
+   * @param {number} ph 合板沿高度方向尺寸
+   */
+  function plywoodGrid(W, H, pw, ph) {
+    const split = (L, s) => {
+      const n = Math.floor(L / s + 1e-9);
+      const parts = Array(n).fill(s);
+      const r = L - n * s;
+      if (r > 0.5) parts.push(r);
+      return parts;
+    };
+    const cols = split(W, pw); // 由左至右
+    const rows = split(H, ph); // 由下至上（裁切片在頂部）
+    const cum = (a) => a.slice(0, -1).reduce((acc, v) => [...acc, (acc[acc.length - 1] || 0) + v], []);
+    return { cols, rows, jointX: cum(cols), jointZ: cum(rows) };
+  }
+
+  /**
+   * 合板裁切排版（Guillotine 最佳短邊法，可旋轉，不同尺寸可共用同一張）
+   * @param {number[][]} pieces [[w, h], ...]
+   * @param {{w:number, l:number}} sheet
+   * @returns {{sheets:number, full:number, cut:number, list:object[], layouts:object[]}}
+   */
+  function packPlywood(pieces, sheet) {
+    const SW = sheet.w, SL = sheet.l, eps = 0.5;
+    const groups = {};
+    pieces.forEach(([w, h]) => {
+      const k = `${Math.round(w)}×${Math.round(h)}`;
+      (groups[k] = groups[k] || { w, h, n: 0 }).n++;
+    });
+    let full = 0;
+    const rest = [];
+    pieces.forEach(([w, h]) => {
+      if ((Math.abs(w - SW) < eps && Math.abs(h - SL) < eps) || (Math.abs(w - SL) < eps && Math.abs(h - SW) < eps)) full++;
+      else rest.push([w, h]);
+    });
+    rest.sort((a, b) => Math.max(b[0], b[1]) - Math.max(a[0], a[1]) || b[0] * b[1] - a[0] * a[1]);
+    const bins = [];
+    rest.forEach(([w, h]) => {
+      let best = null;
+      bins.forEach((bin, bi) => bin.free.forEach((fr, fi) => {
+        [[w, h], [h, w]].forEach(([pw, ph]) => {
+          if (pw <= fr.w + eps && ph <= fr.h + eps) {
+            const score = Math.min(fr.w - pw, fr.h - ph);
+            if (!best || score < best.score) best = { bi, fi, pw, ph, score };
+          }
+        });
+      }));
+      if (!best) {
+        bins.push({ free: [{ x: 0, y: 0, w: SW, h: SL }], parts: [] });
+        const bi = bins.length - 1;
+        const o = w <= SW + eps && h <= SL + eps ? [w, h] : [h, w];
+        best = { bi, fi: 0, pw: o[0], ph: o[1] };
+      }
+      const bin = bins[best.bi];
+      const fr = bin.free.splice(best.fi, 1)[0];
+      bin.parts.push({ x: fr.x, y: fr.y, w: best.pw, h: best.ph });
+      const rw = fr.w - best.pw, rh = fr.h - best.ph;
+      // 依較短剩餘邊切割
+      if (rw < rh) {
+        if (rw > eps) bin.free.push({ x: fr.x + best.pw, y: fr.y, w: rw, h: best.ph });
+        if (rh > eps) bin.free.push({ x: fr.x, y: fr.y + best.ph, w: fr.w, h: rh });
+      } else {
+        if (rw > eps) bin.free.push({ x: fr.x + best.pw, y: fr.y, w: rw, h: fr.h });
+        if (rh > eps) bin.free.push({ x: fr.x, y: fr.y + best.ph, w: best.pw, h: rh });
+      }
+    });
+    return {
+      sheets: full + bins.length, full, cut: bins.length,
+      list: Object.values(groups),
+      layouts: bins.map((b) => b.parts.map((q) => `${Math.round(Math.max(q.w, q.h))}×${Math.round(Math.min(q.w, q.h))}`)),
+    };
+  }
+
+  /** 由整片合板裁切所需片數（估算，同尺寸片可共用一張） */
+  function sheetsForPieces(pieces, sheet) {
+    const groups = {};
+    pieces.forEach(([w, h]) => {
+      const k = `${Math.round(w)}×${Math.round(h)}`;
+      groups[k] = groups[k] || { w, h, n: 0 };
+      groups[k].n++;
+    });
+    let sheets = 0;
+    const list = Object.values(groups).map((g) => {
+      const fit = (a, b) => Math.floor(sheet.w / a + 1e-9) * Math.floor(sheet.l / b + 1e-9);
+      const pps = Math.max(fit(g.w, g.h), fit(g.h, g.w), 1);
+      const need = Math.ceil(g.n / pps);
+      sheets += need;
+      return { ...g, perSheet: pps, sheets: need };
+    });
+    return { sheets, list };
+  }
+
+  /**
+   * 計算整體配置
+   * @param {object} p
+   * @param {'column'|'wall'} p.element
+   * @param {number} p.B 柱寬 / 牆長 (mm)
+   * @param {number} p.D 柱深 / 牆厚 (mm)
+   * @param {number} p.H 模板高度（淨澆置高度）(mm)
+   * @param {object} p.sheet 合板 { w, l }
+   * @param {'vertical'|'horizontal'} p.orient 合板直放 / 橫放
+   * @param {number} p.tPly 合板厚
+   * @param {number} p.dSec 次墊條深度
+   * @param {number} p.dPri 主墊條深度
+   * @param {number} p.wPri 主墊條寬度（立面高度）
+   * @param {number} p.s1max 次墊條最大間距
+   * @param {number} p.s2max 主墊條最大間距
+   * @param {number} [p.s3max] 牆：繫桿最大水平間距
+   * @param {number[]} p.secLengths 次墊條標準長度（null = 不分段）
+   * @param {number[]} p.priLengths 主墊條標準長度（null = 不分段）
+   * @param {number} [p.edge=200] 牆：繫桿距牆端
+   * @param {number} [p.aMax=500] 次墊條端部容許懸臂長（由檢核求得）
+   * @param {number} [p.tieClear=50] 柱：繫桿與鄰面次墊條之淨距
+   * @param {number} [p.tieOverhang=100] 主墊條伸出繫桿外之長度
+   */
+  function computeLayout(p) {
+    const edge = p.edge ?? 200;
+    const tieClear = p.tieClear ?? 50;
+    const over = p.tieOverhang ?? 100;
+    const isCol = p.element === 'column';
+    const pw = p.orient === 'horizontal' ? p.sheet.l : p.sheet.w;
+    const ph = p.orient === 'horizontal' ? p.sheet.w : p.sheet.l;
+
+    // 各模板面寬：柱採風車式包角，每面合板包覆相鄰面合板之一端（每面寬 = 柱邊 + 板厚），四面配置相同
+    const faces = isCol
+      ? [
+        { key: 'X', label: 'X 向面', width: p.B + p.tPly, count: 2 },
+        { key: 'Y', label: 'Y 向面', width: p.D + p.tPly, count: 2 },
+      ]
+      : [{ key: 'W', label: '牆面', width: p.B, count: 2 }];
+
+    let s1act = 0;
+    const plyPieces = [];
+    faces.forEach((f) => {
+      f.grid = plywoodGrid(f.width, p.H, pw, ph);
+      // 次墊條：面板兩側邊緣（中心距邊 25 mm）、所有垂直接縫處必設
+      const half = 25;
+      const req = [half, f.width - half, ...f.grid.jointX];
+      const d = distribute(req, p.s1max, 60, f.grid.jointX);
+      f.secX = d.positions;
+      f.s1 = d.maxGap;
+      s1act = Math.max(s1act, d.maxGap);
+      for (let c = 0; c < f.count; c++) {
+        f.grid.cols.forEach((w) => f.grid.rows.forEach((h) => plyPieces.push([w, h])));
+      }
+    });
+
+    // 次墊條（上頂樑）分段與主墊條高度：上頂樑不可對接，以並排搭接接長，搭接段內須有 2 排主墊條整寬壓住
+    const plan = planSecondary(p.H, p.secLengths, {
+      s: p.s2max, aMax: p.aMax ?? 500, botMin: p.botMin, botMax: p.botMax, wPri: p.wPri || 160, isCol,
+    });
+    const sec = plan.sec;
+    const secJointZ = plan.joints;
+    const pz = plan.levels;
+    const priZ = pz.positions;
+    const s2act = pz.maxGap;
+    // 各層主墊條負擔寬度（上下半跨；端層含懸臂）
+    const trib = priZ.map((z, i) => (i === 0 ? z : (z - priZ[i - 1]) / 2) + (i === priZ.length - 1 ? p.H - z : (priZ[i + 1] - z) / 2));
+    const tribMax = Math.max(...trib);
+
+    // 主墊條跨距 / 長度
+    let tieSpan, priNeed, tiesPerLevel, tieX = null, s3act;
+    const assembly = p.tPly + p.dSec; // 合板 + 次墊條
+    if (isCol) {
+      tieSpan = Math.max(p.B, p.D) + 2 * (assembly + tieClear);
+      priNeed = tieSpan + 2 * over;
+      tiesPerLevel = 4; // X、Y 各 2 支
+      s3act = tieSpan;
+    } else {
+      const d3 = distribute([edge, p.B - edge], p.s3max, 1);
+      tieX = d3.positions;
+      s3act = d3.maxGap;
+      tieSpan = s3act;
+      priNeed = p.B + 2 * over;
+      tiesPerLevel = tieX.length;
+    }
+    const pri = p.priLengths ? combineLengths(priNeed, p.priLengths) : { pieces: [priNeed], total: priNeed };
+    const splicesPerBeam = pri.pieces.length - 1;
+    const beamsPerLevel = isCol ? 4 : 2;
+
+    // 繫桿長度估算
+    const tieLen = isCol
+      ? Math.max(p.B, p.D) + 2 * (assembly + p.dPri) + 2 * 150
+      : p.D + 2 * (assembly + p.dPri) + 2 * 150;
+
+    const ply = packPlywood(plyPieces, p.sheet);
+    const secLines = faces.reduce((n, f) => n + f.secX.length * f.count, 0);
+    const levels = priZ.length;
+
+    // 材料數量
+    const secCount = {};
+    sec.pieces.forEach((l) => { secCount[l] = (secCount[l] || 0) + secLines; });
+    const priCount = {};
+    pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + levels * beamsPerLevel; });
+
+    return {
+      faces, pw, ph, H: p.H, edge,
+      s1act, s2act, s3act, trib, tribMax, bottomGap: pz.bottomGap, topGap: pz.topGap, tieSpan, tieX, tiesPerLevel, tieLen,
+      sec, secJointZ, secLines, priZ, levels,
+      pri, priNeed, splicesPerBeam, beamsPerLevel,
+      splices: splicesPerBeam * beamsPerLevel * levels,
+      quantities: {
+        plywood: ply,
+        secondary: secCount,
+        primary: priCount,
+        ties: tiesPerLevel * levels,
+      },
+    };
+  }
+
+  const api = { packPlywood, distribute, priLevels, combineLengths, lapLengths, planSecondary, plywoodGrid, sheetsForPieces, computeLayout };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.FormworkLayout = api;
+})(typeof self !== 'undefined' ? self : this);
