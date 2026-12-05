@@ -80,6 +80,23 @@ assert.ok(/^SC-\d{8}-[0-9A-Z]{7}$/.test(A.reportId({ inp: A.DEFAULTS })));
 const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
 assert.ok(w.ok && w.overall !== 'ng');
 
+// 牆模：上頂樑橫放、蜂巢鋼直立；手動修改後重新檢核
+const w0 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
+assert.ok(w0.L.wall && w0.overall === 'ok' && w0.res.members.some((x) => x.key === 'priCantilever'));
+assert.ok(w0.rules.every((r) => r.status === 'ok'));
+// 刪除一支直立蜂巢鋼 → 上頂樑使用率上升
+const w1 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: w0.L.priX.filter((_, i) => i !== 3) });
+assert.ok(w1.manual && w1.items.find((x) => x.key === 'secondary').ratio > w0.items.find((x) => x.key === 'secondary').ratio);
+// 螺桿移到上頂樑列上 → 衝突 NG
+const tz = [...w0.L.tieZ]; tz[2] = w0.L.secZ[8];
+assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { tieZ: tz }).rules.find((r) => r.key === 'tieclash-W').status, 'ng');
+// 刪除水平接縫之上頂樑列 → NG
+const sz = w0.L.secZ.filter((z) => Math.abs(z - 2440) > 5);
+assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { wSecZ: sz }).rules.find((r) => r.key === 'joint-W').status, 'ng');
+// 搭接段內蜂巢鋼移出 → NG
+const px = [...w0.L.priX]; const lp = w0.L.sec.laps[0]; const k = px.findIndex((x) => x > lp.z0 && x < lp.z1); px[k] = lp.z0 - 300;
+assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: px }).rules.find((r) => r.key === 'lap0').status, 'ng');
+
 // 牆模斜撐：單側依間距配置、免 90° 斜撐座、插銷 2 支／支
 const wb = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
 assert.ok(wb.brace && wb.brace.wall && wb.brace.n === wb.brace.x.length && wb.brace.x[0] === 500);

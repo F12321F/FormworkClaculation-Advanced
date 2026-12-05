@@ -112,7 +112,12 @@
   function validateSel() {
     if (!sel || !model || !model.ok) return;
     const L = model.L;
-    if (sel.k === 'pri' && !(sel.i < L.priZ.length)) sel = null;
+    if (L.wall && ['pri', 'sec', 'secline', 'pritype'].includes(sel.k)) sel = null;
+    else if (!L.wall && ['wsec', 'wpri', 'wtie'].includes(sel.k)) sel = null;
+    else if (sel.k === 'wsec') { if (!(sel.i < L.secZ.length)) sel = null; else if (!(sel.p < L.sec.pieces.length)) sel.p = 0; }
+    else if (sel.k === 'wpri' && !(sel.i < L.priX.length)) sel = null;
+    else if (sel.k === 'wtie' && !(sel.i < L.tieZ.length)) sel = null;
+    else if (sel.k === 'pri' && !(sel.i < L.priZ.length)) sel = null;
     else if ((sel.k === 'sec' || sel.k === 'secline')) {
       const f = L.faces.find((x) => x.key === sel.face);
       if (!f || !(sel.j < f.secX.length)) sel = null;
@@ -151,7 +156,7 @@
       <div class="chips">${m.items.map((x) => `<span class="chip ${x.status}" data-focus="${x.key}">${x.label} ${fmt(x.ratio * 100, 0)}%<small>${x.ctrl}</small></span>`).join('')}
         ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
       <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>
-        <span>主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm</span>
+        <span>${L.wall ? `上頂樑 ${L.secZ.length} 列・直立蜂巢鋼 ${L.priX.length} 支・螺桿每支 ${L.levels} 支・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm` : `主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm`}</span>
         <span>繫桿${m.isWall ? '' : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.top ? `・${m.brace.label} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
   }
 
@@ -198,7 +203,38 @@
     if (syncFaces()) model.L.faces.forEach((f) => { if (f.key !== fk && Math.abs(f.width - model.L.faces.find((g) => g.key === fk).width) < 1) ov.secX[f.key] = [...ov.secX[fk]]; });
   }
 
+  // 牆模：上頂樑列高 wSecZ、直立蜂巢鋼位置 priX、螺桿高度 tieZ
+  const curW = (key, src) => (ov[key] ? ov[key] : (ov[key] = [...model.L[src]]));
+  const W_ = { wsec: ['wSecZ', 'secZ', 10], wpri: ['priX', 'priX', 10], wtie: ['tieZ', 'tieZ', 10] };
+  function wSet(k, v) {
+    const [key, src] = W_[k], a = curW(key, src), lim = k === 'wpri' ? model.L.B : model.L.H;
+    a[sel.i] = Math.round(Math.min(Math.max(+v, 0), lim) / 5) * 5;
+    const val = a[sel.i]; a.sort((x, y) => x - y); sel = { ...sel, i: a.indexOf(val) };
+  }
   const ACT = {
+    wSet(v) { wSet(sel.k, v); update(); },
+    wMove(d) { const [key, src] = W_[sel.k]; const a = curW(key, src); wSet(sel.k, a[sel.i] + d); update(); },
+    wAdd(where) {
+      const [key, src] = W_[sel.k], a = curW(key, src), i = sel.i, lim = sel.k === 'wpri' ? model.L.B : model.L.H;
+      const nb = where === 'next' ? (i < a.length - 1 ? a[i + 1] : lim) : (i > 0 ? a[i - 1] : 0);
+      const nv = Math.round((a[i] + nb) / 2 / 5) * 5;
+      a.push(nv); a.sort((x, y) => x - y); sel = { ...sel, i: a.indexOf(nv) }; update();
+    },
+    wDel() { const [key, src] = W_[sel.k], a = curW(key, src); if (a.length <= (sel.k === 'wsec' ? 2 : 1)) return; a.splice(sel.i, 1); sel = null; update(); },
+    wEven() {
+      const [key, src] = W_[sel.k], a = curW(key, src), n = a.length;
+      if (n < 3) return;
+      if (sel.k === 'wsec') {
+        // 保留上下緣及夾板水平接縫之上頂樑列，其餘於固定點間等分
+        const J = model.L.faces[0].grid.jointZ;
+        const fixed = a.filter((z, i) => i === 0 || i === n - 1 || J.some((j) => Math.abs(j - z) <= 30));
+        const out = [];
+        for (let k = 1; k < fixed.length; k++) { const c = a.filter((z) => z > fixed[k - 1] + 0.5 && z < fixed[k] - 0.5).length + 1; for (let q = 0; q < c; q++) out.push(Math.round(fixed[k - 1] + ((fixed[k] - fixed[k - 1]) * q) / c)); }
+        out.push(fixed[fixed.length - 1]);
+        ov[key] = out;
+      } else { const lo = a[0], hi = a[n - 1]; for (let k = 0; k < n; k++) a[k] = Math.round((lo + ((hi - lo) * k) / (n - 1)) / 5) * 5; }
+      update();
+    },
     auto() { snapshot(); ov = {}; sel = null; update(); },
     priSet(v) { const z = curPriZ(); z[sel.i] = A.r10(Math.min(Math.max(v, 0), H())); reorderPri(); update(); },
     priMove(d) { const z = curPriZ(); z[sel.i] = A.r10(Math.min(Math.max(z[sel.i] + d, 0), H())); reorderPri(); update(); },
@@ -270,12 +306,44 @@
       + (m.secOpt.tube ? `<label>管厚<select data-field="secThk">${opt(M.TUBE_THICKNESS[m.secOpt.tube].map((t) => [t, t.toFixed(1) + ' mm']), m.secThk)}</select></label>` : '');
     const priTypeSel = `<label>主墊條斷面（全部層）<select data-field="priType">${opt(M.PRIMARY_OPTIONS.map((o) => [o.key, o.label]), inp.priType)}</select></label>`;
     const itemRow = (k) => { const it = m.items.find((x) => x.key === k); return it ? `<div class="pstat">${it.label}使用率 <b class="pct ${it.status}">${fmt(it.ratio * 100, 0)}%</b> ${TAG[it.status]}<small>（${it.ctrl}控制）</small></div>` : ''; };
-    if (!sel) {
+    if (!sel && L.wall) {
+      h += `<p class="hint">牆模：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列。點選立面圖上的構件修改：上頂樑列可上下拖曳（分段可左右拖曳調整搭接）、直立蜂巢鋼可左右拖曳、螺桿可上下拖曳。</p>`;
+      h += `<h4>螺桿高度（每支蜂巢鋼 ${L.levels} 支）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔高</th><th>p (kPa)</th><th>拉力使用率</th></tr></thead><tbody>${
+        m.levelInfo.slice().reverse().map((li) => `<tr data-sel-w="wtie:${li.i}"><td>${li.i + 1}</td><td>${Math.round(li.z)}</td><td>${Math.round(li.below)}</td><td>${Math.round(li.trib)}</td><td>${fmt(li.p, 1)}</td><td><span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
+      h += `<h4>直立蜂巢鋼（每面 ${L.priX.length} 支）</h4><table class="ptable"><thead><tr><th>#</th><th>距牆端 x</th><th>左側間距</th><th>負擔寬</th><th>使用率</th></tr></thead><tbody>${
+        m.priInfo.map((pi) => `<tr data-sel-w="wpri:${pi.i}"><td>${pi.i + 1}</td><td>${Math.round(pi.x)}</td><td>${Math.round(pi.left)}</td><td>${Math.round(pi.trib)}</td><td><span class="pct ${pi.status}">${fmt(pi.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
+      h += `<h4>上頂樑（每面 ${L.secZ.length} 列）</h4><p>距底 ${L.secZ.map(Math.round).join('、')} mm<br>分段（由左至右）：${L.sec.pieces.map((q, i) => `TB${q}（${Math.round(L.sec.starts[i])}～${Math.round(L.sec.starts[i] + q)}）`).join('、')}</p>`;
+    } else if (!sel) {
       h += `<p class="hint">點選立面圖或平面圖上的構件以修改。主墊條可直接上下拖曳；次墊條上段可上下拖曳調整搭接位置、左右拖曳調整位置。</p>`;
       h += `<h4>主墊條高程（${L.levels} 層）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔寬</th><th>p (kPa)</th><th>使用率</th></tr></thead><tbody>${
         m.levelInfo.slice().reverse().map((li) => `<tr data-sel-pri="${li.i}"><td>${li.i + 1}</td><td>${Math.round(li.z)}</td><td>${Math.round(li.below)}</td><td>${Math.round(li.trib)}</td><td>${fmt(li.p, 1)}</td><td><span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
       h += `<div class="btns"><button type="button" data-act="priEven" title="保留最上、最下層，中間各層等分">中間層等分</button></div>`;
       if (m.secondary.lengths) h += `<h4>上頂樑分段</h4><p>${L.sec.pieces.map((p, i) => `第 ${i + 1} 段 TB${p}（${Math.round(L.sec.starts[i])}～${Math.round(L.sec.starts[i] + p)}）`).join('<br>')}</p>`;
+    } else if (sel.k === 'wsec' || sel.k === 'wpri' || sel.k === 'wtie') {
+      const k = sel.k, nm = { wsec: '上頂樑列', wpri: '直立蜂巢鋼', wtie: '螺桿列' }[k];
+      const arr = k === 'wsec' ? L.secZ : k === 'wpri' ? L.priX : L.tieZ;
+      const v = arr[sel.i], axis = k === 'wpri' ? '距牆端 x' : '距模板底 z';
+      const nbA = sel.i < arr.length - 1 ? arr[sel.i + 1] - v : (k === 'wpri' ? L.B : L.H) - v, nbB = sel.i ? v - arr[sel.i - 1] : v;
+      title = `${nm} 第 ${sel.i + 1} ${k === 'wpri' ? '支' : '列'}`;
+      const [lt, gt] = k === 'wpri' ? ['◀', '▶'] : ['▼', '▲'];
+      h += `<label>${axis} (mm)<input type="number" step="5" data-act-input="wSet" value="${Math.round(v)}" /></label>
+        <div class="btns"><button type="button" data-act="wMove" data-v="-50">${lt} 50</button><button type="button" data-act="wMove" data-v="-10">${lt} 10</button><button type="button" data-act="wMove" data-v="10">${gt} 10</button><button type="button" data-act="wMove" data-v="50">${gt} 50</button></div>
+        <div class="btns"><button type="button" data-act="wAdd" data-v="next">＋ ${k === 'wpri' ? '右側' : '上方'}加一${k === 'wpri' ? '支' : '列'}</button><button type="button" data-act="wAdd" data-v="prev">＋ ${k === 'wpri' ? '左側' : '下方'}加一${k === 'wpri' ? '支' : '列'}</button><button type="button" class="danger" data-act="wDel">刪除</button><button type="button" data-act="wEven">${k === 'wsec' ? '等分（保留接縫）' : '中間等分'}</button></div>
+        <table class="ptable kv"><tr><td>${k === 'wpri' ? '左側間距' : '下方間距'}</td><td>${Math.round(nbB)} mm</td></tr><tr><td>${k === 'wpri' ? '右側間距' : '上方間距'}</td><td>${Math.round(nbA)} mm</td></tr>`;
+      if (k === 'wpri') { const pi = m.priInfo[sel.i]; h += `<tr><td>負擔寬度</td><td>${Math.round(pi.trib)} mm</td></tr><tr><td>本支蜂巢鋼</td><td><span class="pct ${pi.status}">${fmt(pi.ratio * 100, 0)}%</span> ${TAG[pi.status]}</td></tr></table>${priTypeSel}${itemRow('primary')}${itemRow('priCantilever')}${itemRow('secondary')}${itemRow('cantilever')}`; }
+      else if (k === 'wtie') { const li = m.levelInfo[sel.i]; h += `<tr><td>負擔高度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>局部側壓 p</td><td>${fmt(li.p, 1)} kPa</td></tr><tr><td>拉力</td><td>${fmt(li.tie, 2)} kN <span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr></table><p class="hint">螺桿須避開上頂樑列（中心距 ≥ 60 mm）；最下支建議距底 ${inp.botMin}～${inp.botMax} mm。</p>${itemRow('tie')}${itemRow('primary')}${itemRow('priCantilever')}`; }
+      else {
+        h += `</table><p class="hint">夾板水平接縫：${L.faces[0].grid.jointZ.map(Math.round).join('、') || '無'} mm（接縫處必須有上頂樑列）。</p>`;
+        if (m.secondary.lengths) {
+          const sc = L.sec;
+          h += `<h4>上頂樑分段（全部列同步，由左至右）</h4><table class="ptable"><thead><tr><th>段</th><th>長度</th><th>起點 x</th><th>終點</th></tr></thead><tbody>${
+            sc.pieces.map((q, i) => `<tr class="${+sel.p === i ? 'on' : ''}"><td>${i + 1}</td><td><select data-act-input="pieceLen" data-p="${i}">${opt(M.TOPBEAM_LENGTHS.map((l) => [l, 'TB' + l]), q)}</select></td><td>${i ? `<input type="number" step="50" data-act-input="pieceStart" data-p="${i}" value="${Math.round(sc.starts[i])}" />` : '0'}</td><td>${Math.round(sc.starts[i] + q)}</td></tr>`).join('')}</tbody></table>
+            <div class="btns"><button type="button" data-act="pieceAdd">＋ 加一段</button><button type="button" class="danger" data-act="pieceDel" ${sc.pieces.length <= 1 ? 'disabled' : ''}>刪除最右段</button></div>
+            <p class="hint">上頂樑不可對接，須並排搭接；每個搭接段內須有 2 支直立蜂巢鋼整寬壓住。</p>`;
+          m.rules.filter((r) => r.group === '上頂樑搭接').forEach((r) => { h += `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`; });
+        }
+        h += secTypeSel + itemRow('secondary') + itemRow('cantilever') + itemRow('plywood');
+      }
     } else if (sel.k === 'pri') {
       const li = m.levelInfo[sel.i];
       title = `主墊條 第 ${sel.i + 1} 層`;
@@ -351,6 +419,8 @@
   }
 
   $('pBody').addEventListener('click', (e) => {
+    const tw = e.target.closest('[data-sel-w]');
+    if (tw) { const [k, i] = tw.dataset.selW.split(':'); sel = { k, i: +i, p: 0 }; render(); return; }
     const tr = e.target.closest('[data-sel-pri]');
     if (tr) { sel = { k: 'pri', i: +tr.dataset.selPri }; render(); return; }
     const b = e.target.closest('button[data-act]');
@@ -378,6 +448,7 @@
     const k = c.dataset.focus;
     if (k === 'primary' || k === 'tie') sel = { k: k === 'tie' ? 'tie' : 'pritype' };
     else if (k === 'plywood') sel = { k: 'ply' };
+    else if (model.L.wall) sel = k === 'primary' || k === 'priCantilever' ? { k: 'wpri', i: 0 } : { k: 'wsec', i: 1, p: 0 };
     else sel = { k: 'secline', face, j: 1 };
     validateSel(); render();
   });
@@ -388,6 +459,8 @@
     if (d.k === 'pri') return { k: 'pri', i: +d.i };
     if (d.k === 'sec') return { k: 'sec', face: d.face, j: +d.j, p: +d.p };
     if (d.k === 'secline') return { k: 'secline', face: d.face, j: +d.j };
+    if (d.k === 'wsec') return { k: 'wsec', i: +d.i, p: +d.p };
+    if (d.k === 'wpri' || d.k === 'wtie') return { k: d.k, i: +d.i };
     return { k: d.k };
   }
   let drag = null, raf = 0;
@@ -410,6 +483,11 @@
         drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: 'd', moved: false, snap: JSON.stringify(ov), sel: { ...sel }, d0: model.brace.d };
         try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
         e.preventDefault();
+      } else if (editable && (sel.k === 'wsec' || sel.k === 'wpri' || sel.k === 'wtie')) {
+        const [key, src] = W_[sel.k];
+        drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: null, moved: false, snap: JSON.stringify(ov), sel: { ...sel }, w0: model.L[src][sel.i], wkey: key, wsrc: src, s0: model.L.sec.starts[sel.p || 0] };
+        try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        e.preventDefault();
       } else if (editable && (sel.k === 'pri' || sel.k === 'sec')) {
         drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: null, moved: false, snap: JSON.stringify(ov), sel: { ...sel } };
         if (sel.k === 'pri') drag.z0 = model.L.priZ[sel.i];
@@ -425,6 +503,9 @@
       if (!drag.mode) {
         if (Math.hypot(dx, dy) < 4) return;
         if (drag.sel.k === 'pri') drag.mode = 'z';
+        else if (drag.sel.k === 'wpri') drag.mode = 'wx';
+        else if (drag.sel.k === 'wtie') drag.mode = 'wz';
+        else if (drag.sel.k === 'wsec') drag.mode = Math.abs(dx) > Math.abs(dy) ? (drag.sel.p > 0 ? 'wstart' : null) : 'wz';
         else drag.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : (drag.sel.p > 0 ? 'start' : null);
         if (!drag.mode) { drag = null; return; }
         hist.push(drag.snap);
@@ -438,6 +519,14 @@
       } else if (drag.mode === 'start') {
         const s = curSec();
         s.starts[drag.sel.p] = Math.round(Math.min(Math.max(drag.s0 - ddy, 0), H()) / 10) * 10;
+      } else if (drag.mode === 'wx' || drag.mode === 'wz') {
+        // 牆：直立蜂巢鋼左右、上頂樑列／螺桿上下（5 mm 取整，不越過相鄰構件）
+        const a = curW(drag.wkey, drag.wsrc), i = drag.sel.i, lim = drag.mode === 'wx' ? model.L.B : model.L.H;
+        const lo = i > 0 ? a[i - 1] + 10 : 0, hi = i < a.length - 1 ? a[i + 1] - 10 : lim;
+        a[i] = Math.round(Math.min(Math.max(drag.w0 + (drag.mode === 'wx' ? ddx : -ddy), lo), hi) / 5) * 5;
+      } else if (drag.mode === 'wstart') {
+        const sc = curSec();
+        sc.starts[drag.sel.p] = Math.round(Math.min(Math.max(drag.s0 + ddx, 0), model.L.B) / 10) * 10;
       } else if (drag.mode === 'bz') {
         // 牆斜撐上端高度（100 mm 一級）
         ov.braceZ = Math.max(300, Math.min(H() - 150, Math.round((drag.z0 - ddy) / 100) * 100));

@@ -52,6 +52,7 @@
     const title = m.isWall ? '牆模立面配置圖' : `柱模立面配置圖（${f.label}，面寬 ${Math.round(f.width)}）`;
     const ev = DR.elevation(Lv, { ...c, title });
     if (o.hits === false) return ev;
+    if (L.wall) return wallElevationHits(m, ev, c, o.sel || {});
 
     const W = f.width, H = L.H, priLen = L.pri.total, w = m.primary.width;
     const fs = Math.max(W + 2000, c.Htotal) / 52;
@@ -128,6 +129,51 @@
     return { svg: ev.svg + mk + s, vb: ev.vb, fs, bx0, face: f };
   }
 
+  /** 牆模立面熱區：上頂樑列（各分段）、直立蜂巢鋼、螺桿、斜撐上端 */
+  function wallElevationHits(m, ev, c, sel) {
+    const L = m.L, f = L.faces[0], W = f.width, H = L.H, w = c.wPri;
+    const fs = Math.max(W + 2000, c.Htotal) / 52, pad = fs * 0.25;
+    const st = L.sec.starts || [0];
+    let s = '<g class="hits">', mk = '<g class="marks" pointer-events="none">';
+    let z0 = 0;
+    f.grid.rows.forEach((h) => { let x0 = 0; f.grid.cols.forEach((cw) => { s += hit(x0, -(z0 + h), cw, h, { k: 'ply' }, `合板 ${Math.round(cw)}×${Math.round(h)}`); x0 += cw; }); z0 += h; });
+    const hh = Math.max(50, fs * 0.45);
+    const offOf = (z, p) => (p % 2) * 50 * (z < H / 2 ? 1 : -1);
+    L.secZ.forEach((z, i) => L.sec.pieces.forEach((len, p) => {
+      const zc = z + offOf(z, p);
+      s += hit(st[p], -zc - hh / 2, len, hh, { k: 'wsec', i, p }, `上頂樑第 ${i + 1} 列（距底 ${Math.round(z)}）第 ${p + 1} 段 TB${len}`);
+    }));
+    const pz0 = 50, hw = Math.max(w, fs * 0.9);
+    L.priX.forEach((x, i) => { s += hit(x - hw / 2, -(pz0 + L.pri.total), hw, L.pri.total, { k: 'wpri', i }, `直立蜂巢鋼 #${i + 1}（距牆端 ${Math.round(x)}，可左右拖曳）`); });
+    const tr = Math.max(28, fs * 0.25) * 1.8;
+    L.tieZ.forEach((z, i) => L.priX.forEach((x) => { s += `<circle cx="${r1(x)}" cy="${r1(-z)}" r="${r1(tr)}" class="hit" data-k="wtie" data-i="${i}"><title>螺桿第 ${i + 1} 列（距底 ${Math.round(z)}，可上下拖曳）</title></circle>`; }));
+    if (c.brace && c.brace.wall) {
+      const hr = fs * 0.8;
+      c.brace.x.forEach((x) => { s += `<circle cx="${r1(x)}" cy="${r1(-c.brace.z)}" r="${r1(hr)}" class="hit basehit" data-k="bracetop"><title>斜撐上端（上下拖曳調整高度）</title></circle>`; });
+      if (sel.k === 'brace') c.brace.x.forEach((x) => { mk += `<circle cx="${r1(x)}" cy="${r1(-c.brace.z)}" r="${r1(hr)}" class="selbox"/>`; });
+    }
+    s += '</g>';
+    // 狀態：螺桿列（左側圓點）、直立蜂巢鋼（頂部圓點）、搭接段
+    (m.levelInfo || []).forEach((li) => {
+      const x = -fs * 0.9;
+      mk += `<circle cx="${r1(x)}" cy="${r1(-li.z)}" r="${r1(fs * 0.38)}" fill="${COLOR[li.status]}" stroke="#fff" stroke-width="${r1(fs * 0.06)}"/>`;
+      mk += `<text x="${r1(x - fs * 0.6)}" y="${r1(-li.z)}" font-size="${r1(fs * 0.62)}" text-anchor="end" dominant-baseline="middle" class="zlbl">z=${Math.round(li.z)}</text>`;
+    });
+    (m.priInfo || []).forEach((pi) => { mk += `<circle cx="${r1(pi.x)}" cy="${r1(-H - fs * 0.6)}" r="${r1(fs * 0.32)}" fill="${COLOR[pi.status]}" stroke="#fff" stroke-width="${r1(fs * 0.05)}"/>`; });
+    (m.rules || []).filter((r) => /^lap\d/.test(r.key)).forEach((r) => {
+      const lp = L.sec.laps[+r.key.slice(3)];
+      if (lp && lp.len > 0) mk += rect(lp.z0, fs * 0.1, lp.len, fs * 0.25, `fill="${COLOR[r.status]}" opacity=".8"`);
+    });
+    if (sel.k === 'wsec' && L.secZ[sel.i] !== undefined) {
+      const z = L.secZ[sel.i];
+      L.sec.pieces.forEach((len, p) => { mk += rect(st[p] - pad, -(z + offOf(z, p) + 25) - pad, len + 2 * pad, 50 + 2 * pad, `class="selbox${+sel.p === p ? '' : ' dim'}"`); });
+    }
+    if (sel.k === 'wpri' && L.priX[sel.i] !== undefined) { const x = L.priX[sel.i]; mk += rect(x - w / 2 - pad, -(pz0 + L.pri.total) - pad, w + 2 * pad, L.pri.total + 2 * pad, 'class="selbox"'); }
+    if (sel.k === 'wtie' && L.tieZ[sel.i] !== undefined) { const z = L.tieZ[sel.i]; mk += rect(-pad, -z - tr, W + 2 * pad, 2 * tr, 'class="selbox"'); }
+    mk += '</g>';
+    return { svg: ev.svg + mk + s, vb: ev.vb, fs, face: f };
+  }
+
   /** 平面圖 */
   function plan(m, o = {}) {
     const L = m.L, c = drawCtx(m, false, o.noBrace);
@@ -172,27 +218,30 @@
       ys.forEach((y) => { s += hit(-rodX, y - rw / 2, 2 * rodX, rw, { k: 'tie' }, '繫桿'); if (sel.k === 'tie') mk += box(-rodX, y - 15, 2 * rodX, 30); });
       if (sel.k === 'ply') mk += box(-B / 2 - t, -Dd / 2 - t, B + 2 * t, Dd + 2 * t);
     } else {
-      const tw = c.D, show = Math.min(c.B, 4000), f = L.faces[0], x0 = -show / 2;
+      // 牆：上頂樑橫放（平面呈連續帶）、直立蜂巢鋼、螺桿
+      const tw = c.D, show = Math.min(c.B, 4000), x0 = -show / 2;
+      const px = L.priX.map((x, i) => ({ x, i })).filter((q) => q.x <= show);
+      // 螺桿熱區先畫（在下層），蜂巢鋼熱區疊在上層
+      const yy = tw / 2 + t + ds + dp + 120, rw = fs * 0.5;
+      px.forEach((q) => {
+        s += hit(x0 + q.x - rw / 2, -yy, rw, 2 * yy, { k: 'tie' }, '螺桿');
+        if (sel.k === 'tie') mk += box(x0 + q.x - 15, -yy, 30, 2 * yy);
+      });
       [-1, 1].forEach((g) => {
         const y = g < 0 ? -tw / 2 - t : tw / 2;
         s += hit(x0, y + (t - T) / 2, show, T, { k: 'ply' }, '合板');
         if (sel.k === 'ply') mk += box(x0, y, show, t);
+        const ys = g < 0 ? y - ds : y + t;
+        s += hit(x0, ys, show, ds, { k: 'wsec', i: 0, p: 0 }, '上頂樑（橫放）');
+        if (sel.k === 'wsec') mk += box(x0, ys, show, ds);
         const yp = g < 0 ? -tw / 2 - t - ds - dp : tw / 2 + t + ds;
-        s += hit(x0 - 100, yp, show + 100, dp, { k: 'pritype' }, '主墊條');
-        if (sel.k === 'pritype' || sel.k === 'pri') mk += box(x0 - 100, yp, show + 100, dp);
-        const hw = Math.max(50, fs * 0.9);
-        f.secX.forEach((x, j) => {
-          if (x > show) return;
-          const yy = g < 0 ? y - ds : y + t;
-          s += hit(x0 + x - hw / 2, yy, hw, ds, { k: 'secline', face: f.key, j }, `次墊條 #${j + 1}`);
-          if ((sel.k === 'sec' || sel.k === 'secline') && +sel.j === j) mk += box(x0 + x - 25, yy, 50, ds);
+        px.forEach((q) => {
+          const hw = Math.max(c.wPri, fs * 0.9);
+          s += hit(x0 + q.x - hw / 2, yp, hw, dp, { k: 'wpri', i: q.i }, `直立蜂巢鋼 #${q.i + 1}`);
+          if (sel.k === 'wpri' && +sel.i === q.i) mk += box(x0 + q.x - c.wPri / 2, yp, c.wPri, dp);
         });
       });
-      const yy = tw / 2 + t + ds + dp + 120, rw = fs * 0.5;
-      L.tieX.filter((x) => x <= show).forEach((x) => {
-        s += hit(x0 + x - rw / 2, -yy, rw, 2 * yy, { k: 'tie' }, '繫桿');
-        if (sel.k === 'tie') mk += box(x0 + x - 15, -yy, 30, 2 * yy);
-      });
+
     }
     s += '</g>';
     mk += '</g>';

@@ -34,7 +34,7 @@
       ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，等級 ${inp.plyGrade}`],
       ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],
       ['次墊條間距 s1 (mm，實際最大)', rd(L.s1act, 0)], ['主墊條間距 s2 (mm，實際最大)', rd(L.s2act, 0)], ['繫桿間距 s3 (mm)', rd(L.s3act, 0)],
-      ['主墊條層數', L.levels], ['配置方式', m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '自動配置'],
+      [L.wall ? '直立蜂巢鋼支數（每面）／螺桿每支' : '主墊條層數', L.wall ? `${L.priX.length} / ${L.levels}` : L.levels], ['配置方式', m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '自動配置'],
       ['警示門檻 (%)', Math.round(m.warn * 100)], ['整體判定', ST[m.overall]],
     ];
     X.utils.book_append_sheet(wb, sheet(cond, [30, 50], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }]), '設計條件');
@@ -63,11 +63,20 @@
     X.utils.book_append_sheet(wb, sheet(q, [6, 26, 22, 10, 10, 6, 70]), '數量表');
 
     // 4. 配置明細
-    const lay = [['主墊條配置'], ['層', '距模板底 z (mm)', '下方間距 (mm)', '負擔寬度 (mm)', '局部側壓 p (kPa)', '主墊條使用率 (%)', '繫桿拉力 (kN)', '判定']];
-    m.levelInfo.forEach((li) => lay.push([li.i + 1, rd(li.z, 0), rd(li.below, 0), rd(li.trib, 0), rd(li.p, 2), rd(li.chk.ratio * 100, 1), rd(li.tie, 2), ST[li.status]]));
-    lay.push([], ['次墊條位置（距面板左緣 mm）']);
-    L.faces.forEach((f) => lay.push([f.label, ...f.secX.map((x) => rd(x, 0))]));
-    lay.push([], ['上頂樑分段（由下而上）'], ['段', '長度 (mm)', '起點 z (mm)', '頂端 z (mm)']);
+    let lay;
+    if (L.wall) {
+      lay = [['牆模配置：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列'], [], ['上頂樑列（距底 mm）', ...L.secZ.map((z) => rd(z, 0))], [],
+        ['直立蜂巢鋼', '距牆端 x (mm)', '左側間距 (mm)', '負擔寬度 (mm)', '使用率 (%)', '判定']];
+      m.priInfo.forEach((q) => lay.push([q.i + 1, rd(q.x, 0), rd(q.left, 0), rd(q.trib, 0), rd(q.ratio * 100, 1), ST[q.status]]));
+      lay.push([], ['螺桿列', '距底 z (mm)', '下方間距 (mm)', '負擔高度 (mm)', '局部側壓 p (kPa)', '拉力 (kN)', '判定']);
+      m.levelInfo.forEach((li) => lay.push([li.i + 1, rd(li.z, 0), rd(li.below, 0), rd(li.trib, 0), rd(li.p, 2), rd(li.tie, 2), ST[li.status]]));
+    } else {
+      lay = [['主墊條配置'], ['層', '距模板底 z (mm)', '下方間距 (mm)', '負擔寬度 (mm)', '局部側壓 p (kPa)', '主墊條使用率 (%)', '繫桿拉力 (kN)', '判定']];
+      m.levelInfo.forEach((li) => lay.push([li.i + 1, rd(li.z, 0), rd(li.below, 0), rd(li.trib, 0), rd(li.p, 2), rd(li.chk.ratio * 100, 1), rd(li.tie, 2), ST[li.status]]));
+      lay.push([], ['次墊條位置（距面板左緣 mm）']);
+      L.faces.forEach((f) => lay.push([f.label, ...f.secX.map((x) => rd(x, 0))]));
+    }
+    lay.push([], [L.wall ? '上頂樑分段（由左至右）' : '上頂樑分段（由下而上）'], ['段', '長度 (mm)', L.wall ? '起點 x (mm)' : '起點 z (mm)', L.wall ? '終點 x (mm)' : '頂端 z (mm)']);
     L.sec.pieces.forEach((p, i) => lay.push([i + 1, p, rd(L.sec.starts[i], 0), rd(L.sec.starts[i] + p, 0)]));
     lay.push([], ['搭接段', '起 (mm)', '迄 (mm)', '長度 (mm)']);
     L.sec.laps.forEach((lp, i) => lay.push([i + 1, rd(lp.z0, 0), rd(lp.z1, 0), rd(lp.len, 0)]));

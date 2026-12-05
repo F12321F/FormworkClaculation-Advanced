@@ -100,7 +100,7 @@
 
     // 目錄
     const toc = ['一、設計參考', '二、設計條件', '三、材料性質及容許應力表', '四、側壓力計算（ACI 347R-14）', '五、構件檢核',
-      '　　5-1 合板（面板）', '　　5-2 次墊條（上頂樑）', '　　5-3 主墊條（蜂巢鋼）', '　　5-4 繫桿', '　　5-5 次墊條端部懸臂',
+      '　　5-1 合板（面板）', '　　5-2 次墊條（上頂樑）', '　　5-3 主墊條（蜂巢鋼）', '　　5-4 繫桿', '　　5-5 次墊條端部懸臂', ...(L.wall ? ['　　5-6 主墊條端部懸臂'] : []),
       '六、上頂樑搭接及繫桿配置檢核', '七、模板配置圖', '八、材料數量表', '九、檢核結果總表及結論'];
     pages.push(`<h1 class="tc">— 目　錄 —</h1><ol class="toc">${toc.map((t) => `<li><span class="tl">${t}</span><span class="dots"></span><span class="pn"></span></li>`).join('')}</ol>`);
 
@@ -160,6 +160,30 @@
 
     // 五、構件檢核
     const mem = (k) => res.members.find((x) => x.key === k);
+    if (L.wall) {
+      // ---- 牆模：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列 ----
+      let mh = head('五、構件檢核');
+      mh += `<p>牆模配置：上頂樑（次墊條）橫放、蜂巢鋼（主墊條）直立、螺桿沿蜂巢鋼上下排列，兩面相同。傳力路徑：合板 → 上頂樑 → 直立蜂巢鋼 → 螺桿。上頂樑列距 s₁ = ${n2(L.s1act, 0)} mm、直立蜂巢鋼間距 s₂ = ${n2(L.s2act, 0)} mm、螺桿上下間距 s₃ = ${n2(L.s3act, 0)} mm（皆採配置圖實際值）。合板取 P<sub>max</sub> = ${n2(m.pd, 2)} kN/m²；${m.pDist ? '其餘構件取控制位置之局部壓力 p。' : '其餘構件亦取 P<sub>max</sub>。'}</p>`;
+      mh += `<h3>&lt;5-1&gt; 合板（面板）</h3><p>取 1 m 寬板帶，跨距 = 上頂樑列距。斷面 b = 1000 mm、t = ${m.t} mm：I = ${n2(m.plywood.I, 0)} mm⁴，Z = ${n2(m.plywood.Z, 0)} mm³，A = ${n2(m.plywood.Aw, 0)} mm²。</p>`
+        + memberHtml(m, mem('plywood'), { coef: m.coef, trib: 1000, tribTxt: '板帶寬 1000 mm', spanTxt: '上頂樑列距' });
+      mh += `<h3>&lt;5-2&gt; 次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}，橫放）</h3><p>負擔寬度 = 上頂樑列距 s₁，跨距 = 直立蜂巢鋼間距。</p>`
+        + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '直立蜂巢鋼最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label });
+      mh += `<h3>&lt;5-3&gt; 主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}，直立）</h3><p>直立蜂巢鋼以螺桿為支點，跨距 = 螺桿上下間距（${m.coefPri.label}）；負擔寬度取各支最大值（左右半距，牆端含懸臂）。</p>`
+        + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '控制之螺桿間距', p: m.cases.primary.q, loc: m.cases.primary.label });
+      mh += `<table class="t sm"><tr><th>蜂巢鋼</th><th>距牆端 x (mm)</th><th>左側間距 (mm)</th><th>負擔寬度 (mm)</th><th>使用率</th><th>判定</th></tr>${
+        m.priInfo.map((q) => `<tr><td>${q.i + 1}</td><td>${n2(q.x, 0)}</td><td>${n2(q.left, 0)}</td><td>${n2(q.trib, 0)}</td><td>${n2(q.ratio * 100, 1)}%</td><td>${ST[q.status]}</td></tr>`).join('')}</table>`;
+      const t = res.tie;
+      mh += `<h3>&lt;5-4&gt; 繫桿（螺桿）</h3><div class="eq">${t.label ? `控制位置：${esc(t.label)}<br>` : ''}螺桿拉力 T = p × 負擔高度 h × 負擔寬度 b = ${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(t.force, 2)} kN</b>（${n2(t.force * 1000 / KGF, 0)} kgf）<br>${
+        t.capacity ? `容許拉力 Ta = ${tie ? `${tie.safeKgf.toLocaleString()} kgf = ` : ''}${n2(t.capacity, 2)} kN${tie && tie.byNut ? '（受 WN-95 螺帽控制）' : ''} ⇒ T / Ta = ${n2(t.ratio, 3)}　${ST[A.statusOf(t.ratio, m.warn)]}` : '未輸入容許拉力，不檢核'}</div>`;
+      mh += `<table class="t sm"><tr><th>螺桿列</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔高度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>拉力 (kN)</th><th>判定</th></tr>${
+        m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
+      const cm = mem('cantilever'), pc = mem('priCantilever');
+      mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂（牆端）</h3><p>上頂樑於牆端最外側直立蜂巢鋼以外以懸臂檢核：左端 a = ${n2(L.bottomGap, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%）、右端 a = ${n2(L.topGap, 0)} mm（使用率 ${n2(m.cantTop.ratio * 100, 1)}%），取大者：</p>`
+        + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
+      mh += `<h3>&lt;5-6&gt; 主墊條端部懸臂</h3><p>直立蜂巢鋼於最下、最上支螺桿以外以懸臂檢核：底部 a = ${n2(L.tieGapBot, 0)} mm、頂部 a = ${n2(L.tieGapTop, 0)} mm，取 p·a² 大者：</p>`
+        + (pc ? memberHtml(m, pc, { coef: D.SUPPORT.cantilever, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '懸臂長', p: m.cases.priCantilever.q, loc: m.cases.priCantilever.label }) : '');
+      pages.push(mh);
+    } else {
     let mh = head('五、構件檢核');
     mh += `<p>傳力路徑：合板 → 次墊條 → 主墊條 → 繫桿。次墊條間距 s₁ = ${n2(L.s1act, 0)} mm、主墊條最大間距 s₂ = ${n2(L.s2act, 0)} mm、繫桿間距 s₃ = ${n2(L.s3act, 0)} mm（皆採配置圖實際值）。合板取 P<sub>max</sub> = ${n2(m.pd, 2)} kN/m²；${m.pDist ? '次墊條、主墊條、繫桿及懸臂取控制位置之局部壓力 p。' : '其餘構件亦取 P<sub>max</sub>。'}</p>`;
     mh += `<h3>&lt;5-1&gt; 合板（面板）</h3><p>取 1 m 寬板帶，跨距 = 次墊條間距。斷面 b = 1000 mm、t = ${m.t} mm：I = bt³/12 = ${n2(m.plywood.I, 0)} mm⁴，Z = bt²/6 = ${n2(m.plywood.Z, 0)} mm³，A = ${n2(m.plywood.Aw, 0)} mm²。</p>`
@@ -178,8 +202,26 @@
     mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂</h3><p>模板上下端最外層主墊條以外之次墊條以懸臂檢核（M = w·a²/2、V = w·a、δ = w·a⁴/8EI ≦ 2a/${m.deflSteel.ratio || 360}）。底部懸臂 a = ${n2(L.bottomGap, 0)} mm（p = ${n2(m.cantBot.p, 2)} kN/m²，使用率 ${n2(m.cantBot.ratio * 100, 1)}%），頂部懸臂 a = ${n2(L.topGap, 0)} mm（p = ${n2(m.cantTop.p, 2)} kN/m²，使用率 ${n2(m.cantTop.ratio * 100, 1)}%）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者檢核：</p>`
       + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
     pages.push(mh);
+    }
 
     // 六、搭接及配置規則
+    if (L.wall) {
+      let lh = head('六、上頂樑搭接及繫桿配置檢核');
+      const w = m.primary.width;
+      if (m.secondary.lengths) {
+        lh += `<p>上頂樑橫放，沿牆長以並排搭接接長（不可對接，次段錯開 50 mm、不在同一水平線）；每個搭接段內須有 2 支直立蜂巢鋼整寬壓住。夾板水平接縫上之錯開段以角木補強（by site，不計數量）。</p>`;
+        lh += `<p>上頂樑分段（由左至右）：${L.sec.pieces.map((q, i) => `TB${q}（${n2(L.sec.starts[i], 0)}～${n2(L.sec.starts[i] + q, 0)}）`).join('、')}。</p>`;
+        lh += `<table class="t"><tr><th>搭接段</th><th>範圍（距牆端 mm）</th><th>搭接長 (mm)</th><th>段內整寬壓住之直立蜂巢鋼 x (mm)</th><th>支數</th><th>判定</th></tr>${
+          L.sec.laps.length ? L.sec.laps.map((lp, i) => {
+            const rr = m.rules.find((x) => x.key === `lap${i}`) || {};
+            const inside = L.priX.filter((x) => x - w / 2 >= lp.z0 - 0.5 && x + w / 2 <= lp.z1 + 0.5);
+            return `<tr><td>${i + 1}</td><td>${n2(lp.z0, 0)}～${n2(lp.z1, 0)}</td><td>${n2(lp.len, 0)}</td><td>${inside.map((x) => n2(x, 0)).join('、') || '-'}</td><td>${inside.length}</td><td>${ST[rr.status || 'ng']}</td></tr>`;
+          }).join('') : '<tr><td colspan="6">單支上頂樑，無搭接</td></tr>'}</table>`;
+      }
+      lh += `<table class="t"><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr>${rules.map((x) => `<tr><td>${x.group}</td><td>${esc(x.label)}</td><td>${esc(x.detail)}</td><td>${ST[x.status]}</td></tr>`).join('')}</table>`;
+      lh += `<p>上頂樑每面 ${L.secZ.length} 列，距底 ${L.secZ.map((z) => n2(z, 0)).join('、')} mm。<br>直立蜂巢鋼每面 ${L.priX.length} 支，距牆端 ${L.priX.map((x) => n2(x, 0)).join('、')} mm，長 ${L.pri.pieces.map((q) => 'BB' + q).join('+')}${L.splicesPerBeam ? `（續接 ${L.splicesPerBeam} 處，${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec}）` : ''}。<br>螺桿沿每支蜂巢鋼 ${L.levels} 支，距底 ${L.tieZ.map((z) => n2(z, 0)).join('、')} mm，避開上頂樑列。</p>`;
+      pages.push(lh);
+    } else {
     let lh = head('六、上頂樑搭接及繫桿配置檢核');
     if (m.secondary.lengths) {
       lh += `<p>上頂樑不可對接，僅能並排搭接（上段往面板中央側錯開 50 mm，不在同一垂直線）；每個搭接段內須有 2 排主墊條整寬壓住${m.isWall ? '' : '（柱模 X、Y 向主墊條上下錯開，斷面帶寬 2 × ' + m.primary.width + ' mm）'}。夾板垂直接縫上之錯開段以角木補強（by site，不計數量）。</p>`;
@@ -196,12 +238,14 @@
     const f0 = L.faces[0];
     lh += `<p>次墊條位置（${esc(f0.label)}，距面板左緣 mm）：${f0.secX.map((x) => n2(x, 0)).join('、')}${L.faces[1] ? `；${esc(L.faces[1].label)}：${L.faces[1].secX.map((x) => n2(x, 0)).join('、')}` : ''}。<br>主墊條共 ${L.levels} 層，距模板底 ${L.priZ.map((z) => n2(z, 0)).join('、')} mm。</p>`;
     pages.push(lh);
+    }
 
     // 七、配置圖
+    const fv = L.faces[0];
     // 斜撐僅供垂直度調整，不列入計算書（圖面、數量表、檢核表皆不含）
-    const ev = E.elevation(m, f0.key, { hits: false, noBrace: true });
+    const ev = E.elevation(m, fv.key, { hits: false, noBrace: true });
     const pv = E.plan(m, { hits: false, noBrace: true });
-    let dh = head('七、模板配置圖') + `<div class="figwrap">${figSvg(ev, 'drawing big', wmText)}<div class="cap">圖 7-1　${m.isWall ? '牆模' : '柱模'}立面配置圖${m.isWall ? '' : `（${esc(f0.label)}${Math.abs(L.faces[0].width - L.faces[1].width) < 1 ? '，四面相同' : ''}）`}</div></div>`;
+    let dh = head('七、模板配置圖') + `<div class="figwrap">${figSvg(ev, 'drawing big', wmText)}<div class="cap">圖 7-1　${m.isWall ? '牆模' : '柱模'}立面配置圖${m.isWall ? '' : `（${esc(fv.label)}${Math.abs(L.faces[0].width - L.faces[1].width) < 1 ? '，四面相同' : ''}）`}</div></div>`;
     if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) {
       dh += `<div class="figwrap">${figSvg(E.elevation(m, L.faces[1].key, { hits: false, noBrace: true }), 'drawing big', wmText)}<div class="cap">圖 7-1b　柱模立面配置圖（${esc(L.faces[1].label)}）</div></div>`;
     }
@@ -215,7 +259,8 @@
 
     // 九、總表及結論
     const rows = res.members.map((mb) => ({ label: mb.label, ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a)), ratio: mb.ratio }));
-    if (t.capacity) rows.push({ label: '繫桿', ctrl: ['拉力', t.ratio], ratio: t.ratio });
+    const tR = res.tie;
+    if (tR.capacity) rows.push({ label: '繫桿', ctrl: ['拉力', tR.ratio], ratio: tR.ratio });
     const concl = bookOverall === 'ok'
       ? `經檢核，各構件使用率均 ≦ ${Math.round(m.warn * 100)}%，且上頂樑搭接、夾板接縫及主墊條配置均符合規定，本模板配置可承受設計側壓力 ${n2(m.pd, 2)} kN/m²，結構安全無虞。`
       : bookOverall === 'warn'
