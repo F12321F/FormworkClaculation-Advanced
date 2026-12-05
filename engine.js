@@ -84,7 +84,7 @@
       sheet: size, orient, tPly: t, dSec: secondary.depth, dPri: primary.depth, wPri: primary.width,
       s1max, s3max: inp.s3 || 1200, botMin: inp.botMin || 0, botMax: inp.botMax || Infinity,
       secLengths: secondary.lengths || null, priLengths: primary.lengths || null, tieMode: inside ? 'inside' : 'outside',
-      stiffeners: primary.lengths ? M.BASEBEAM_STIFFENERS : null,
+      stiffeners: primary.lengths ? M.BASEBEAM_STIFFENERS : null, stiffT: M.BASEBEAM_SLOT.stiffT, slotMargin: M.BASEBEAM_SLOT.margin, tieDia: tieOpt ? tieOpt.dia : 17,
     };
     // 牆模：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列（與行動版相同）
     const s3in = inp.s3 || 1200;
@@ -544,10 +544,11 @@
     }
     const bad = L.tieZ.filter((z) => L.secZ.some((sz) => Math.abs(sz - z) < 60));
     out.push({ key: 'tieclash-W', group: '繫桿', label: '螺桿避開上頂樑列', status: bad.length ? 'ng' : 'ok', detail: bad.length ? `螺桿距底 ${bad.map(Math.round).join('、')} mm 與上頂樑列距離 < 60 mm` : `螺桿距底 ${L.tieZ.map(Math.round).join('、')} mm` });
-    const oc = (M.BASEBEAM_SLOT && M.BASEBEAM_SLOT.clear) || 40, obst = L.priObst || [];
-    const hitO = L.tieZ.filter((z) => obst.some((o) => Math.abs(o - z) < oc));
+    // 螺桿中心距板中心 ≥ 板厚/2 + 螺桿半徑 + 10 mm（加勁板厚 8 mm 暫定，待查證；封板 10 mm）
+    const rr = L.tieClear || ((m.tieOpt ? m.tieOpt.dia : 17) / 2 + 10), obst = L.priObst || [];
+    const hitO = L.tieZ.filter((z) => obst.some((o) => Math.abs(o.z - z) < o.t / 2 + rr));
     out.push({ key: 'tieobst', group: '繫桿', label: '螺桿避開蜂巢鋼加勁板／封板', status: hitO.length ? 'ng' : 'ok',
-      detail: hitO.length ? `螺桿距底 ${hitO.map(Math.round).join('、')} mm 距加勁板或續接封板 < ${oc} mm（50 mm 縫非連續）` : `中心距皆 ≥ ${oc} mm（加勁板／封板距底 ${obst.map(Math.round).join('、')}）` });
+      detail: (hitO.length ? `螺桿距底 ${hitO.map(Math.round).join('、')} mm 與加勁板或續接封板淨距不足（50 mm 縫非連續）` : `中心距皆 ≥ 板厚/2 + ${rr.toFixed(1)} mm`) + `；加勁板／封板距底 ${obst.map((o) => Math.round(o.z)).sort((a, b) => a - b).join('、')}（${M.BASEBEAM_SLOT.stiffNote}）` });
     const b0 = L.tieZ[0], bMin = m.inp.botMin || 0, bMax = m.inp.botMax || Infinity;
     out.push({ key: 'bottom', group: '繫桿', label: '最下支螺桿距模板底', status: b0 >= bMin && b0 <= bMax ? 'ok' : 'warn', detail: `${Math.round(b0)} mm（建議 ${bMin}～${bMax} mm）` });
     const tz = L.tieZ.filter((z) => z < 60 || z > H - 60);
@@ -643,8 +644,8 @@
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿柱）', spec: `長 ${Math.round(m.inp.B * 1000)}／${Math.round(m.inp.D * 1000)} mm`, qty: L.quantities.ties, unit: '支', note: '含錐形止水塞，by site 亦可' });
     }
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
-    items.push({ key: 'tie', name: m.tieOpt ? `螺桿 ${m.tieOpt.code} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長約 ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
-    items.push({ key: 'platenut', name: '盤帽（墊板＋螺帽）', spec: m.tieOpt ? `配螺桿 Ø${m.tieOpt.dia}` : '配繫桿', qty: L.quantities.ties * 2, unit: '個', note: `每支螺桿兩端各 1${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
+    items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長約 ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
+    items.push({ key: 'platenut', name: `${M.PLATE_NUTS[0].name}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）` : '配繫桿', qty: L.quantities.ties * 2, unit: '個', note: `每支螺桿兩端各 1${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
     const n = Math.max(1, Math.round(nQty || 1));
     items.forEach((it) => { it.total = typeof it.qty === 'number' ? it.qty * n : it.qty; });
     return { items, nQty: n };

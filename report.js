@@ -125,7 +125,7 @@
       <tr><td>面板</td><td>${m.t} mm 結構用合板 ${m.size.w}×${m.size.l}，${m.orient === 'vertical' ? '直放' : '橫放'}，CNS 11671 1 級 ${inp.plyGrade}，${inp.plyTerm === 'short' ? '短期容許應力（長期 × 2）' : '長期容許應力'}</td></tr>
       <tr><td>次墊條</td><td>${esc(m.secondary.name)}</td></tr>
       <tr><td>主墊條</td><td>${esc(m.primary.name)}${L.splicesPerBeam > 0 ? `（續接以 ${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec} 螺栓）` : ''}</td></tr>
-      <tr><td>繫桿</td><td>${tie ? esc(tie.label) + `，安全荷重 ${tie.safeKgf.toLocaleString()} kgf` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}</td></tr>
+      <tr><td>繫桿</td><td>${tie ? esc(tie.label) + `，安全荷重 ${tie.safeKgf.toLocaleString()} kgf；盤帽 ${M.PLATE_NUTS[0].code}（${tie.thread}，與螺桿同牙型）` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}</td></tr>
       <tr><td>撓度限制</td><td>合板 ${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；鋼材 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `≦ ${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}；懸臂以 2a/${m.deflSteel.ratio || 360} 計</td></tr>
       <tr><td>判定準則</td><td>使用率（實際 ÷ 容許）≦ ${Math.round(m.warn * 100)}% 為 OK；${Math.round(m.warn * 100)}%～100% 為 ⚠ 警示；&gt; 100% 為 NG</td></tr>
       <tr><td>主墊條配置</td><td>${m.pDist ? `依實際側壓分佈 p(z) = min(γ·深度, P<sub>max</sub>) 配置，上段間距放大（上限 ${m.s2cap} mm）；各構件取控制位置之局部壓力檢核` : `全高以 P<sub>max</sub> 均布檢核`}</td></tr>
@@ -219,7 +219,7 @@
           }).join('') : '<tr><td colspan="6">單支上頂樑，無搭接</td></tr>'}</table>`;
       }
       lh += `<table class="t"><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr>${rules.map((x) => `<tr><td>${x.group}</td><td>${esc(x.label)}</td><td>${esc(x.detail)}</td><td>${ST[x.status]}</td></tr>`).join('')}</table>`;
-      lh += `<p>上頂樑每面 ${L.secZ.length} 列，距底 ${L.secZ.map((z) => n2(z, 0)).join('、')} mm。<br>直立蜂巢鋼每面 ${L.priX.length} 支，距牆端 ${L.priX.map((x) => n2(x, 0)).join('、')} mm，長 ${L.pri.pieces.map((q) => 'BB' + q).join('+')}${L.splicesPerBeam ? `（續接 ${L.splicesPerBeam} 處，${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec}）` : ''}。<br>螺桿沿每支蜂巢鋼 ${L.levels} 支，距底 ${L.tieZ.map((z) => n2(z, 0)).join('、')} mm，避開上頂樑列，穿過蜂巢鋼中央 50 mm 縫，並閃過縫內焊接加勁板及續接封板（中心距 ≥ 40 mm），兩端以盤帽（墊板＋螺帽）鎖固。</p>`;
+      lh += `<p>上頂樑每面 ${L.secZ.length} 列，距底 ${L.secZ.map((z) => n2(z, 0)).join('、')} mm。<br>直立蜂巢鋼每面 ${L.priX.length} 支，距牆端 ${L.priX.map((x) => n2(x, 0)).join('、')} mm，長 ${L.pri.pieces.map((q) => 'BB' + q).join('+')}${L.splicesPerBeam ? `（續接 ${L.splicesPerBeam} 處，${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec}）` : ''}。<br>螺桿沿每支蜂巢鋼 ${L.levels} 支，距底 ${L.tieZ.map((z) => n2(z, 0)).join('、')} mm，避開上頂樑列，穿過蜂巢鋼中央 50 mm 縫，並閃過縫內焊接加勁板（${M.BASEBEAM_SLOT.stiffNote}）及續接封板（10 mm）：螺桿中心距板中心 ≥ 板厚/2 + 螺桿半徑 + 10 mm；兩端以${M.PLATE_NUTS[0].name}（墊板＋螺帽）鎖固。</p>`;
       pages.push(lh);
     } else {
     let lh = head('六、上頂樑搭接及繫桿配置檢核');
