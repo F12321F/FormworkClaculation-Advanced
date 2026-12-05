@@ -114,4 +114,9 @@ assert.ok(wb.brace.z && w0.L.pinZ.includes(wb.brace.z));
 // 盤帽 = 螺桿 × 2（柱、牆）
 [m, w0].forEach((mm) => { const it = A.bom(mm, 1).items; assert.strictEqual(it.find((x) => x.key === 'platenut').qty, it.find((x) => x.key === 'tie').qty * 2); });
 
+// 繫桿容許拉力 = min(螺桿, 盤帽)；Ø26 珠牙無對應盤帽（另洽）
+const M = require('../core/materials.js');
+M.TIE_RODS.forEach((t) => assert.strictEqual(t.safeKgf, t.plate ? Math.min(t.rod, t.plate.safe) : t.rod));
+assert.ok(/另洽/.test(A.bom(A.solve({ ...A.DEFAULTS, tieType: 'BS26' }), 1).items.find((x) => x.key === 'platenut').note));
+
 console.log('advanced engine tests passed');
