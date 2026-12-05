@@ -83,7 +83,11 @@
     L.priZ.forEach((z) => tiesX.forEach((tx) => { s += `<circle cx="${r1(tx)}" cy="${r1(-z)}" r="${r1(tr)}" class="hit" data-k="tie"><title>繫桿</title></circle>`; }));
     // 柱角斜撐（與 draw.js 相同幾何）
     let braceLine = null;
-    if (c.brace) {
+    if (c.brace && c.brace.wall) {
+      const hr = fs * 0.8;
+      c.brace.x.forEach((x) => { s += `<circle cx="${r1(x)}" cy="${r1(-c.brace.z)}" r="${r1(hr)}" class="hit basehit" data-k="bracetop"><title>斜撐上端（上下拖曳調整高度）</title></circle>`; });
+      if (sel.k === 'brace') c.brace.x.forEach((x) => { s += `<circle cx="${r1(x)}" cy="${r1(-c.brace.z)}" r="${r1(hr)}" class="selbox" pointer-events="none"/>`; });
+    } else if (c.brace) {
       const bxA = W + c.dSec + c.dPri, zA = c.brace.z + c.wPri;
       braceLine = [bxA, -zA, bxA + c.brace.d, c.prePour - 100];
       s += `<line x1="${r1(braceLine[0])}" y1="${r1(braceLine[1])}" x2="${r1(braceLine[2])}" y2="${r1(braceLine[3])}" class="hit hitline" data-k="brace" stroke-width="${r1(fs * 0.9)}"><title>柱角斜撐（點選修改）</title></line>`;

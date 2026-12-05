@@ -29,7 +29,7 @@
       ['載重係數', m.factor], ['設計側壓力 Pmax (kPa)', rd(m.pd)], ['設計側壓力 (tf/m²)', rd(m.pd / 9.80665, 3)], ['hc (m)', rd(r.hc)], [],
       ['主墊條配置', m.pDist ? `依實際側壓分佈（上限 ${m.s2cap} mm）` : '全高 Pmax'],
       ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
-      ['柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端第 ${m.brace.level + 1} 層（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
+      [m.isWall ? '牆模斜撐' : '柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}${m.isWall ? '（單側）' : ''}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端${m.isWall ? `距底 ${Math.round(m.brace.z)}` : `第 ${m.brace.level + 1} 層`}（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
       ['斜撐設計風壓 (kPa) / Fy (MPa)', m.brace ? `${inp.braceWind} / ${inp.braceFy}` : ''],
       ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，等級 ${inp.plyGrade}`],
       ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],

@@ -46,7 +46,7 @@
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceN: num('braceN') || 4, braceAng: num('braceAng') || 60,
-      braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0, braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
+      braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0, braceSp: num('braceSp') || 2400, braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
       s3: num('s3'), tieType: $('tieType').value, tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
@@ -84,7 +84,8 @@
     $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
     $('tieModeRow').hidden = isWall;
-    $('braceSet').hidden = isWall;
+    $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
+    $('braceNRow').hidden = isWall; $('braceSpRow').hidden = !isWall;
     $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
     $('tieCapRow').hidden = inp.tieType !== 'custom';
     $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
@@ -324,22 +325,23 @@
         ${m.rules.filter((r) => r.group === '繫桿').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}`;
     } else if (sel.k === 'brace') {
       const b = m.brace;
-      title = '柱角斜撐';
+      title = m.isWall ? '牆模斜撐' : '柱角斜撐';
       h += `<label>斜撐型式<select data-field="braceType">${opt([['auto', '依高度自動'], ['adj', '實固可調斜撐桿'], ['bb', '蜂巢鋼斜撐（兩端調整器）'], ['none', '不設']], inp.braceType)}</select></label>`;
       if (b) {
-        h += `<label>上端接主墊條層<select data-act-input="braceLevel">${b.cands.slice().reverse().map((c) => `<option value="${c.z}" ${b.top && c.z === b.z ? 'selected' : ''}>第 ${c.i + 1} 層 z=${Math.round(c.z)}（${Math.round(c.z / L.H * 100)}%）L=${(c.len / 1000).toFixed(2)} m ${c.adj ? '可調' : ''}${c.bb ? (c.adj ? '／' : '') + '蜂巢鋼' : ''}${c.adj || c.bb ? '' : '超出範圍'}</option>`).join('')}</select></label>
+        h += `<label>${b.wall ? '上端高度（接直立蜂巢鋼）' : '上端接主墊條層'}<select data-act-input="braceLevel">${b.cands.filter((c) => !b.wall || c.adj || c.bb || (b.top && c.z === b.z)).slice().reverse().map((c) => `<option value="${c.z}" ${b.top && c.z === b.z ? 'selected' : ''}>${b.wall ? '' : `第 ${c.i + 1} 層 `}z=${Math.round(c.z)}（${Math.round(c.z / L.H * 100)}%）L=${(c.len / 1000).toFixed(2)} m ${c.adj ? '可調' : ''}${c.bb ? (c.adj ? '／' : '') + '蜂巢鋼' : ''}${c.adj || c.bb ? '' : '超出範圍'}</option>`).join('')}</select></label>
           <div class="btns"><button type="button" data-act="braceAuto" ${b.manual ? '' : 'disabled'}>自動選層</button></div>
           <label>斜撐上端高度 ≥ 模板高 (%)<input type="number" step="5" min="30" max="95" data-field="braceHt" value="${inp.braceHt}" /></label>
           <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" step="100" min="0" data-field="braceD" value="${inp.braceD || ''}" placeholder="依夾角" /></label>
           <label>斜撐與地面夾角 (°)${inp.braceD ? '（指定水平距時不使用）' : ''}<input type="number" step="5" min="40" max="70" data-field="braceAng" value="${inp.braceAng}" ${inp.braceD ? 'disabled' : ''} /></label>
           <p class="hint">可在立面圖上左右拖曳斜撐底座設定水平距。</p>
-          <label>每柱支數<input type="number" step="1" min="2" max="8" data-field="braceN" value="${inp.braceN}" /></label>
+          ${b.wall ? `<label>牆斜撐間距 (mm，單側)<input type="number" step="100" min="600" data-field="braceSp" value="${inp.braceSp}" /></label><p class="hint">單側 ${b.n} 支，位置距牆端 ${b.x.map(Math.round).join('、')} mm；每支負擔牆長 ${Math.round(inp.B * 1000 / b.n)} mm。可在立面圖上下拖曳斜撐上端調整高度。</p>`
+            : `<label>每柱支數<input type="number" step="1" min="2" max="8" data-field="braceN" value="${inp.braceN}" /></label>`}
           ${b.top ? `<table class="ptable kv"><tr><td>型式</td><td>${esc(b.label)}</td></tr><tr><td>上端高度（自地面）</td><td>${Math.round(b.h)} mm</td></tr><tr><td>斜撐長</td><td>${(b.len / 1000).toFixed(2)} m</td></tr><tr><td>水平距</td><td>${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}</td></tr><tr><td>夾角</td><td>${b.ang}°</td></tr>
             ${b.type === 'bb' && b.adjLen ? `<tr><td>調整器伸長</td><td>各約 ${Math.round(b.adjLen)} mm（285～450）</td></tr>` : ''}
             ${b.check && b.cap ? `<tr><td>軸壓 P / Pa</td><td>${fmt(b.check.P, 2)} / ${fmt(b.check.Pa, 1)} kN <span class="pct ${A.statusOf(b.check.ratio, m.warn)}">${fmt(b.check.ratio * 100, 0)}%</span></td></tr>` : ''}</table>` : ''}
           ${m.rules.filter((r) => r.group === '斜撐').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}
           <label>設計風壓 (kPa)<input type="number" step="0.05" min="0" data-field="braceWind" value="${inp.braceWind}" /></label>
-          <p class="hint">上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1（膨脹螺絲 by site）。斜撐僅供垂直度調整，不列入計算書。</p>`;
+          <p class="hint">${b.wall ? '牆模主墊條為直立蜂巢鋼，免 90° 斜撐座，上端直接以六角插銷 ×1 接蜂巢鋼' : '上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2'}，下端斜撐底座＋六角插銷 ×1（膨脹螺絲 by site）。斜撐僅供垂直度調整，不列入計算書。</p>`;
       }
     }
     $('pTitle').textContent = title;
@@ -396,10 +398,15 @@
       if (!el) return;
       sel = selFromHit(el);
       if (sel.k === 'secline' && el.closest('#elev')) sel = { ...sel, k: 'sec' };
-      const baseDrag = sel.k === 'bracebase';
-      if (baseDrag) sel = { k: 'brace' };
+      const baseDrag = sel.k === 'bracebase', topDrag = sel.k === 'bracetop';
+      if (baseDrag || topDrag) sel = { k: 'brace' };
             drag = null;
-      if (editable && baseDrag && model.brace && model.brace.top) {
+      if (editable && topDrag && model.brace && model.brace.top) {
+        drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: 'bz', moved: false, snap: JSON.stringify(ov), sel: { ...sel }, z0: model.brace.z };
+        hist.push(drag.snap);
+        try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        e.preventDefault();
+      } else if (editable && baseDrag && model.brace && model.brace.top) {
         drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: 'd', moved: false, snap: JSON.stringify(ov), sel: { ...sel }, d0: model.brace.d };
         try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
         e.preventDefault();
@@ -431,6 +438,9 @@
       } else if (drag.mode === 'start') {
         const s = curSec();
         s.starts[drag.sel.p] = Math.round(Math.min(Math.max(drag.s0 - ddy, 0), H()) / 10) * 10;
+      } else if (drag.mode === 'bz') {
+        // 牆斜撐上端高度（100 mm 一級）
+        ov.braceZ = Math.max(300, Math.min(H() - 150, Math.round((drag.z0 - ddy) / 100) * 100));
       } else if (drag.mode === 'd') {
         // 斜撐底座水平拖曳：設定斜撐水平距（50 mm 取整）
         $('braceD').value = Math.max(100, Math.round((drag.d0 + ddx) / 50) * 50);

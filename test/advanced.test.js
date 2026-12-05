@@ -80,4 +80,12 @@ assert.ok(/^SC-\d{8}-[0-9A-Z]{7}$/.test(A.reportId({ inp: A.DEFAULTS })));
 const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
 assert.ok(w.ok && w.overall !== 'ng');
 
+// 牆模斜撐：單側依間距配置、免 90° 斜撐座、插銷 2 支／支
+const wb = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
+assert.ok(wb.brace && wb.brace.wall && wb.brace.n === wb.brace.x.length && wb.brace.x[0] === 500);
+const wbom = A.bom(wb, 1).items;
+assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
+assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);
+assert.ok(wb.brace.z % 100 === 0 && wb.brace.z >= 0.67 * wb.L.H - 1);
+
 console.log('advanced engine tests passed');
