@@ -82,10 +82,20 @@
         <label class="chk"><input type="checkbox" id="s2auto" checked /> 主墊條間距自動</label>
         <label>自動間距取整 (mm)<select id="s2round"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
         <label>主墊條最大間距 s₂ (mm)<input type="number" id="s2" value="1500" step="50" min="100" /></label>
+        <label class="chk"><input type="checkbox" id="pDist" checked /> 依實際側壓分佈配置（上段間距放大）</label>
+        <label>間距絕對上限 (mm)<input type="number" id="s2cap" value="2000" step="100" min="300" /></label>
         <label>最底層距模板底 (mm)<span class="pair"><input type="number" id="botMin" value="300" step="10" /> ～ <input type="number" id="botMax" value="400" step="10" /></span></label>
+        <label id="tieModeRow">柱箍繫桿位置<select id="tieMode"><option value="outside">柱外（螺桿走柱外）</option><option value="inside">柱內（螺桿穿柱，加 PVC 套管）</option></select></label>
         <label id="s3Row" hidden>繫桿最大水平間距 s₃ (mm)<input type="number" id="s3" value="1200" step="50" min="100" data-geo /></label>
         <label>繫桿（實固螺桿）<select id="tieType"></select></label>
         <label id="tieCapRow" hidden>自訂容許拉力 (kN)<input type="number" id="tieCap" step="1" min="0" /></label>
+      </details>
+      <details id="braceSet">
+        <summary>柱角斜撐</summary>
+        <label>斜撐<select id="braceType"><option value="none">不設</option><option value="adj" selected>實固可調斜撐桿</option></select></label>
+        <label>每柱支數<input type="number" id="braceN" value="4" step="1" min="2" max="8" /></label>
+        <label>斜撐與地面夾角 (°)<input type="number" id="braceAng" value="60" step="5" min="40" max="70" /></label>
+        <p class="hint">Ø60×4.0t：1.0～2.5 m；Ø76×4.5t：2.5～4.5 m。上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1。</p>
       </details>
       <details>
         <summary>檢核設定</summary>
@@ -113,7 +123,7 @@
           <div class="zoombox"><svg id="plan" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
         </div>
       </div>
-      <p class="hint">點選圖上構件即可修改：<b>主墊條</b>可上下拖曳調整高度、增減層數；<b>次墊條</b>可拖曳上段調整搭接位置、修改分段長度或位置；點選合板、繫桿可更換構件。點兩下圖面空白處啟用縮放。</p>
+      <p class="hint">點選圖上構件即可修改：<b>主墊條</b>可上下拖曳調整高度、增減層數；<b>斜撐</b>可點選改接其他層主墊條；<b>次墊條</b>可拖曳上段調整搭接位置、修改分段長度或位置；點選合板、繫桿可更換構件。點兩下圖面空白處啟用縮放。</p>
 
       <h3>設計檢核 <span id="badge" class="badge"></span></h3>
       <p class="legend-status"><span class="st ok">OK</span> 使用率 ≤ <b class="wp">90</b>%　<span class="st warn">⚠ 警示</span> <b class="wp">90</b>%～100%　<span class="st ng">NG</span> &gt; 100%</p>

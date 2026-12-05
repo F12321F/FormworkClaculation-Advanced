@@ -24,6 +24,7 @@
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'A', plyTerm: 'short',
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
+    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'adj', braceN: 4, braceAng: 60,
     s3: 1200, tieType: 'TR17', tieCap: 0, support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
@@ -45,7 +46,8 @@
     const pd = r.pmax * factor;
     const q = pd / 1000;
     const coef = D.SUPPORT[inp.support] || D.SUPPORT.continuous;
-    const coefPri = isWall ? coef : D.SUPPORT.simple;
+    const inside = !isWall && inp.tieMode === 'inside';
+    let coefPri = isWall ? coef : D.SUPPORT.simple;
     const deflPly = { ratio: inp.plyDeflRatio || 0, abs: inp.plyDeflAbs || 0 };
     const deflSteel = { ratio: inp.stDeflRatio || 0, abs: inp.stDeflAbs || 0 };
     if (!(deflPly.ratio > 0 || deflPly.abs > 0) || !(deflSteel.ratio > 0 || deflSteel.abs > 0)) {
@@ -55,7 +57,7 @@
     const steel = { Fy: inp.steelFy, E: inp.steelE };
     const tieOpt = M.TIE_RODS.find((x) => x.key === inp.tieType) || null;
     const tieCap = tieOpt ? tieOpt.safeKN : (inp.tieCap || 0);
-    const tieShare = isWall ? 1 : 0.5;
+    const tieShare = isWall || inside ? 1 : 0.5;
 
     const t = +inp.plyThk;
     const orient = inp.plyOrient;
@@ -71,36 +73,89 @@
 
     let s1max = inp.s1auto ? floor10(D.maxSpan(plywood, (q * plywood.b) / warn, coef, deflPly)) : inp.s1;
     s1max = Math.max(50, s1max || 0);
-    const aMax0 = Math.max(100, floor10(D.maxSpan(secondary, (q * s1max) / warn, D.SUPPORT.cantilever, D.cantDefl(deflSteel))));
+    // 實際側壓分佈 p(z)（kPa，z 距模板底 mm）：自頂部依液壓增加至 Pmax（與行動版相同）
+    const Hmm = Math.round(h * 1000);
+    const pDist = inp.pDist !== false;
+    const pz = (z) => (pDist ? Math.min(r.gamma * Math.max(0, Hmm - z) / 1000, r.pmax) : r.pmax) * factor;
+    const s2cap = inp.s2cap || 2000;
+    const aCant = (pk, s1) => D.maxSpan(secondary, (pk / 1000 * s1) / warn, D.SUPPORT.cantilever, D.cantDefl(deflSteel));
     const base = {
-      element: inp.element, B: inp.B * 1000, D: inp.D * 1000, H: Math.round(h * 1000),
+      element: inp.element, B: inp.B * 1000, D: inp.D * 1000, H: Hmm,
       sheet: size, orient, tPly: t, dSec: secondary.depth, dPri: primary.depth, wPri: primary.width,
-      s1max, s3max: inp.s3 || 1200, aMax: aMax0, botMin: inp.botMin || 0, botMax: inp.botMax || Infinity,
-      secLengths: secondary.lengths || null, priLengths: primary.lengths || null,
+      s1max, s3max: inp.s3 || 1200, botMin: inp.botMin || 0, botMax: inp.botMax || Infinity,
+      secLengths: secondary.lengths || null, priLengths: primary.lengths || null, tieMode: inside ? 'inside' : 'outside',
     };
-    const L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600 });
+    const L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600, aMax: 500 });
     if (L1.splicesPerBeam > 0 && primary.maker) primary = M.steelSection(priOpt, { steel, joint: true });
-
-    let s2max;
-    const lim = [];
-    if (inp.s2auto) {
-      const a = D.maxSpan(secondary, (q * L1.s1act) / warn, coef, deflSteel);
-      const b = (D.maxLoad(primary, L1.s3act, coefPri, deflSteel) * warn) / q;
-      lim.push(['次墊條', a], ['主墊條', b]);
-      if (tieCap > 0) lim.push(['繫桿', (warn * tieCap * 1000) / (tieShare * q * L1.s3act)]);
-      const unit = inp.s2round || 100;
-      s2max = Math.floor(Math.min(...lim.map((x) => x[1])) / unit) * unit;
-    } else s2max = inp.s2;
-    s2max = Math.max(100, s2max || 0);
-    const triCap = Math.min((D.maxLoad(primary, L1.s3act, coefPri, deflSteel) * warn) / q,
-      tieCap > 0 ? (warn * tieCap * 1000) / (tieShare * q * L1.s3act) : Infinity);
-    base.aMax = Math.max(100, Math.min(aMax0, floor10(triCap - s2max / 2)));
-    const L = LY.computeLayout({ ...base, s2max });
-    return {
-      ok: true, inp, isWall, h, r, factor, pd, q, coef, coefPri, deflPly, deflSteel, warn, steel,
-      tieOpt, tieCap, tieShare, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
-      s1max, s2max, aMax0, aMax: base.aMax, lim, base, L,
+    if (inside) coefPri = (L1.tieX.length > 2 || L1.tieY.length > 2) ? coef : D.SUPPORT.simple;
+    const s3 = L1.s3act, tieW = inside ? L1.tieWidth : L1.s3act, s1a = L1.s1act;
+    const limAt = (pk) => {
+      const w = pk / 1000;
+      const l = [['次墊條', D.maxSpan(secondary, (w * s1a) / warn, coef, deflSteel)], ['主墊條', (D.maxLoad(primary, s3, coefPri, deflSteel) * warn) / w]];
+      if (tieCap > 0) l.push(['繫桿', (warn * tieCap * 1000) / (tieShare * w * tieW)]);
+      return l;
     };
+    const lim = limAt(pd);
+    let s2max;
+    const unit = inp.s2round || 100;
+    if (inp.s2auto) s2max = Math.floor(Math.min(...lim.map((x) => x[1])) / unit) * unit;
+    else s2max = inp.s2;
+    s2max = Math.max(100, Math.min(s2max || 0, s2cap));
+    const variable = inp.s2auto && pDist;
+    let shrink = 1, L, aBot, aTop;
+    for (let iter = 0; iter < 10; iter++) {
+      const sFn = variable ? (z) => shrink * Math.min(s2cap, ...limAt(Math.max(pz(z), 0.5)).map((x) => x[1])) : () => shrink * s2max;
+      const triCap = (pk) => Math.min(...limAt(pk).slice(1).map((x) => x[1]));
+      aBot = Math.max(100, floor10(shrink * Math.min(aCant(pz(0), s1a), triCap(pz(0)) - sFn(0) / 2)));
+      aTop = aBot;
+      if (variable) {
+        let a = aBot;
+        for (let k = 0; k < 6; k++) {
+          const pk = Math.max(pz(Hmm - a), 0.5);
+          a = Math.min(s2cap / 2, aCant(pk, s1a), Math.max(100, triCap(pk) - sFn(Hmm - a) / 2));
+        }
+        aTop = Math.max(100, floor10(shrink * a));
+      }
+      L = LY.computeLayout({ ...base, s2max, s2fn: sFn, aMax: aBot, aTop });
+      const cs = governing(L, pz);
+      const rs = [
+        D.checkBeam(cs.secondary.q / 1000 * L.s1act, cs.secondary.L, secondary, coef, deflSteel).ratio,
+        D.checkBeam(cs.cantilever.q / 1000 * L.s1act, cs.cantilever.L, secondary, D.SUPPORT.cantilever, D.cantDefl(deflSteel)).ratio,
+        D.checkBeam(cs.primary.q / 1000 * cs.primary.trib, L.s3act, primary, coefPri, deflSteel).ratio,
+        tieCap > 0 ? (tieShare * cs.tie.q / 1000 * cs.tie.trib * tieW / 1000) / tieCap : 0,
+      ];
+      if (!inp.s2auto || Math.max(...rs) <= warn + 0.005) break;
+      shrink *= 0.96;
+    }
+    return {
+      ok: true, inp, isWall, inside, h, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
+      tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
+      s1max, s2max, aMax: aBot, aBot, aTop, lim, base, L,
+    };
+  }
+
+  /** 依實際側壓分佈找出各構件控制位置（與行動版 governing() 相同） */
+  function governing(L, pz) {
+    const Z = L.priZ, H = L.H;
+    const f1 = (v) => v.toFixed(1);
+    const tag = (a, b, pk) => `距底 ${Math.round(a)}～${Math.round(b)}，p = ${f1(pk)} kPa`;
+    let sec = null;
+    for (let i = 1; i < Z.length; i++) {
+      const g = Z[i] - Z[i - 1], pk = pz(Z[i - 1]);
+      if (!sec || pk * g * g > sec.q * sec.L * sec.L) sec = { q: pk, L: g, label: tag(Z[i - 1], Z[i], pk) };
+    }
+    if (!sec) sec = { q: pz(0), L: Math.max(Z[0], H - Z[0], 100), label: '' };
+    const cb = { q: pz(0), L: Z[0], label: `底部懸臂 ${Math.round(Z[0])} mm，p = ${f1(pz(0))} kPa` };
+    const zt = Z[Z.length - 1];
+    const ct = { q: pz(zt), L: H - zt, label: `頂部懸臂 ${Math.round(H - zt)} mm，p = ${f1(pz(zt))} kPa` };
+    const cant = cb.q * cb.L * cb.L >= ct.q * ct.L * ct.L ? cb : ct;
+    let pri = null;
+    Z.forEach((z, i) => {
+      const lo = i === 0 ? 0 : (z + Z[i - 1]) / 2, hi = i === Z.length - 1 ? H : (z + Z[i + 1]) / 2;
+      const pk = pz(lo), trib = hi - lo;
+      if (!pri || pk * trib > pri.q * pri.trib) pri = { q: pk, trib, label: `第 ${i + 1} 層（距底 ${Math.round(z)}），p = ${f1(pk)} kPa` };
+    });
+    return { secondary: sec, cantilever: cant, primary: pri, tie: pri };
   }
 
   /** 重新計算配置之衍生量（間距、負擔寬度、數量） */
@@ -176,20 +231,26 @@
     m.edits = edits;
     m.manual = edits.length > 0;
 
+    m.cases = governing(L, m.pz);
     const res = D.designFormwork({
       pressure: m.pd, plywood: m.plywood, secondary: m.secondary, primary: m.primary,
       s1: L.s1act, s2: L.s2act, s3: L.s3act, cantilever: Math.max(L.bottomGap, L.topGap), trib2: L.tribMax,
+      cases: m.cases, tieWidth: m.tieW,
       support: inp.support, deflPly: m.deflPly, deflSteel: m.deflSteel,
       tieCapacity: m.tieCap > 0 ? m.tieCap : 0,
-      primarySupport: m.isWall ? undefined : 'simple', tieShare: m.tieShare,
+      primarySupport: m.isWall ? undefined : m.coefPri === m.coef ? inp.support : 'simple', tieShare: m.tieShare,
     });
     if (!res.ok) return { ok: false, errors: res.errors };
     m.res = res;
 
     // 端部懸臂分別檢核（底部、頂部）
-    const cantW = m.q * L.s1act;
-    m.cantBot = D.checkBeam(cantW, L.bottomGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel));
-    m.cantTop = D.checkBeam(cantW, L.topGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel));
+    const ztop = L.priZ[L.priZ.length - 1];
+    m.cantBot = D.checkBeam(m.pz(0) / 1000 * L.s1act, L.bottomGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel));
+    m.cantBot.p = m.pz(0);
+    m.cantTop = D.checkBeam(m.pz(ztop) / 1000 * L.s1act, L.topGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel));
+    m.cantTop.p = m.pz(ztop);
+    m.brace = braceOf(m, ov);
+    if (ov.braceZ != null && m.brace) { edits.push('斜撐上端位置'); m.manual = true; }
 
     // 使用率項目
     const st = (x) => statusOf(x, m.warn);
@@ -205,6 +266,29 @@
     m.overall = worst([...items.map((x) => x.status), ...m.rules.map((x) => x.status)]);
     m.levelInfo = levelInfo(m);
     return m;
+  }
+
+  /**
+   * 柱角斜撐（實固可調斜撐桿）：預設取斜撐長度在適用範圍內之最高一層主墊條為上端支點（與行動版相同）；
+   * 手動時 ov.braceZ 指定上端主墊條高度
+   */
+  function braceOf(m, ov) {
+    if (m.isWall || m.inp.braceType === 'none') return null;
+    const L = m.L, deg = Math.min(70, Math.max(40, m.inp.braceAng || 60)), ang = deg * Math.PI / 180;
+    const n = Math.max(2, Math.round(m.inp.braceN || 4));
+    const minL = M.BRACES[0].min, maxL = M.BRACES[M.BRACES.length - 1].max, base = 100;
+    const pre = Math.round((m.inp.prepour || 0) * 1000);
+    const all = L.priZ.map((z, i) => { const h = pre + z - base; return { i, z, h, len: h / Math.sin(ang), d: h / Math.tan(ang) }; });
+    all.forEach((c) => { c.model = M.BRACES.find((b) => c.len >= b.min && c.len <= b.max) || null; });
+    let top = null, manual = false;
+    if (ov && ov.braceZ != null) {
+      top = all.reduce((a, c) => (!a || Math.abs(c.z - ov.braceZ) < Math.abs(a.z - ov.braceZ) ? c : a), null);
+      manual = true;
+    } else {
+      const ok = all.filter((c) => c.model);
+      top = ok.length ? ok[ok.length - 1] : null;
+    }
+    return { n, ang: deg, cands: all, minL, maxL, manual, top, ...(top ? { z: top.z, h: top.h, len: top.len, d: top.d, level: top.i, model: top.model } : {}) };
   }
 
   /** 配置規則：夾板接縫、上頂樑搭接、最底層位置、主墊條重疊 */
@@ -249,6 +333,22 @@
         });
       });
     }
+    // 柱內繫：螺桿須避開上頂樑（距上頂樑中心 ≥ 60 mm）
+    if (L.tieMode === 'inside') {
+      [[L.faces[0], L.tieX], [L.faces[1], L.tieY]].forEach(([f, ts]) => {
+        const bad = ts.filter((x) => f.secX.some((sx) => Math.abs(sx - (x + m.t)) < 60));
+        out.push({ key: `tieclash-${f.key}`, group: '繫桿', label: `穿柱螺桿避開上頂樑（${f.label}）`, status: bad.length ? 'ng' : 'ok',
+          detail: bad.length ? `螺桿 ${bad.map(Math.round).join('、')} mm 與上頂樑距離 < 60 mm` : `螺桿位置 ${ts.map(Math.round).join('、')} mm（距柱角）` });
+      });
+    }
+    // 柱角斜撐長度
+    if (m.brace) {
+      const b = m.brace;
+      out.push({ key: 'brace', group: '斜撐', label: '可調斜撐桿長度', status: b.top ? (b.model ? 'ok' : 'ng') : 'warn',
+        detail: b.top
+          ? `上端第 ${b.level + 1} 層主墊條（距底 ${Math.round(b.z)}），夾角 ${b.ang}°，長 ${(b.len / 1000).toFixed(2)} m${b.model ? ` → ${b.model.tube}（${b.model.min / 1000}～${b.model.max / 1000} m）` : `，超出適用範圍 ${b.minL / 1000}～${b.maxL / 1000} m`}`
+          : `無斜撐長度在 ${b.minL / 1000}～${b.maxL / 1000} m 之主墊條層，請調整夾角` });
+    }
     // 4. 最底層主墊條距模板底
     const b0 = L.priZ[0], bMin = m.inp.botMin || 0, bMax = m.inp.botMax || Infinity;
     out.push({ key: 'bottom', group: '主墊條', label: '最底層主墊條距模板底', status: b0 >= bMin && b0 <= bMax ? 'ok' : 'warn',
@@ -268,13 +368,16 @@
   /** 各層主墊條之負擔寬度與使用率 */
   function levelInfo(m) {
     const L = m.L;
-    return L.priZ.map((z, i) => {
-      const w = m.q * L.trib[i];
+    const Z = L.priZ;
+    return Z.map((z, i) => {
+      const lo = i === 0 ? 0 : (z + Z[i - 1]) / 2;
+      const pk = m.pz(lo);
+      const w = pk / 1000 * L.trib[i];
       const chk = D.checkBeam(w, L.s3act, m.primary, m.coefPri, m.deflSteel);
-      const tie = (m.tieShare * m.q * L.trib[i] * L.s3act) / 1000;
+      const tie = (m.tieShare * pk / 1000 * L.trib[i] * m.tieW) / 1000;
       const tr = m.tieCap > 0 ? tie / m.tieCap : 0;
       const ratio = Math.max(chk.ratio, tr);
-      return { i, z, trib: L.trib[i], below: i ? z - L.priZ[i - 1] : z, above: i < L.priZ.length - 1 ? L.priZ[i + 1] - z : L.H - z, chk, tie, tieRatio: tr, ratio, status: statusOf(ratio, m.warn) };
+      return { i, z, p: pk, trib: L.trib[i], below: i ? z - L.priZ[i - 1] : z, above: i < L.priZ.length - 1 ? L.priZ[i + 1] - z : L.H - z, chk, tie, tieRatio: tr, ratio, status: statusOf(ratio, m.warn) };
     });
   }
 
@@ -304,6 +407,17 @@
     if (L.sec.laps.length && L.faces.some((f) => f.grid.jointX.length)) {
       items.push({ key: 'timber', name: '角木補強', spec: '夾板接縫處', qty: 'by site', unit: '', note: '上頂樑錯開段之夾板接縫補強，現場自備（不計數量）' });
     }
+    const b = m.brace;
+    if (b && b.model) {
+      const P = M.BRACE_PARTS, n = b.n;
+      items.push({ key: 'brace', name: '可調斜撐桿', spec: `${b.model.tube}，適用 ${b.model.min / 1000}～${b.model.max / 1000} m`, qty: n, unit: '支', note: `長約 ${(b.len / 1000).toFixed(2)} m、夾角 ${b.ang}°，上端接第 ${b.level + 1} 層主墊條` });
+      items.push({ key: 'braceSeat', name: P.topSeat, spec: '扁方管 80×40 + 二片鐵間距 50', qty: n, unit: '組', note: '斜撐上端' });
+      items.push({ key: 'braceBase', name: '斜撐底座', spec: '200×161×10t 熱浸鍍鋅', qty: n, unit: '組', note: '斜撐下端，膨脹螺絲（Ø18 孔）by site' });
+      items.push({ key: 'bracePin', name: P.pin, spec: '六角插銷', qty: n * (P.topPins + P.basePins), unit: '組', note: `上端 ${P.topPins}＋下端 ${P.basePins}／支` });
+    }
+    if (L.tieMode === 'inside') {
+      items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿柱）', spec: `長 ${Math.round(m.inp.B * 1000)}／${Math.round(m.inp.D * 1000)} mm`, qty: L.quantities.ties, unit: '支', note: '含錐形止水塞，by site 亦可' });
+    }
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
     items.push({ key: 'tie', name: m.tieOpt ? `螺桿 ${m.tieOpt.code} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長約 ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: `${L.levels} 層 × ${L.tiesPerLevel} 支` });
     const n = Math.max(1, Math.round(nQty || 1));
@@ -311,7 +425,20 @@
     return { items, nQty: n };
   }
 
-  const api = { DEFAULTS, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
+  /**
+   * 報告編號：SC-日期-雜湊（由全部輸入值、手動修改及工程資訊計算，與行動版同一格式）。
+   * 以相同輸入重算可比對圖面數字是否被改動。
+   */
+  function reportId(obj, date) {
+    const d = date || new Date();
+    const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const vals = JSON.stringify(obj);
+    let h = 0x811c9dc5;
+    for (const ch of vals + ds) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+    return `SC-${ds}-${h.toString(36).toUpperCase().padStart(7, '0')}`;
+  }
+
+  const api = { DEFAULTS, reportId, governing, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FormworkAdv = api;
 })(typeof self !== 'undefined' ? self : this);

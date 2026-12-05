@@ -138,6 +138,11 @@ svg text { fill: var(--fg); font-family: system-ui, "Noto Sans TC", "Microsoft J
 .drawing .lbl { font-weight: 700; }
 .drawing .lbl2 { fill: var(--muted); }
 .drawing .title { font-weight: 700; }
+.drawing .brace { stroke: #ea580c; stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.drawing .braceseat { fill: #1e3a8a; }
+.drawing .bracebase { fill: #9ca3af; stroke: #4b5563; vector-effect: non-scaling-stroke; }
+.drawing .bracet { fill: #c2410c; }
+.drawing .sleeve { fill: #e5e7eb; fill-opacity: .7; stroke: #6b7280; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .drawing .zlbl { fill: var(--muted); }
 .pchart .axis { stroke: var(--fg); stroke-width: 1.2; }
 .pchart .grid { stroke: var(--border); stroke-width: 1; }
@@ -149,6 +154,9 @@ svg text { fill: var(--fg); font-family: system-ui, "Noto Sans TC", "Microsoft J
 .hit:hover { fill: var(--accent); fill-opacity: .18; }
 .hit[data-k="pri"] { cursor: ns-resize; }
 .hit[data-k="ply"]:hover { fill-opacity: .06; }
+.hit.hitline { stroke: transparent; fill: none; pointer-events: stroke; }
+.hit.hitline:hover { stroke: var(--accent); stroke-opacity: .25; }
+.selline { stroke: #f59e0b; stroke-opacity: .55; stroke-linecap: round; fill: none; }
 .selbox { fill: none; stroke: #f59e0b; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .selbox.dim { stroke-dasharray: 5 4; stroke-width: 1.5; }
 

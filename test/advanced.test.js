@@ -11,7 +11,7 @@ assert.ok(m.rules.every((r) => r.status === 'ok'));
 assert.strictEqual(m.manual, false);
 
 // 刪除一層主墊條 → 使用率上升、標示手動
-const z = m.L.priZ.filter((_, i) => i !== 6);
+const z = m.L.priZ.filter((_, i) => i !== 1);
 const m2 = A.solve(A.DEFAULTS, { priZ: z });
 assert.ok(m2.manual);
 assert.strictEqual(m2.L.levels, m.L.levels - 1);
@@ -19,7 +19,7 @@ assert.ok(m2.items.find((x) => x.key === 'secondary').ratio > m.items.find((x) =
 
 // 上頂樑上段起點上移使搭接段內主墊條不足 2 排 → NG
 const sec = { pieces: [...m.L.sec.pieces], starts: [...m.L.sec.starts] };
-sec.starts[1] = 4400;
+sec.starts[1] = sec.pieces[0] - 400;
 const m3 = A.solve(A.DEFAULTS, { sec });
 assert.strictEqual(m3.rules.find((r) => r.key === 'lap0').status, 'ng');
 assert.strictEqual(m3.overall, 'ng');
@@ -42,6 +42,25 @@ assert.strictEqual(A.statusOf(1.01, 0.9), 'ng');
 const b = A.bom(m, 2);
 assert.ok(b.items.every((it) => !('price' in it)));
 assert.strictEqual(b.items.find((it) => it.key === 'ply').total, b.items.find((it) => it.key === 'ply').qty * 2);
+
+// 依實際側壓分佈：上段間距大於下段
+assert.ok(m.L.priZ[m.L.priZ.length - 1] - m.L.priZ[m.L.priZ.length - 2] > m.L.priZ[1] - m.L.priZ[0]);
+assert.ok(m.cases.primary.label.length > 0);
+
+// 柱內繫：螺桿避開上頂樑、數量表含 PVC 套管
+const mi = A.solve({ ...A.DEFAULTS, tieMode: 'inside' });
+assert.strictEqual(mi.L.tieMode, 'inside');
+assert.ok(mi.rules.filter((r) => r.key.startsWith('tieclash')).every((r) => r.status === 'ok'));
+assert.ok(A.bom(mi, 1).items.some((it) => it.key === 'pvc'));
+
+// 柱角斜撐：預設可調斜撐桿列入數量表；手動指定過高之主墊條層 → 超出適用長度 NG
+assert.ok(m.brace && m.brace.model);
+assert.ok(b.items.some((it) => it.key === 'brace') && b.items.some((it) => it.key === 'bracePin'));
+const mb = A.solve(A.DEFAULTS, { braceZ: m.L.priZ[m.L.priZ.length - 1] });
+assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
+
+// 報告編號格式
+assert.ok(/^SC-\d{8}-[0-9A-Z]{7}$/.test(A.reportId({ inp: A.DEFAULTS })));
 
 // 牆模
 const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });

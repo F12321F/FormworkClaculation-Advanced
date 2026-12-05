@@ -33,6 +33,7 @@
       isWall: m.isWall, B: (swap ? inp.D : inp.B) * 1000, D: (swap ? inp.B : inp.D) * 1000,
       prePour: Math.round(inp.prepour * 1000), Htotal: inp.htotal * 1000,
       tPly: m.t, dSec: m.secondary.depth, dPri: m.primary.depth, wPri: m.primary.width, names: names(m),
+      brace: m.brace && m.brace.top ? { ...m.brace, model: m.brace.model || { tube: '（超出適用長度）', min: m.brace.minL, max: m.brace.maxL } } : null,
     };
   }
 
@@ -46,7 +47,7 @@
     const L = m.L;
     const fi = Math.max(0, L.faces.findIndex((f) => f.key === faceKey));
     const f = L.faces[fi];
-    const Lv = fi === 0 ? L : { ...L, faces: [f, ...L.faces.filter((_, k) => k !== fi)] };
+    const Lv = fi === 0 ? L : { ...L, faces: [f, ...L.faces.filter((_, k) => k !== fi)], tieX: L.tieY || L.tieX, tieY: L.tieX };
     const c = drawCtx(m, fi === 1);
     const title = m.isWall ? '牆模立面配置圖' : `柱模立面配置圖（${f.label}，面寬 ${Math.round(f.width)}）`;
     const ev = DR.elevation(Lv, { ...c, title });
@@ -55,7 +56,7 @@
     const W = f.width, H = L.H, priLen = L.pri.total, w = m.primary.width;
     const fs = Math.max(W + 2000, c.Htotal) / 52;
     const bx0 = m.isWall ? -(priLen - W) / 2 : W / 2 - priLen / 2;
-    const tiesX = m.isWall ? L.tieX : [W / 2 - L.tieSpan / 2, W / 2 + L.tieSpan / 2];
+    const tiesX = m.isWall ? L.tieX : L.tieMode === 'inside' ? Lv.tieX.map((x) => x + m.t) : [W / 2 - L.tieSpan / 2, W / 2 + L.tieSpan / 2];
     const sel = o.sel || {};
     let s = '<g class="hits">';
     // 合板
@@ -80,6 +81,13 @@
     // 繫桿
     const tr = Math.max(28, fs * 0.25) * 1.8;
     L.priZ.forEach((z) => tiesX.forEach((tx) => { s += `<circle cx="${r1(tx)}" cy="${r1(-z)}" r="${r1(tr)}" class="hit" data-k="tie"><title>繫桿</title></circle>`; }));
+    // 柱角斜撐（與 draw.js 相同幾何）
+    let braceLine = null;
+    if (c.brace) {
+      const bxA = W + c.dSec + c.dPri, zA = c.brace.z + c.wPri;
+      braceLine = [bxA, -zA, bxA + c.brace.d, c.prePour - 100];
+      s += `<line x1="${r1(braceLine[0])}" y1="${r1(braceLine[1])}" x2="${r1(braceLine[2])}" y2="${r1(braceLine[3])}" class="hit hitline" data-k="brace" stroke-width="${r1(fs * 0.9)}"><title>柱角斜撐（點選修改）</title></line>`;
+    }
     s += '</g>';
 
     // 狀態標示：各層主墊條左端圓點、高程
@@ -109,6 +117,7 @@
         mk += rect(x + off - 25 - pad, -(L.sec.starts[p] + len) - pad, 50 + 2 * pad, len + 2 * pad, `class="selbox${on ? '' : ' dim'}"`);
       });
     }
+    if (sel.k === 'brace' && braceLine) mk += `<line x1="${r1(braceLine[0])}" y1="${r1(braceLine[1])}" x2="${r1(braceLine[2])}" y2="${r1(braceLine[3])}" class="selline" stroke-width="${r1(fs * 0.5)}"/>`;
     mk += '</g>';
     return { svg: ev.svg + mk + s, vb: ev.vb, fs, bx0, face: f };
   }
@@ -150,11 +159,11 @@
       })));
       // 繫桿
       const ts = L.tieSpan / 2, rodY = oy + dp + 120, rodX = ox + dp + 120, rw = fs * 0.5;
-      [-1, 1].forEach((g) => {
-        s += hit(g * ts - rw / 2, -rodY, rw, 2 * rodY, { k: 'tie' }, '繫桿');
-        s += hit(-rodX, g * ts - rw / 2, 2 * rodX, rw, { k: 'tie' }, '繫桿');
-      });
-      if (sel.k === 'tie') [-1, 1].forEach((g) => { mk += box(g * ts - 15, -rodY, 30, 2 * rodY) + box(-rodX, g * ts - 15, 2 * rodX, 30); });
+      const inside = L.tieMode === 'inside';
+      const xs = inside ? L.tieX.map((x) => -B / 2 + x) : [-ts, ts];
+      const ys = inside ? L.tieY.map((y) => -Dd / 2 + y) : [-ts, ts];
+      xs.forEach((x) => { s += hit(x - rw / 2, -rodY, rw, 2 * rodY, { k: 'tie' }, '繫桿'); if (sel.k === 'tie') mk += box(x - 15, -rodY, 30, 2 * rodY); });
+      ys.forEach((y) => { s += hit(-rodX, y - rw / 2, 2 * rodX, rw, { k: 'tie' }, '繫桿'); if (sel.k === 'tie') mk += box(-rodX, y - 15, 2 * rodX, 30); });
       if (sel.k === 'ply') mk += box(-B / 2 - t, -Dd / 2 - t, B + 2 * t, Dd + 2 * t);
     } else {
       const tw = c.D, show = Math.min(c.B, 4000), f = L.faces[0], x0 = -show / 2;

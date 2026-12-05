@@ -44,6 +44,8 @@
       plyGrade: $('plyGrade').value, plyTerm: $('plyTerm').value, secType: $('secType').value, secThk: num('secThk'),
       s1auto: $('s1auto').checked, s1: num('s1'), priType: $('priType').value, s2auto: $('s2auto').checked,
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
+      pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
+      braceType: $('braceType').value, braceN: num('braceN') || 4, braceAng: num('braceAng') || 60,
       s3: num('s3'), tieType: $('tieType').value, tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
@@ -53,7 +55,7 @@
     const v = (id) => $(id).value.trim();
     return {
       name: v('projName'), sub: v('projSub'), client: v('projClient'), designer: v('projDesigner'), item: v('projItem'),
-      qty: Math.max(1, Math.round(num('projQty') || 1)), date: v('projDate'), rev: v('projRev'),
+      qty: Math.max(1, Math.round(num('projQty') || 1)), date: v('projDate'), rev: v('projRev'), reportId: '',
       calc: v('projCalc'), check: v('projCheck'), approve: v('projApprove'),
     };
   }
@@ -68,9 +70,11 @@
   const zElev = Z.attachZoom($('elev'), $('elevTools'));
   const zPlan = Z.attachZoom($('plan'), $('planTools'));
 
+  /** 報告編號：SC-日期-雜湊（輸入值、手動修改、工程資訊） */
+  const reportId = () => A.reportId({ inp: readInputs(), ov, proj: readProject() });
   const wmText = () => {
     const n = $('projName').value.trim();
-    return `SUCOOT 實固股份有限公司${n ? ' · ' + n : ''} · ${new Date().toLocaleDateString('zh-TW')}`;
+    return `SUCOOT 實固股份有限公司${n ? ' · ' + n : ''} · ${reportId()}`;
   };
 
   function update() {
@@ -78,7 +82,9 @@
     const isWall = inp.element === 'wall';
     $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
-    $('s3Row').hidden = !isWall;
+    $('tieModeRow').hidden = isWall;
+    $('braceSet').hidden = isWall;
+    $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
     $('tieCapRow').hidden = inp.tieType !== 'custom';
     $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
     $('hnet').textContent = fmt(inp.htotal - inp.prepour, 2);
@@ -139,11 +145,12 @@
     const ng = m.rules.filter((r) => r.status !== 'ok');
     $('summary').innerHTML = `
       <div class="sum-status ${m.overall}">${OVERALL[m.overall]}${m.manual ? '<small>（手動配置）</small>' : ''}</div>
-      <div class="sum-p">P<sub>max</sub> = <b>${fmt(m.pd, 1)}</b> kPa（${fmt(m.pd / 9.80665, 2)} tf/m²），hc = ${fmt(m.r.hc, 2)} m</div>
+      <div class="sum-p">P<sub>max</sub> = <b>${fmt(m.pd, 1)}</b> kPa（${fmt(m.pd / 9.80665, 2)} tf/m²），hc = ${fmt(m.r.hc, 2)} m　${m.pDist ? '依實際側壓分佈配置、各構件取控制位置局部壓力檢核' : '全高以 P<sub>max</sub> 檢核'}</div>
       <div class="chips">${m.items.map((x) => `<span class="chip ${x.status}" data-focus="${x.key}">${x.label} ${fmt(x.ratio * 100, 0)}%<small>${x.ctrl}</small></span>`).join('')}
         ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
       <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>
-        <span>主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm</span></div>`;
+        <span>主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm</span>
+        <span>繫桿${m.isWall ? '' : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.model ? `・斜撐 ${m.brace.model.tube} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
   }
 
   const deflTxt = (mb) => [mb.defl.abs > 0 ? `≤ ${mb.defl.abs} mm` : '', mb.defl.ratio > 0 ? (mb.defl.cant ? `2a/${mb.defl.base}` : `L/${mb.defl.ratio}`) : ''].filter(Boolean).join('、');
@@ -156,7 +163,7 @@
     h += m.res.members.map((mb) => `<tr><td>${mb.label}<br><small>${mb.tribLabel}，${mb.supportLabel}</small></td><td>${mb.sec.name}</td><td>${fmt(mb.L, 0)}</td><td>${fmt(mb.w, 2)}</td>
       <td>${cell(mb.bend, mb.rb)}</td><td>${cell(mb.shear, mb.rv)}</td><td>${fmt(mb.delta, 2)} / ${fmt(mb.deltaAllow, 2)}<small>（${deflTxt(mb)}）</small><br>${pct(mb.rd)}</td><td>${TAG[st(mb.ratio)]}</td></tr>`).join('');
     const t = m.res.tie;
-    h += `<tr><td>繫桿</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : '½·'}P·s₂·s₃ = ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr></tbody>`;
+    h += `<tr><td>繫桿${t.label ? `<br><small>${t.label}</small>` : ''}</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : '½·'}p·h·b（h = ${fmt(t.trib, 0)}、b = ${fmt(t.width, 0)} mm）= ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr></tbody>`;
     $('chkTable').innerHTML = h;
     $('badge').textContent = OVERALL[m.overall]; $('badge').className = `badge ${m.overall}`;
     $('ruleTable').innerHTML = `<thead><tr><th>類別</th><th>項目</th><th>說明</th><th>判定</th></tr></thead><tbody>${
@@ -208,6 +215,8 @@
       s.pieces.push(len); s.starts.push(Math.max(0, top - 800)); update();
     },
     pieceDel() { const s = curSec(); if (s.pieces.length <= 1) return; s.pieces.pop(); s.starts.pop(); sel = sel && sel.k === 'sec' ? { ...sel, p: 0 } : sel; update(); },
+    braceLevel(v) { ov.braceZ = +v; update(); },
+    braceAuto() { delete ov.braceZ; update(); },
     lineSet(v) { const a = [...curSecX(sel.face)]; a[sel.j] = Math.round(+v); setSecX(sel.face, a); const nv = Math.round(+v); sel.j = ov.secX[sel.face].indexOf(nv); update(); },
     lineDel() { const a = [...curSecX(sel.face)]; if (a.length <= 2) return; a.splice(sel.j, 1); setSecX(sel.face, a); sel = null; update(); },
     lineAdd() {
@@ -254,8 +263,8 @@
     const itemRow = (k) => { const it = m.items.find((x) => x.key === k); return it ? `<div class="pstat">${it.label}使用率 <b class="pct ${it.status}">${fmt(it.ratio * 100, 0)}%</b> ${TAG[it.status]}<small>（${it.ctrl}控制）</small></div>` : ''; };
     if (!sel) {
       h += `<p class="hint">點選立面圖或平面圖上的構件以修改。主墊條可直接上下拖曳；次墊條上段可上下拖曳調整搭接位置、左右拖曳調整位置。</p>`;
-      h += `<h4>主墊條高程（${L.levels} 層）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔寬</th><th>使用率</th></tr></thead><tbody>${
-        m.levelInfo.slice().reverse().map((li) => `<tr data-sel-pri="${li.i}"><td>${li.i + 1}</td><td>${Math.round(li.z)}</td><td>${Math.round(li.below)}</td><td>${Math.round(li.trib)}</td><td><span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
+      h += `<h4>主墊條高程（${L.levels} 層）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔寬</th><th>p (kPa)</th><th>使用率</th></tr></thead><tbody>${
+        m.levelInfo.slice().reverse().map((li) => `<tr data-sel-pri="${li.i}"><td>${li.i + 1}</td><td>${Math.round(li.z)}</td><td>${Math.round(li.below)}</td><td>${Math.round(li.trib)}</td><td>${fmt(li.p, 1)}</td><td><span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
       h += `<div class="btns"><button type="button" data-act="priEven" title="保留最上、最下層，中間各層等分">中間層等分</button></div>`;
       if (m.secondary.lengths) h += `<h4>上頂樑分段</h4><p>${L.sec.pieces.map((p, i) => `第 ${i + 1} 段 TB${p}（${Math.round(L.sec.starts[i])}～${Math.round(L.sec.starts[i] + p)}）`).join('<br>')}</p>`;
     } else if (sel.k === 'pri') {
@@ -265,9 +274,9 @@
         <div class="btns"><button type="button" data-act="priMove" data-v="-50">▼ 50</button><button type="button" data-act="priMove" data-v="-10">▼ 10</button><button type="button" data-act="priMove" data-v="10">▲ 10</button><button type="button" data-act="priMove" data-v="50">▲ 50</button></div>
         <div class="btns"><button type="button" data-act="priAdd" data-v="above">＋ 上方加一層</button><button type="button" data-act="priAdd" data-v="below">＋ 下方加一層</button><button type="button" class="danger" data-act="priDel" ${L.levels <= 1 ? 'disabled' : ''}>刪除此層</button></div>
         <table class="ptable kv"><tr><td>下方間距</td><td>${Math.round(li.below)} mm</td></tr><tr><td>上方間距</td><td>${Math.round(li.above)} mm</td></tr>
-        <tr><td>負擔寬度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>本層主墊條</td><td><span class="pct ${A.statusOf(li.chk.ratio, m.warn)}">${fmt(li.chk.ratio * 100, 0)}%</span> ${TAG[A.statusOf(li.chk.ratio, m.warn)]}</td></tr>
+        <tr><td>負擔寬度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>局部側壓 p</td><td>${fmt(li.p, 1)} kPa</td></tr><tr><td>本層主墊條</td><td><span class="pct ${A.statusOf(li.chk.ratio, m.warn)}">${fmt(li.chk.ratio * 100, 0)}%</span> ${TAG[A.statusOf(li.chk.ratio, m.warn)]}</td></tr>
         <tr><td>本層繫桿</td><td>${fmt(li.tie, 2)} kN ${m.tieCap ? `<span class="pct ${A.statusOf(li.tieRatio, m.warn)}">${fmt(li.tieRatio * 100, 0)}%</span>` : ''}</td></tr></table>
-        <p class="hint">上下層間距 = 次墊條跨距（容許 ${Math.round(m.s2max)} mm）；端部懸臂容許 ${Math.round(m.aMax)} mm。</p>${priTypeSel}${itemRow('primary')}${itemRow('secondary')}${itemRow('cantilever')}`;
+        <p class="hint">上下層間距 = 次墊條跨距（底部容許 ${Math.round(m.s2max)} mm${m.variable ? `，上段依實際側壓放大，上限 ${m.s2cap} mm` : ''}）；端部容許懸臂：底部 ${Math.round(m.aBot)}、頂部 ${Math.round(m.aTop)} mm。</p>${priTypeSel}${itemRow('primary')}${itemRow('secondary')}${itemRow('cantilever')}`;
     } else if (sel.k === 'pritype') {
       title = '主墊條';
       h += priTypeSel + itemRow('primary') + itemRow('tie') + `<p class="hint">點選立面圖中的主墊條可調整各層高度、增減層數。</p>`;
@@ -300,8 +309,24 @@
       title = '繫桿';
       h += `<label>繫桿<select data-field="tieType">${opt(TIE_ITEMS, inp.tieType)}</select></label>
         ${inp.tieType === 'custom' ? `<label>自訂容許拉力 (kN)<input type="number" data-field="tieCap" value="${inp.tieCap || ''}" /></label>` : ''}
-        ${m.isWall ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
-        <p>拉力 T = ${fmt(m.res.tie.force, 2)} kN（最大負擔層），容許 ${fmt(m.tieCap, 1)} kN</p>${itemRow('tie')}`;
+        ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）']], inp.tieMode)}</select></label>`}
+        ${m.isWall || inp.tieMode === 'inside' ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
+        ${L.tieMode === 'inside' ? `<p class="hint">穿柱螺桿距柱角：X 向 ${L.tieX.map(Math.round).join('、')}；Y 向 ${L.tieY.map(Math.round).join('、')} mm（自動避開上頂樑）。</p>` : ''}
+        <p>拉力 T = ${fmt(m.res.tie.force, 2)} kN（${esc(m.res.tie.label || '最大負擔層')}），容許 ${fmt(m.tieCap, 1)} kN</p>${itemRow('tie')}
+        ${m.rules.filter((r) => r.group === '繫桿').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}`;
+    } else if (sel.k === 'brace') {
+      const b = m.brace;
+      title = '柱角斜撐';
+      h += `<label>斜撐<select data-field="braceType">${opt([['none', '不設'], ['adj', '實固可調斜撐桿']], inp.braceType)}</select></label>`;
+      if (b) {
+        h += `<label>上端接主墊條層<select data-act-input="braceLevel">${b.cands.slice().reverse().map((c) => `<option value="${c.z}" ${b.top && c.z === b.z ? 'selected' : ''}>第 ${c.i + 1} 層 z=${Math.round(c.z)}　L=${(c.len / 1000).toFixed(2)} m ${c.model ? c.model.tube : '（超出範圍）'}</option>`).join('')}</select></label>
+          <div class="btns"><button type="button" data-act="braceAuto" ${b.manual ? '' : 'disabled'}>自動選層</button></div>
+          <label>斜撐與地面夾角 (°)<input type="number" step="5" min="40" max="70" data-field="braceAng" value="${inp.braceAng}" /></label>
+          <label>每柱支數<input type="number" step="1" min="2" max="8" data-field="braceN" value="${inp.braceN}" /></label>
+          ${b.top ? `<table class="ptable kv"><tr><td>上端高度（自地面）</td><td>${Math.round(b.h)} mm</td></tr><tr><td>斜撐長</td><td>${(b.len / 1000).toFixed(2)} m</td></tr><tr><td>水平距</td><td>${Math.round(b.d)} mm</td></tr><tr><td>型號</td><td>${b.model ? `${b.model.tube}（${b.model.min / 1000}～${b.model.max / 1000} m）` : '超出適用範圍'}</td></tr></table>` : ''}
+          ${m.rules.filter((r) => r.key === 'brace').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}
+          <p class="hint">上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1（膨脹螺絲 by site）。</p>`;
+      }
     }
     $('pTitle').textContent = title;
     $('pBody').innerHTML = h;
@@ -434,10 +459,11 @@
   // ------------------------------------------------------------ 計算書、列印、Excel
   function renderBook() {
     const proj = readProject();
+    proj.reportId = reportId();
     const b = A.bom(model, proj.qty);
     const book = $('book');
     book.innerHTML = '';
-    RP.render(book, RP.build(model, proj, b));
+    RP.render(book, RP.build(model, proj, b), proj.reportId);
   }
   function showView(v) {
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === v));
@@ -460,6 +486,7 @@
   $('btnXlsx').addEventListener('click', () => {
     if (!model || !model.ok) return;
     const proj = readProject();
+    proj.reportId = reportId();
     XL.exportBook(model, proj, A.bom(model, proj.qty));
   });
 
