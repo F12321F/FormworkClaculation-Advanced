@@ -84,6 +84,7 @@
       sheet: size, orient, tPly: t, dSec: secondary.depth, dPri: primary.depth, wPri: primary.width,
       s1max, s3max: inp.s3 || 1200, botMin: inp.botMin || 0, botMax: inp.botMax || Infinity,
       secLengths: secondary.lengths || null, priLengths: primary.lengths || null, tieMode: inside ? 'inside' : 'outside',
+      stiffeners: primary.lengths ? M.BASEBEAM_STIFFENERS : null,
     };
     // 牆模：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列（與行動版相同）
     const s3in = inp.s3 || 1200;
@@ -388,7 +389,8 @@
     const range = (ty) => (ty === 'bb' ? [BBL[0] + 2 * AD.min, 3 * BBL[BBL.length - 1] + 2 * AD.max] : [M.BRACES[0].min, M.BRACES[M.BRACES.length - 1].max]);
     const pre = Math.round((inp.prepour || 0) * 1000);
     const zTarget = ratio * L.H;
-    const zs = m.isWall ? Array.from({ length: Math.max(0, Math.floor((L.H - 150) / 100) - 2) }, (_, k) => (k + 3) * 100) : L.priZ;
+    // 牆：上端取直立蜂巢鋼 Ø21 插銷孔（每 150 mm，避開加勁板／封板）
+    const zs = m.isWall ? (L.pinZ && L.pinZ.length ? L.pinZ.filter((z) => z >= 300 && z <= L.H - 150) : Array.from({ length: Math.max(0, Math.floor((L.H - 150) / 100) - 2) }, (_, k) => (k + 3) * 100)) : L.priZ;
     const all = zs.map((z, i) => { const h = pre + z - base; return { i, z, h, ...geo(h) }; });
     const inR = (c, ty) => { const [lo, hi] = range(ty); return c.len >= lo && c.len <= hi && angOk(c.a); };
     all.forEach((c) => { c.adj = inR(c, 'adj'); c.bb = inR(c, 'bb'); });
@@ -510,7 +512,7 @@
       if (!b.top) out.push({ key: 'brace', group: '斜撐', book: false, label: `${b.typeName}長度`, status: 'warn', detail: `無斜撐長度在 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m 之主墊條層，請調整夾角或水平距${b.dFix ? '（指定水平距時夾角限 30°～80°）' : ''}` });
       else {
         out.push({ key: 'brace', group: '斜撐', book: false, label: `${b.typeName}長度`, status: b.valid ? 'ok' : 'ng',
-          detail: `${b.wall ? `單側 ${b.n} 支，上端距底 ${Math.round(b.z)} 直接接直立蜂巢鋼` : `上端第 ${b.level + 1} 層主墊條（距底 ${Math.round(b.z)}）`}，水平距 ${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}、夾角 ${b.ang}°，長 ${(b.len / 1000).toFixed(2)} m → ${b.valid ? b.label : `超出適用範圍 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m（夾角 30°～80°）`}${b.type === 'bb' && b.adjLen ? `；調整器各伸長約 ${Math.round(b.adjLen)} mm` : ''}` });
+          detail: `${b.wall ? `單側 ${b.n} 支，上端以插銷接直立蜂巢鋼 Ø21 孔，距底 ${Math.round(b.z)}` : `上端第 ${b.level + 1} 層主墊條（距底 ${Math.round(b.z)}）`}，水平距 ${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}、夾角 ${b.ang}°，長 ${(b.len / 1000).toFixed(2)} m → ${b.valid ? b.label : `超出適用範圍 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m（夾角 30°～80°）`}${b.type === 'bb' && b.adjLen ? `；調整器各伸長約 ${Math.round(b.adjLen)} mm` : ''}` });
         out.push({ key: 'braceHt', group: '斜撐', book: false, label: '斜撐上端高度', status: b.reach ? 'ok' : 'warn',
           detail: `接於模板高 ${Math.round(b.z / L.H * 100)}%（目標 ≥ ${Math.round(b.ratio * 100)}%，距底 ${Math.round(b.zTarget)}）${b.reach ? '' : b.type === 'adj' ? '，可調斜撐桿撐不到，建議改用蜂巢鋼斜撐' : '，請調整夾角／水平距或降低高度比例'}` });
         if (b.ang > 75) out.push({ key: 'braceAng', group: '斜撐', book: false, label: '斜撐夾角', status: 'warn', detail: `夾角 ${b.ang}° 偏陡，斜撐水平分力小、軸力放大，且底座承受較大上拔／下壓，建議水平距 ≥ 上端高度 × 0.27（約 ${Math.ceil(b.h * 0.27 / 50) * 50} mm）` });
@@ -542,6 +544,10 @@
     }
     const bad = L.tieZ.filter((z) => L.secZ.some((sz) => Math.abs(sz - z) < 60));
     out.push({ key: 'tieclash-W', group: '繫桿', label: '螺桿避開上頂樑列', status: bad.length ? 'ng' : 'ok', detail: bad.length ? `螺桿距底 ${bad.map(Math.round).join('、')} mm 與上頂樑列距離 < 60 mm` : `螺桿距底 ${L.tieZ.map(Math.round).join('、')} mm` });
+    const oc = (M.BASEBEAM_SLOT && M.BASEBEAM_SLOT.clear) || 40, obst = L.priObst || [];
+    const hitO = L.tieZ.filter((z) => obst.some((o) => Math.abs(o - z) < oc));
+    out.push({ key: 'tieobst', group: '繫桿', label: '螺桿避開蜂巢鋼加勁板／封板', status: hitO.length ? 'ng' : 'ok',
+      detail: hitO.length ? `螺桿距底 ${hitO.map(Math.round).join('、')} mm 距加勁板或續接封板 < ${oc} mm（50 mm 縫非連續）` : `中心距皆 ≥ ${oc} mm（加勁板／封板距底 ${obst.map(Math.round).join('、')}）` });
     const b0 = L.tieZ[0], bMin = m.inp.botMin || 0, bMax = m.inp.botMax || Infinity;
     out.push({ key: 'bottom', group: '繫桿', label: '最下支螺桿距模板底', status: b0 >= bMin && b0 <= bMax ? 'ok' : 'warn', detail: `${Math.round(b0)} mm（建議 ${bMin}～${bMax} mm）` });
     const tz = L.tieZ.filter((z) => z < 60 || z > H - 60);

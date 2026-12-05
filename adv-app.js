@@ -206,9 +206,17 @@
   // 牆模：上頂樑列高 wSecZ、直立蜂巢鋼位置 priX、螺桿高度 tieZ
   const curW = (key, src) => (ov[key] ? ov[key] : (ov[key] = [...model.L[src]]));
   const W_ = { wsec: ['wSecZ', 'secZ', 10], wpri: ['priX', 'priX', 10], wtie: ['tieZ', 'tieZ', 10] };
+  /** 牆螺桿高度：避開蜂巢鋼加勁板／封板（中心距 ≥ 40），取最近之可行位置 */
+  function snapTie(z) {
+    const obst = model.L.priObst || [], oc = (M.BASEBEAM_SLOT && M.BASEBEAM_SLOT.clear) || 40;
+    const ok = (v) => obst.every((o) => Math.abs(o - v) >= oc);
+    for (let d = 0; d < 300; d += 5) { if (ok(z + d)) return z + d; if (ok(z - d)) return z - d; }
+    return z;
+  }
   function wSet(k, v) {
     const [key, src] = W_[k], a = curW(key, src), lim = k === 'wpri' ? model.L.B : model.L.H;
     a[sel.i] = Math.round(Math.min(Math.max(+v, 0), lim) / 5) * 5;
+    if (k === 'wtie') a[sel.i] = snapTie(a[sel.i]);
     const val = a[sel.i]; a.sort((x, y) => x - y); sel = { ...sel, i: a.indexOf(val) };
   }
   const ACT = {
@@ -331,7 +339,7 @@
         <div class="btns"><button type="button" data-act="wAdd" data-v="next">＋ ${k === 'wpri' ? '右側' : '上方'}加一${k === 'wpri' ? '支' : '列'}</button><button type="button" data-act="wAdd" data-v="prev">＋ ${k === 'wpri' ? '左側' : '下方'}加一${k === 'wpri' ? '支' : '列'}</button><button type="button" class="danger" data-act="wDel">刪除</button><button type="button" data-act="wEven">${k === 'wsec' ? '等分（保留接縫）' : '中間等分'}</button></div>
         <table class="ptable kv"><tr><td>${k === 'wpri' ? '左側間距' : '下方間距'}</td><td>${Math.round(nbB)} mm</td></tr><tr><td>${k === 'wpri' ? '右側間距' : '上方間距'}</td><td>${Math.round(nbA)} mm</td></tr>`;
       if (k === 'wpri') { const pi = m.priInfo[sel.i]; h += `<tr><td>負擔寬度</td><td>${Math.round(pi.trib)} mm</td></tr><tr><td>本支蜂巢鋼</td><td><span class="pct ${pi.status}">${fmt(pi.ratio * 100, 0)}%</span> ${TAG[pi.status]}</td></tr></table>${priTypeSel}${itemRow('primary')}${itemRow('priCantilever')}${itemRow('secondary')}${itemRow('cantilever')}`; }
-      else if (k === 'wtie') { const li = m.levelInfo[sel.i]; h += `<tr><td>負擔高度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>局部側壓 p</td><td>${fmt(li.p, 1)} kPa</td></tr><tr><td>拉力</td><td>${fmt(li.tie, 2)} kN <span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr></table><p class="hint">螺桿穿過蜂巢鋼中央 50 mm 連續縫（高度不受孔位限制），兩端以盤帽鎖固；須避開上頂樑列（中心距 ≥ 60 mm）；最下支建議距底 ${inp.botMin}～${inp.botMax} mm。</p>${itemRow('tie')}${itemRow('primary')}${itemRow('priCantilever')}`; }
+      else if (k === 'wtie') { const li = m.levelInfo[sel.i]; h += `<tr><td>負擔高度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>局部側壓 p</td><td>${fmt(li.p, 1)} kPa</td></tr><tr><td>拉力</td><td>${fmt(li.tie, 2)} kN <span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr></table><p class="hint">螺桿穿過蜂巢鋼中央 50 mm 縫，須閃過縫內加勁板及續接封板（中心距 ≥ 40 mm，拖曳或輸入時自動避開），兩端以盤帽鎖固；須避開上頂樑列（中心距 ≥ 60 mm）；最下支建議距底 ${inp.botMin}～${inp.botMax} mm。</p>${itemRow('tie')}${itemRow('primary')}${itemRow('priCantilever')}`; }
       else {
         h += `</table><p class="hint">夾板水平接縫：${L.faces[0].grid.jointZ.map(Math.round).join('、') || '無'} mm（接縫處必須有上頂樑列）。</p>`;
         if (m.secondary.lengths) {
@@ -524,12 +532,15 @@
         const a = curW(drag.wkey, drag.wsrc), i = drag.sel.i, lim = drag.mode === 'wx' ? model.L.B : model.L.H;
         const lo = i > 0 ? a[i - 1] + 10 : 0, hi = i < a.length - 1 ? a[i + 1] - 10 : lim;
         a[i] = Math.round(Math.min(Math.max(drag.w0 + (drag.mode === 'wx' ? ddx : -ddy), lo), hi) / 5) * 5;
+        if (drag.sel.k === 'wtie') a[i] = snapTie(a[i]);
       } else if (drag.mode === 'wstart') {
         const sc = curSec();
         sc.starts[drag.sel.p] = Math.round(Math.min(Math.max(drag.s0 + ddx, 0), model.L.B) / 10) * 10;
       } else if (drag.mode === 'bz') {
         // 牆斜撐上端高度（100 mm 一級）
-        ov.braceZ = Math.max(300, Math.min(H() - 150, Math.round((drag.z0 - ddy) / 100) * 100));
+        // 牆斜撐上端：吸附最近之蜂巢鋼 Ø21 插銷孔
+        const zt = drag.z0 - ddy, pins = (model.L.pinZ || []).filter((z) => z >= 300 && z <= H() - 150);
+        ov.braceZ = pins.length ? pins.reduce((a, z) => (Math.abs(z - zt) < Math.abs(a - zt) ? z : a)) : Math.max(300, Math.min(H() - 150, Math.round(zt / 100) * 100));
       } else if (drag.mode === 'd') {
         // 斜撐底座水平拖曳：設定斜撐水平距（50 mm 取整）
         $('braceD').value = Math.max(100, Math.round((drag.d0 + ddx) / 50) * 50);

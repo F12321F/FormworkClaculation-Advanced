@@ -105,6 +105,12 @@ assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
 assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);
 assert.ok(wb.brace.z % 100 === 0 && wb.brace.z >= 0.67 * wb.L.H - 1);
 
+// 牆螺桿避開加勁板／封板；斜撐上端位於插銷孔
+assert.strictEqual(w0.rules.find((r) => r.key === 'tieobst').status, 'ok');
+const tz2 = [...w0.L.tieZ]; tz2[1] = w0.L.priObst.find((o) => o > 600 && o < 3000);
+assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { tieZ: tz2 }).rules.find((r) => r.key === 'tieobst').status, 'ng');
+assert.ok(wb.brace.z && w0.L.pinZ.includes(wb.brace.z));
+
 // 盤帽 = 螺桿 × 2（柱、牆）
 [m, w0].forEach((mm) => { const it = A.bom(mm, 1).items; assert.strictEqual(it.find((x) => x.key === 'platenut').qty, it.find((x) => x.key === 'tie').qty * 2); });
 
