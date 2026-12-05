@@ -117,10 +117,8 @@ assert.ok(wb.brace.z && w0.L.pinZ.includes(wb.brace.z));
 // 繫桿容許拉力 = min(螺桿, 盤帽)；Ø26 珠牙無對應盤帽（另洽）
 const M = require('../core/materials.js');
 M.TIE_RODS.forEach((t) => assert.strictEqual(t.safeKgf, t.plate ? Math.min(t.rod, t.plate.safe) : t.rod));
-// Ø26：試驗報告 43,368 ÷ 2.0 = 21,684 kgf，配六角螺母＋墊板
-const b26 = A.solve({ ...A.DEFAULTS, tieType: 'BS26' });
-assert.strictEqual(b26.tieOpt.safeKgf, 21684);
-assert.strictEqual(A.bom(b26, 1).items.find((x) => x.key === 'platenut').name, '螺母＋墊板');
+// 螺桿僅 BS-84 珠牙 Ø17、Ø21 及 TR-81 鋼筋牙 Ø17（Ø26 僅用於單面牆模三角背架）
+assert.deepStrictEqual(M.TIE_RODS.map((t) => t.key), ['BS17', 'BS21', 'TR17']);
 // WN-94 無 Ø21 → 改用 WN-92P 並警示
 const n94 = A.solve({ ...A.DEFAULTS, tieType: 'BS21', nutType: 'WN-94' });
 assert.ok(n94.tieOpt.swapped && n94.rules.some((r) => r.key === 'nutswap' && r.status === 'warn'));
