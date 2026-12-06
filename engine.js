@@ -107,7 +107,7 @@
       if (inp.s1auto) s1max = Math.max(50, floor10(Math.min(s1max, sSpan, sCant)));
       Object.assign(base, { s1max, wallUnits: M.WALL_UNITS, mainUnit: uMain, unitType: uType, pipeMax: inp.pipeMax || M.WALL_UNIT_PARTS.pipeMax,
         chanBoltsPer: M.WALL_UNIT_PARTS.channel.boltsPer, clampPins: M.WALL_UNIT_PARTS.clamp.pins, chanBottom: !!inp.chanBottom, unitOverride: inp.unitOverride || {},
-        unitParts: { lens: M.WALL_UNIT_PARTS.lens, diagDef: M.WALL_UNIT_PARTS.diag.def, couplerMargin: M.WALL_UNIT_PARTS.couplerMargin } });
+        unitParts: { lens: M.WALL_UNIT_PARTS.lens, diagDef: M.WALL_UNIT_PARTS.diag.def, couplerMargin: M.WALL_UNIT_PARTS.couplerMargin, chanStd: M.WALL_UNIT_PARTS.channel.std, chanPitch: M.WALL_UNIT_PARTS.channel.pitch } });
       base.aPriFor = (tw) => {
         const lim = (pk, sp) => Math.max(100, Math.min(1000, aPriC(pk, tw), tieLim(pk, tw) - sp / 2));
         const bot = lim(pz(0), s3in);
@@ -710,8 +710,8 @@
     if (L.units) {
       const WP = M.WALL_UNIT_PARTS, Q = L.quantities;
       const lvTxt = `鋼管 ${L.pipeZ.length} 層，距底 ${L.pipeZ.map(Math.round).join('、')}`;
-      Object.entries(Q.channel).forEach(([l, n]) => items.push({ key: 'chan', name: WP.channel.name, spec: `${WP.channel.spec} L${l}`, qty: n, unit: '支', note: `鎖於直立蜂巢鋼${L.chanBottom ? '頂端及底端' : '頂端'}封板，固定蜂巢鋼間距（吊模、移模時防位移）；每單元每面 ${L.chanBottom ? 2 : 1} 支` }));
-      items.push({ key: 'chanBolt', name: '槽鋼固定螺絲螺母', spec: WP.channel.bolt, qty: Q.chanBolts, unit: '組', note: `每處（每支蜂巢鋼）${WP.channel.boltsPer} 組` });
+      Object.entries(Q.channel).forEach(([l, n]) => items.push({ key: 'chan', name: WP.channel.name, spec: `${WP.channel.spec} L${l}`, qty: n, unit: '支', note: `鎖於直立蜂巢鋼${L.chanBottom ? '頂端及底端' : '頂端'}封板，固定蜂巢鋼間距（吊模、移模時防位移）${+l === WP.channel.std / 2 ? `；由 L${WP.channel.std} 裁半` : ''}${L.units.some((u) => u.chans && u.chans.length > 1) ? '；多支時串接，相鄰槽鋼共用蜂巢鋼於封板並排鎖固' : ''}` }));
+      items.push({ key: 'chanBolt', name: '槽鋼固定螺絲螺母', spec: WP.channel.bolt, qty: Q.chanBolts, unit: '組', note: `每支槽鋼每處（每支蜂巢鋼）${WP.channel.boltsPer} 組` });
       items.push({ key: 'clamp', name: WP.clamp.name, spec: WP.clamp.spec, qty: Q.clamps, unit: '個', note: `每層每支蜂巢鋼 1 個，${lvTxt}（配合蜂巢鋼小孔，避開螺桿）` });
       items.push({ key: 'clampPin', name: WP.pin.name, spec: WP.pin.spec, qty: Q.pins, unit: '組', note: `每個緊結 ${WP.clamp.pins} 組` });
       Object.entries(Q.pipe).forEach(([l, n]) => items.push({ key: 'pipe', name: `${WP.pipe.name}（水平）`, spec: `${WP.pipe.spec} L${l}`, qty: n, unit: '支', note: '鎖於蜂巢鋼緊結，固定蜂巢鋼間距；每單元每面每層 1 支／段' }));
