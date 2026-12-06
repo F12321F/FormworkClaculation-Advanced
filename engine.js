@@ -24,7 +24,7 @@
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'A', plyTerm: 'short',
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
-    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceN: 4, braceAng: 60, braceHt: 67, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
+    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 67, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
     s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
@@ -377,13 +377,19 @@
     const dFix = inp.braceD > 0 ? inp.braceD : 0;
     const geo = (h) => (dFix ? { d: dFix, len: Math.hypot(h, dFix), a: Math.atan2(h, dFix) } : { d: h / Math.tan(ang0), len: h / Math.sin(ang0), a: ang0 });
     const angOk = (a) => a >= 30 * Math.PI / 180 - 1e-9 && a <= 80 * Math.PI / 180 + 1e-9;
-    // 柱：每柱 braceN 支，接各層水平主墊條（經 90° 斜撐座）
-    // 牆：單側依間距 braceSp 配置（距牆端 500 mm 起），主墊條為直立蜂巢鋼，斜撐上端以插銷直接接蜂巢鋼，高度不受層位限制（100 mm 一級）
-    let n = Math.max(2, Math.round(inp.braceN || 4)), braceX = null;
+    // 柱：撐四面或相鄰兩面，每面 1 支（面中央）或 2 支（靠兩側，可抗扭轉；auto：面寬 ≥ 1.0 m 或模板高 ≥ 6 m 取 2）
+    // 牆：單側或雙側，每側依間距 braceSp 配置（距牆端 500 mm 起），斜撐上端以插銷直接接直立蜂巢鋼
+    let n, braceX = null, faces = 0, per = 0, sides = 0, nSide = 0;
     if (m.isWall) {
       const e = Math.min(500, inp.B * 250);
       braceX = LY.distribute([e, inp.B * 1000 - e], Math.max(600, inp.braceSp || 2400), 1).positions;
-      n = braceX.length;
+      sides = +inp.braceSides === 2 ? 2 : 1;
+      nSide = braceX.length; n = nSide * sides;
+    } else {
+      faces = +inp.braceFaces === 2 ? 2 : 4;
+      const pv = String(inp.bracePer || 'auto');
+      per = pv === 'auto' ? (Math.max(inp.B, inp.D) >= 1 - 1e-9 || L.H >= 6000 ? 2 : 1) : (pv === '2' ? 2 : 1);
+      n = faces * per;
     }
     const ratio = Math.min(0.95, Math.max(0.3, (inp.braceHt || 67) / 100));
     const AD = M.BB_ADJUSTER, BBL = M.SUCOOT.BaseBeam.lengths, base = 100;
@@ -412,7 +418,7 @@
     } else sel = pick(type);
     const [minL, maxL] = range(type);
     const typeName = type === 'bb' ? '蜂巢鋼斜撐' : '可調斜撐桿';
-    const out = { type, typeName, n, wall: m.isWall, x: braceX, dFix, ang: Math.round(ang0 * 180 / Math.PI), ratio, zTarget, cands: all, minL, maxL, manual, top: sel ? sel.top : null, reach: sel ? sel.reach : false };
+    const out = { type, typeName, n, faces, per, sides, nSide, wall: m.isWall, x: braceX, dFix, ang: Math.round(ang0 * 180 / Math.PI), ratio, zTarget, cands: all, minL, maxL, manual, top: sel ? sel.top : null, reach: sel ? sel.reach : false };
     if (!sel) return out;
     const top = sel.top;
     Object.assign(out, { z: top.z, h: top.h, len: top.len, d: top.d, level: top.i, valid: inR(top, type), angRad: top.a, ang: Math.round(top.a * 180 / Math.PI) });
@@ -435,7 +441,8 @@
       if (out.model) { out.cap = D.braceCapacity({ type: 'adj', L: top.len, model: out.model, Fy }); out.label = `可調斜撐桿 ${out.model.tube}`; } else out.valid = false;
     }
     if (!out.label) out.label = `${typeName}（超出適用長度）`;
-    const bw = m.isWall ? (inp.B * 1000) / n : Math.max(inp.B, inp.D) * 1000 + 2 * m.t; // 牆：每支斜撐負擔牆長
+    // 保守：每方向只計一面（一側）斜撐受力；柱每面 2 支時平分該面寬；牆每支負擔牆長（每側）
+    const bw = m.isWall ? (inp.B * 1000) / nSide : (Math.max(inp.B, inp.D) * 1000 + 2 * m.t) / per;
     const Fh = wind * bw * L.H / 1e6, arm = pre + L.H / 2, Hb = Fh * arm / (top.h + base), P = Hb / Math.cos(top.a);
     out.check = { P, Fh, Hb, wind, bw, arm, Fy, Pa: out.cap ? out.cap.Pa : 0, ratio: out.cap && out.cap.Pa > 0 ? P / out.cap.Pa : Infinity };
     return out;
@@ -515,9 +522,12 @@
       if (!b.top) out.push({ key: 'brace', group: '斜撐', book: false, label: `${b.typeName}長度`, status: 'warn', detail: `無斜撐長度在 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m 之主墊條層，請調整夾角或水平距${b.dFix ? '（指定水平距時夾角限 30°～80°）' : ''}` });
       else {
         out.push({ key: 'brace', group: '斜撐', book: false, label: `${b.typeName}長度`, status: b.valid ? 'ok' : 'ng',
-          detail: `${b.wall ? `單側 ${b.n} 支，上端以插銷接直立蜂巢鋼 Ø21 孔，距底 ${Math.round(b.z)}` : `上端第 ${b.level + 1} 層主墊條（距底 ${Math.round(b.z)}）`}，水平距 ${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}、夾角 ${b.ang}°，長 ${(b.len / 1000).toFixed(2)} m → ${b.valid ? b.label : `超出適用範圍 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m（夾角 30°～80°）`}${b.type === 'bb' && b.adjLen ? `；調整器各伸長約 ${Math.round(b.adjLen)} mm` : ''}` });
+          detail: `${b.wall ? `${b.sides === 2 ? `雙側，每側 ${b.nSide} 支共 ${b.n} 支` : `單側 ${b.n} 支`}，上端以插銷接直立蜂巢鋼 Ø21 孔，距底 ${Math.round(b.z)}` : `${b.faces === 4 ? '四面' : '相鄰兩面'}每面 ${b.per} 支共 ${b.n} 支，上端第 ${b.level + 1} 層主墊條（距底 ${Math.round(b.z)}）`}，水平距 ${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}、夾角 ${b.ang}°，長 ${(b.len / 1000).toFixed(2)} m → ${b.valid ? b.label : `超出適用範圍 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m（夾角 30°～80°）`}${b.type === 'bb' && b.adjLen ? `；調整器各伸長約 ${Math.round(b.adjLen)} mm` : ''}` });
         out.push({ key: 'braceHt', group: '斜撐', book: false, label: '斜撐上端高度', status: b.reach ? 'ok' : 'warn',
           detail: `接於模板高 ${Math.round(b.z / L.H * 100)}%（目標 ≥ ${Math.round(b.ratio * 100)}%，距底 ${Math.round(b.zTarget)}）${b.reach ? '' : b.type === 'adj' ? '，可調斜撐桿撐不到，建議改用蜂巢鋼斜撐' : '，請調整夾角／水平距或降低高度比例'}` });
+        if (!b.wall && b.faces === 2) out.push({ key: 'braceFaces', group: '斜撐', book: false, label: '斜撐配置（相鄰兩面）', status: 'warn', detail: '只撐相鄰兩面時，每方向僅一支斜撐，風向相反時斜撐受拉：須用可受拉之斜撐（插銷／螺栓接合），底座膨脹螺絲須檢核拉拔' });
+        if (!b.wall && b.per === 1 && (Math.max(m.inp.B, m.inp.D) >= 1 || L.H >= 6000)) out.push({ key: 'bracePer', group: '斜撐', book: false, label: '斜撐每面支數', status: 'warn', detail: '每面 1 支（面中央）時斜撐通過柱心，無法抵抗扭轉；面寬 ≥ 1.0 m 或模板高 ≥ 6 m 建議每面 2 支' });
+        if (b.wall && b.sides === 1 && L.H >= 6000) out.push({ key: 'braceSides', group: '斜撐', book: false, label: '牆斜撐單側', status: 'warn', detail: '牆高 ≥ 6 m 只撐單側，斜撐須可受拉且底座須檢核拉拔；建議改雙側' });
         if (b.ang > 75) out.push({ key: 'braceAng', group: '斜撐', book: false, label: '斜撐夾角', status: 'warn', detail: `夾角 ${b.ang}° 偏陡，斜撐水平分力小、軸力放大，且底座承受較大上拔／下壓，建議水平距 ≥ 上端高度 × 0.27（約 ${Math.ceil(b.h * 0.27 / 50) * 50} mm）` });
       }
     }

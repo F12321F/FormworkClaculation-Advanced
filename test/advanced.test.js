@@ -82,8 +82,15 @@ assert.ok(w.ok && w.overall !== 'ng');
 
 // 牆模：上頂樑橫放、蜂巢鋼直立；手動修改後重新檢核
 const w0 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
-assert.ok(w0.L.wall && w0.overall === 'ok' && w0.res.members.some((x) => x.key === 'priCantilever'));
-assert.ok(w0.rules.every((r) => r.status === 'ok'));
+assert.ok(w0.L.wall && w0.items.every((x) => x.status === 'ok') && w0.res.members.some((x) => x.key === 'priCantilever'));
+assert.ok(w0.rules.filter((r) => r.group !== '斜撐').every((r) => r.status === 'ok'));
+// 牆高 ≥ 6 m 單側斜撐 → 警示；雙側 → 支數加倍、無警示
+assert.strictEqual(w0.rules.find((r) => r.key === 'braceSides').status, 'warn');
+const w2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, braceSides: 2 });
+assert.ok(w2.brace.n === 2 * w0.brace.n && !w2.rules.some((r) => r.key === 'braceSides'));
+// 柱：預設四面、每面 2 支（面寬 1.3 m）；相鄰兩面 → 警示
+assert.ok(m.brace.faces === 4 && m.brace.per === 2 && m.brace.n === 8);
+assert.ok(A.solve({ ...A.DEFAULTS, braceFaces: 2 }).rules.some((r) => r.key === 'braceFaces' && r.status === 'warn'));
 // 刪除一支直立蜂巢鋼 → 上頂樑使用率上升
 const w1 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: w0.L.priX.filter((_, i) => i !== 3) });
 assert.ok(w1.manual && w1.items.find((x) => x.key === 'secondary').ratio > w0.items.find((x) => x.key === 'secondary').ratio);
@@ -99,7 +106,7 @@ assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { p
 
 // 牆模斜撐：單側依間距配置、免 90° 斜撐座、插銷 2 支／支
 const wb = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
-assert.ok(wb.brace && wb.brace.wall && wb.brace.n === wb.brace.x.length && wb.brace.x[0] === 500);
+assert.ok(wb.brace && wb.brace.wall && wb.brace.nSide === wb.brace.x.length && wb.brace.x[0] === 500);
 const wbom = A.bom(wb, 1).items;
 assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
 assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);

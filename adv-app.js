@@ -45,7 +45,7 @@
       s1auto: $('s1auto').checked, s1: num('s1'), priType: $('priType').value, s2auto: $('s2auto').checked,
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
-      braceType: $('braceType').value, braceN: num('braceN') || 4, braceAng: num('braceAng') || 60,
+      braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0, braceSp: num('braceSp') || 2400, braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
       s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
@@ -86,7 +86,7 @@
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
     $('tieModeRow').hidden = isWall;
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
-    $('braceNRow').hidden = isWall; $('braceSpRow').hidden = !isWall;
+    $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall; $('braceSpRow').hidden = !isWall;
     $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
     $('tieCapRow').hidden = inp.tieType !== 'custom';
     $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
@@ -416,8 +416,10 @@
           <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" step="100" min="0" data-field="braceD" value="${inp.braceD || ''}" placeholder="依夾角" /></label>
           <label>斜撐與地面夾角 (°)${inp.braceD ? '（指定水平距時不使用）' : ''}<input type="number" step="5" min="40" max="70" data-field="braceAng" value="${inp.braceAng}" ${inp.braceD ? 'disabled' : ''} /></label>
           <p class="hint">可在立面圖上左右拖曳斜撐底座設定水平距。</p>
-          ${b.wall ? `<label>牆斜撐間距 (mm，單側)<input type="number" step="100" min="600" data-field="braceSp" value="${inp.braceSp}" /></label><p class="hint">單側 ${b.n} 支，位置距牆端 ${b.x.map(Math.round).join('、')} mm；每支負擔牆長 ${Math.round(inp.B * 1000 / b.n)} mm。可在立面圖上下拖曳斜撐上端調整高度。</p>`
-            : `<label>每柱支數<input type="number" step="1" min="2" max="8" data-field="braceN" value="${inp.braceN}" /></label>`}
+          ${b.wall ? `<label>撐斜撐側<select data-field="braceSides">${opt([['1', '單側'], ['2', '雙側']], String(inp.braceSides))}</select></label>
+            <label>牆斜撐間距 (mm，每側)<input type="number" step="100" min="600" data-field="braceSp" value="${inp.braceSp}" /></label><p class="hint">${b.sides === 2 ? `雙側，每側 ${b.nSide} 支共 ${b.n} 支` : `單側 ${b.n} 支`}，位置距牆端 ${b.x.map(Math.round).join('、')} mm；每支負擔牆長 ${Math.round(inp.B * 1000 / b.nSide)} mm（雙側保守不折減）。可在立面圖上下拖曳斜撐上端調整高度。</p>`
+            : `<label>撐斜撐面數<select data-field="braceFaces">${opt([['4', '四面（建議）'], ['2', '相鄰兩面（斜撐需可受拉）']], String(inp.braceFaces))}</select></label>
+            <label>每面支數<select data-field="bracePer">${opt([['auto', '自動'], ['1', '1 支（面中央）'], ['2', '2 支（靠兩側，可抗扭轉）']], String(inp.bracePer))}</select></label><p class="hint">${b.faces === 4 ? '四面' : '相鄰兩面'}，每面 ${b.per} 支共 ${b.n} 支；每支受風寬 = (柱邊 + 2t) / ${b.per}。</p>`}
           ${b.top ? `<table class="ptable kv"><tr><td>型式</td><td>${esc(b.label)}</td></tr><tr><td>上端高度（自地面）</td><td>${Math.round(b.h)} mm</td></tr><tr><td>斜撐長</td><td>${(b.len / 1000).toFixed(2)} m</td></tr><tr><td>水平距</td><td>${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}</td></tr><tr><td>夾角</td><td>${b.ang}°</td></tr>
             ${b.type === 'bb' && b.adjLen ? `<tr><td>調整器伸長</td><td>各約 ${Math.round(b.adjLen)} mm（285～450）</td></tr>` : ''}
             ${b.check && b.cap ? `<tr><td>軸壓 P / Pa</td><td>${fmt(b.check.P, 2)} / ${fmt(b.check.Pa, 1)} kN <span class="pct ${A.statusOf(b.check.ratio, m.warn)}">${fmt(b.check.ratio * 100, 0)}%</span></td></tr>` : ''}</table>` : ''}
