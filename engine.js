@@ -361,6 +361,22 @@
     return m;
   }
 
+  /** 牆斜撐位置：自直立蜂巢鋼位置挑選，兩端必取、間距 ≤ sp；先求支數最少，再使最大間距最小（同行動版 pickBraceX） */
+  function pickBraceX(px, sp) {
+    const n = px.length;
+    if (n <= 2) return px.slice();
+    const ok = (i, j) => j === i + 1 || px[j] - px[i] <= sp + 1e-6;
+    const best = Array(n).fill(null); best[0] = [1, 0, -1];
+    for (let j = 1; j < n; j++) for (let i = 0; i < j; i++) {
+      if (!best[i] || !ok(i, j)) continue;
+      const cand = [best[i][0] + 1, Math.max(best[i][1], px[j] - px[i]), i];
+      if (!best[j] || cand[0] < best[j][0] || (cand[0] === best[j][0] && cand[1] < best[j][1] - 1e-6)) best[j] = cand;
+    }
+    const out = [];
+    for (let k = n - 1; k >= 0; k = best[k][2]) out.unshift(px[k]);
+    return out;
+  }
+
   /**
    * 柱角斜撐（與行動版相同）：
    * - 上端接「距底 ≥ 模板高 × 比例（預設 67%）」之最低一層主墊條；撐不到則取可達之最高層並警示
@@ -381,8 +397,8 @@
     // 牆：單側或雙側，每側依間距 braceSp 配置（距牆端 500 mm 起），斜撐上端以插銷直接接直立蜂巢鋼
     let n, braceX = null, faces = 0, per = 0, sides = 0, nSide = 0;
     if (m.isWall) {
-      const e = Math.min(500, inp.B * 250);
-      braceX = LY.distribute([e, inp.B * 1000 - e], Math.max(600, inp.braceSp || 2400), 1).positions;
+      // 牆斜撐須以插銷接直立蜂巢鋼：位置只取蜂巢鋼位置（含兩端），中間挑選使間距 ≤ braceSp（隨手動修改之蜂巢鋼位置）
+      braceX = pickBraceX(L.priX, Math.max(600, inp.braceSp || 2400));
       sides = +inp.braceSides === 2 ? 2 : 1;
       nSide = braceX.length; n = nSide * sides;
     } else {
@@ -442,7 +458,9 @@
     }
     if (!out.label) out.label = `${typeName}（超出適用長度）`;
     // 保守：每方向只計一面（一側）斜撐受力；柱每面 2 支時平分該面寬；牆每支負擔牆長（每側）
-    const bw = m.isWall ? (inp.B * 1000) / nSide : (Math.max(inp.B, inp.D) * 1000 + 2 * m.t) / per;
+    const Wl = inp.B * 1000;
+    const bw = m.isWall ? Math.max(...braceX.map((x, i) => ((i + 1 < braceX.length ? (x + braceX[i + 1]) / 2 : Wl) - (i > 0 ? (braceX[i - 1] + x) / 2 : 0)))) // 牆：每支斜撐負擔牆長取最大（每側）
+      : (Math.max(inp.B, inp.D) * 1000 + 2 * m.t) / per;
     const Fh = wind * bw * L.H / 1e6, arm = pre + L.H / 2, Hb = Fh * arm / (top.h + base), P = Hb / Math.cos(top.a);
     out.check = { P, Fh, Hb, wind, bw, arm, Fy, Pa: out.cap ? out.cap.Pa : 0, ratio: out.cap && out.cap.Pa > 0 ? P / out.cap.Pa : Infinity };
     return out;
@@ -680,7 +698,7 @@
     return `SC-${ds}-${h.toString(36).toUpperCase().padStart(7, '0')}`;
   }
 
-  const api = { DEFAULTS, reportId, governing, governingWall, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
+  const api = { DEFAULTS, reportId, pickBraceX, governing, governingWall, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FormworkAdv = api;
 })(typeof self !== 'undefined' ? self : this);

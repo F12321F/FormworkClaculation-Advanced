@@ -106,7 +106,10 @@ assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { p
 
 // 牆模斜撐：單側依間距配置、免 90° 斜撐座、插銷 2 支／支
 const wb = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
-assert.ok(wb.brace && wb.brace.wall && wb.brace.nSide === wb.brace.x.length && wb.brace.x[0] === 500);
+assert.ok(wb.brace && wb.brace.wall && wb.brace.nSide === wb.brace.x.length);
+// 牆斜撐位置只取直立蜂巢鋼位置，兩端必取，間距 ≤ braceSp
+assert.ok(wb.brace.x.every((x) => wb.L.priX.includes(x)) && wb.brace.x[0] === wb.L.priX[0] && wb.brace.x[wb.brace.x.length - 1] === wb.L.priX[wb.L.priX.length - 1]);
+assert.deepStrictEqual(A.pickBraceX([0, 1000, 2000, 3000, 4000], 2400), [0, 2000, 4000]);
 const wbom = A.bom(wb, 1).items;
 assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
 assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);
