@@ -83,7 +83,7 @@ assert.ok(w.ok && w.overall !== 'ng');
 // 牆模：上頂樑橫放、蜂巢鋼直立；手動修改後重新檢核
 const w0 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
 assert.ok(w0.L.wall && w0.items.every((x) => x.status === 'ok') && w0.res.members.some((x) => x.key === 'priCantilever'));
-assert.ok(w0.rules.filter((r) => r.group !== '斜撐').every((r) => r.status === 'ok'));
+assert.ok(w0.rules.filter((r) => r.group !== '斜撐' && r.group !== '牆模單元').every((r) => r.status === 'ok'));
 // 牆高 ≥ 6 m 單側斜撐 → 警示；雙側 → 支數加倍、無警示
 assert.strictEqual(w0.rules.find((r) => r.key === 'braceSides').status, 'warn');
 const w2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, braceSides: 2 });
@@ -91,18 +91,23 @@ assert.ok(w2.brace.n === 2 * w0.brace.n && !w2.rules.some((r) => r.key === 'brac
 // 柱：預設四面、每面 2 支（面寬 1.3 m）；相鄰兩面 → 警示
 assert.ok(m.brace.faces === 4 && m.brace.per === 2 && m.brace.n === 8);
 assert.ok(A.solve({ ...A.DEFAULTS, braceFaces: 2 }).rules.some((r) => r.key === 'braceFaces' && r.status === 'warn'));
-// 刪除一支直立蜂巢鋼 → 上頂樑使用率上升
+// 系統模單元：6 m 牆 = 2.44 + 2.44 + 1.22；直立蜂巢鋼位置由單元決定（手動修改不適用）
+assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 1220]);
 const w1 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: w0.L.priX.filter((_, i) => i !== 3) });
-assert.ok(w1.manual && w1.items.find((x) => x.key === 'secondary').ratio > w0.items.find((x) => x.key === 'secondary').ratio);
+assert.deepStrictEqual(w1.L.priX, w0.L.priX);
+// SCC：蜂巢鋼 0.85 m，支數增加
+assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitType: 'scc' }).L.priX.length > w0.L.priX.length);
+// 單元固定件列入數量表
+{ const it = A.bom(w0, 1).items; ['chan', 'chanBolt', 'clamp', 'clampPin', 'pipe', 'pipeDiag', 'swivel'].forEach((k) => assert.ok(it.some((x) => x.key === k), k)); }
 // 螺桿移到上頂樑列上 → 衝突 NG
 const tz = [...w0.L.tieZ]; tz[2] = w0.L.secZ[8];
 assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { tieZ: tz }).rules.find((r) => r.key === 'tieclash-W').status, 'ng');
 // 刪除水平接縫之上頂樑列 → NG
 const sz = w0.L.secZ.filter((z) => Math.abs(z - 2440) > 5);
 assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { wSecZ: sz }).rules.find((r) => r.key === 'joint-W').status, 'ng');
-// 搭接段內蜂巢鋼移出 → NG
-const px = [...w0.L.priX]; const lp = w0.L.sec.laps[0]; const k = px.findIndex((x) => x > lp.z0 && x < lp.z1); px[k] = lp.z0 - 300;
-assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: px }).rules.find((r) => r.key === 'lap0').status, 'ng');
+// 螺桿移到緊結鋼管層附近 → 警示
+const tz3 = [...w0.L.tieZ]; tz3[1] = w0.L.pipeZ[0] + 50;
+assert.strictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { tieZ: tz3 }).rules.find((r) => r.key === 'pipeclash').status, 'warn');
 
 // 牆模斜撐：單側依間距配置、免 90° 斜撐座、插銷 2 支／支
 const wb = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });

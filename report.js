@@ -166,7 +166,7 @@
       mh += `<p>牆模配置：上頂樑（次墊條）橫放、蜂巢鋼（主墊條）直立、螺桿沿蜂巢鋼上下排列，兩面相同。傳力路徑：合板 → 上頂樑 → 直立蜂巢鋼 → 螺桿。上頂樑列距 s₁ = ${n2(L.s1act, 0)} mm、直立蜂巢鋼間距 s₂ = ${n2(L.s2act, 0)} mm、螺桿上下間距 s₃ = ${n2(L.s3act, 0)} mm（皆採配置圖實際值）。合板取 P<sub>max</sub> = ${n2(m.pd, 2)} kN/m²；${m.pDist ? '其餘構件取控制位置之局部壓力 p。' : '其餘構件亦取 P<sub>max</sub>。'}</p>`;
       mh += `<h3>&lt;5-1&gt; 合板（面板）</h3><p>取 1 m 寬板帶，跨距 = 上頂樑列距。斷面 b = 1000 mm、t = ${m.t} mm：I = ${n2(m.plywood.I, 0)} mm⁴，Z = ${n2(m.plywood.Z, 0)} mm³，A = ${n2(m.plywood.Aw, 0)} mm²。</p>`
         + memberHtml(m, mem('plywood'), { coef: m.coef, trib: 1000, tribTxt: '板帶寬 1000 mm', spanTxt: '上頂樑列距' });
-      mh += `<h3>&lt;5-2&gt; 次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}，橫放）</h3><p>負擔寬度 = 上頂樑列距 s₁，跨距 = 直立蜂巢鋼間距。</p>`
+      mh += `<h3>&lt;5-2&gt; 次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}，橫放）</h3><p>負擔寬度 = 上頂樑列距 s₁，跨距 = ${L.units ? '單元內直立蜂巢鋼間距' : '直立蜂巢鋼間距'}。</p>`
         + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '直立蜂巢鋼最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label });
       mh += `<h3>&lt;5-3&gt; 主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}，直立）</h3><p>直立蜂巢鋼以螺桿為支點，跨距 = 螺桿上下間距（${m.coefPri.label}）；負擔寬度取各支最大值（左右半距，牆端含懸臂）。</p>`
         + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '控制之螺桿間距', p: m.cases.primary.q, loc: m.cases.primary.label });
@@ -178,7 +178,9 @@
       mh += `<table class="t sm"><tr><th>螺桿列</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔高度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>拉力 (kN)</th><th>判定</th></tr>${
         m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
       const cm = mem('cantilever'), pc = mem('priCantilever');
-      mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂（牆端）</h3><p>上頂樑於牆端最外側直立蜂巢鋼以外以懸臂檢核：左端 a = ${n2(L.bottomGap, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%）、右端 a = ${n2(L.topGap, 0)} mm（使用率 ${n2(m.cantTop.ratio * 100, 1)}%），取大者：</p>`
+      mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂（${L.units ? '單元端' : '牆端'}）</h3>` + (L.units
+        ? `<p>上頂樑於各單元最外側直立蜂巢鋼以外以懸臂檢核，最大懸臂 a = ${n2(L.secCant, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%）：</p>`
+        : `<p>上頂樑於牆端最外側直立蜂巢鋼以外以懸臂檢核：左端 a = ${n2(L.bottomGap, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%）、右端 a = ${n2(L.topGap, 0)} mm（使用率 ${n2(m.cantTop.ratio * 100, 1)}%），取大者：</p>`)
         + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
       mh += `<h3>&lt;5-6&gt; 主墊條端部懸臂</h3><p>直立蜂巢鋼於最下、最上支螺桿以外以懸臂檢核：底部 a = ${n2(L.tieGapBot, 0)} mm、頂部 a = ${n2(L.tieGapTop, 0)} mm，取 p·a² 大者：</p>`
         + (pc ? memberHtml(m, pc, { coef: D.SUPPORT.cantilever, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '懸臂長', p: m.cases.priCantilever.q, loc: m.cases.priCantilever.label }) : '');
@@ -208,7 +210,13 @@
     if (L.wall) {
       let lh = head('六、上頂樑搭接及繫桿配置檢核');
       const w = m.primary.width;
-      if (m.secondary.lengths) {
+      if (L.units) {
+        const WP = M.WALL_UNIT_PARTS;
+        lh += `<p>牆模採系統模單元，每面 ${L.unitList.map((x) => (x / 1000).toFixed(2)).join(' + ')} = ${(L.Bf / 1000).toFixed(2)} m${L.unitGap > 0 ? `，牆長差額 ${n2(L.unitGap, 0)} mm 以補板（by site）補足` : L.unitGap < 0 ? `，超出牆長 ${n2(-L.unitGap, 0)} mm（牆端封頭板置於模板內）` : ''}，兩面相同；混凝土類型 ${L.unitType === 'scc' ? 'SCC 自充填（蜂巢鋼間距 0.85 m）' : '一般 RC（蜂巢鋼間距 1.7 m）'}。</p>`;
+        lh += `<table class="t"><tr><th>單元寬 (mm)</th><th>上頂樑</th><th>直立蜂巢鋼</th><th>上頂樑端懸臂 (mm)</th><th>頂端槽鋼</th><th>水平鋼管</th><th>備註</th></tr>${
+          L.units.filter((u, i, a) => a.findIndex((v) => v.w === u.w) === i).map((u) => `<tr><td>${u.w}</td><td>TB${u.tb}</td><td>${u.n} 支 @ ${u.s}</td><td>${n2(u.cant, 0)}</td><td>${u.segs.map((g) => 'L' + g.chan).join('＋')}</td><td>${u.segs.map((g) => 'L' + g.pipe).join('＋')}</td><td class="l sm">${esc(u.note || '')}</td></tr>`).join('')}</table>`;
+        lh += `<p>蜂巢鋼頂端封板鎖${WP.channel.name} ${WP.channel.spec}（每處 ${WP.channel.boltsPer} 組螺絲）；並於蜂巢鋼小孔以六角插銷固定${WP.clamp.name}、鎖水平鋼管 ${L.pipeZ.length} 層（距底 ${L.pipeZ.map((z) => n2(z, 0)).join('、')} mm，避開螺桿 ±150 mm），每 2 層以萬向活扣鎖 ${WP.diag.len / 1000} m 斜拉鋼管，防止吊模、移模時蜂巢鋼間距位移。</p>`;
+      } else if (m.secondary.lengths) {
         lh += `<p>上頂樑橫放，沿牆長以並排搭接接長（不可對接，次段錯開 50 mm、不在同一水平線）；每個搭接段內須有 2 支直立蜂巢鋼整寬壓住。夾板水平接縫上之錯開段以角木補強（by site，不計數量）。</p>`;
         lh += `<p>上頂樑分段（由左至右）：${L.sec.pieces.map((q, i) => `TB${q}（${n2(L.sec.starts[i], 0)}～${n2(L.sec.starts[i] + q, 0)}）`).join('、')}。</p>`;
         lh += `<table class="t"><tr><th>搭接段</th><th>範圍（距牆端 mm）</th><th>搭接長 (mm)</th><th>段內整寬壓住之直立蜂巢鋼 x (mm)</th><th>支數</th><th>判定</th></tr>${

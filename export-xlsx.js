@@ -65,7 +65,9 @@
     // 4. 配置明細
     let lay;
     if (L.wall) {
-      lay = [['牆模配置：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列'], [], ['上頂樑列（距底 mm）', ...L.secZ.map((z) => rd(z, 0))], [],
+      lay = [['牆模配置：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列'], [],
+        ...(L.units ? [['系統模單元（每面）', ...L.unitList], ['單元總長 (mm)', L.Bf, L.unitGap > 0 ? `補板 ${Math.round(L.unitGap)}（by site）` : ''], ['緊結鋼管層（距底 mm）', ...L.pipeZ.map((z) => rd(z, 0))], []] : []),
+        ['上頂樑列（距底 mm）', ...L.secZ.map((z) => rd(z, 0))], [],
         ['直立蜂巢鋼', '距牆端 x (mm)', '左側間距 (mm)', '負擔寬度 (mm)', '使用率 (%)', '判定']];
       m.priInfo.forEach((q) => lay.push([q.i + 1, rd(q.x, 0), rd(q.left, 0), rd(q.trib, 0), rd(q.ratio * 100, 1), ST[q.status]]));
       lay.push([], ['螺桿列', '距底 z (mm)', '下方間距 (mm)', '負擔高度 (mm)', '局部側壓 p (kPa)', '拉力 (kN)', '判定']);

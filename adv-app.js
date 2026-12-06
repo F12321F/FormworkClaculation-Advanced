@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0, braceSp: num('braceSp') || 2400, braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -85,6 +85,7 @@
     $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
     $('tieModeRow').hidden = isWall;
+    $('unitSet').hidden = !isWall; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
     $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall; $('braceSpRow').hidden = !isWall;
     $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
@@ -100,6 +101,8 @@
     }
     $('errors').hidden = true;
     if (inp.s1auto) $('s1').value = model.s1max;
+    const ui = model.unitInfo;
+    $('unitInfo').innerHTML = ui ? `單元排列（每面）：${ui.arr.list.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(ui.arr.total / 1000).toFixed(2)} m${ui.arr.gap > 0 ? `，牆長不足 ${Math.round(ui.arr.gap)} mm 以補板（by site）補足` : ui.arr.gap < 0 ? `，超出牆長 ${Math.round(-ui.arr.gap)} mm（牆端封頭板置於模板內）` : ''}。直立蜂巢鋼間距 ${ui.uType === 'scc' ? '0.85' : '1.7'} m；上頂樑列距 ≤ ${model.s1max}（合板 ${Math.floor(ui.s1ply / 10) * 10}、上頂樑跨距 ${Math.round(ui.span)} 時 ${Math.floor(ui.sSpan / 10) * 10}、單元端懸臂 ${Math.round(ui.cant)} 時 ${Math.floor(ui.sCant / 10) * 10}，取小）。${ui.used.filter((u) => u.note).map((u) => `<br>⚠ ${u.note}`).join('')}` : '';
     if (inp.s2auto) $('s2').value = model.s2max;
     // 面選擇
     const faces = model.L.faces;
@@ -325,12 +328,23 @@
       h += `<h4>直立蜂巢鋼（每面 ${L.priX.length} 支）</h4><table class="ptable"><thead><tr><th>#</th><th>距牆端 x</th><th>左側間距</th><th>負擔寬</th><th>使用率</th></tr></thead><tbody>${
         m.priInfo.map((pi) => `<tr data-sel-w="wpri:${pi.i}"><td>${pi.i + 1}</td><td>${Math.round(pi.x)}</td><td>${Math.round(pi.left)}</td><td>${Math.round(pi.trib)}</td><td><span class="pct ${pi.status}">${fmt(pi.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
       h += `<h4>上頂樑（每面 ${L.secZ.length} 列）</h4><p>距底 ${L.secZ.map(Math.round).join('、')} mm<br>分段（由左至右）：${L.sec.pieces.map((q, i) => `TB${q}（${Math.round(L.sec.starts[i])}～${Math.round(L.sec.starts[i] + q)}）`).join('、')}</p>`;
+      if (L.units) h += `<h4>系統模單元</h4><p>每面 ${L.unitList.map((w) => (w / 1000).toFixed(2)).join(' + ')} m；緊結鋼管 ${L.pipeZ.length} 層（距底 ${L.pipeZ.map(Math.round).join('、')}）</p>`;
     } else if (!sel) {
       h += `<p class="hint">點選立面圖或平面圖上的構件以修改。主墊條可直接上下拖曳；次墊條上段可上下拖曳調整搭接位置、左右拖曳調整位置。</p>`;
       h += `<h4>主墊條高程（${L.levels} 層）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔寬</th><th>p (kPa)</th><th>使用率</th></tr></thead><tbody>${
         m.levelInfo.slice().reverse().map((li) => `<tr data-sel-pri="${li.i}"><td>${li.i + 1}</td><td>${Math.round(li.z)}</td><td>${Math.round(li.below)}</td><td>${Math.round(li.trib)}</td><td>${fmt(li.p, 1)}</td><td><span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr>`).join('')}</tbody></table>`;
       h += `<div class="btns"><button type="button" data-act="priEven" title="保留最上、最下層，中間各層等分">中間層等分</button></div>`;
       if (m.secondary.lengths) h += `<h4>上頂樑分段</h4><p>${L.sec.pieces.map((p, i) => `第 ${i + 1} 段 TB${p}（${Math.round(L.sec.starts[i])}～${Math.round(L.sec.starts[i] + p)}）`).join('<br>')}</p>`;
+    } else if (sel.k === 'wpri' && L.units) {
+      const pi = m.priInfo[sel.i], u = L.units.find((v) => v.bbX.some((x) => Math.abs(x - pi.x) < 0.5));
+      title = `直立蜂巢鋼 第 ${sel.i + 1} 支`;
+      h += `<p>距左端 x = ${Math.round(pi.x)} mm，屬 ${(u.w / 1000).toFixed(2)} m 單元（TB${u.tb}，蜂巢鋼 ${u.n} 支 @ ${u.s}）。</p>
+        <p class="hint">系統模單元之直立蜂巢鋼位置由單元制式決定，不可個別移動；可更換主要單元寬或混凝土類型。</p>
+        <label>主要單元寬<select data-field="unitW">${opt([['2440', '2.44 m（TB2400）'], ['1220', '1.22 m（TB1200）'], ['3050', '3.05 m（TB3000）'], ['3660', '3.66 m（TB3600）']], String(inp.unitW))}</select></label>
+        <label>混凝土／直立蜂巢鋼間距<select data-field="unitType">${opt([['rc', '一般 RC：1.7 m'], ['scc', 'SCC 自充填：0.85 m']], inp.unitType)}</select></label>
+        <table class="ptable kv"><tr><td>負擔寬度</td><td>${Math.round(pi.trib)} mm</td></tr><tr><td>本支蜂巢鋼</td><td><span class="pct ${pi.status}">${fmt(pi.ratio * 100, 0)}%</span> ${TAG[pi.status]}</td></tr></table>
+        ${priTypeSel}${itemRow('primary')}${itemRow('priCantilever')}${itemRow('secondary')}${itemRow('cantilever')}
+        ${m.rules.filter((r) => r.group === '牆模單元').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}`;
     } else if (sel.k === 'wsec' || sel.k === 'wpri' || sel.k === 'wtie') {
       const k = sel.k, nm = { wsec: '上頂樑列', wpri: '直立蜂巢鋼', wtie: '螺桿列' }[k];
       const arr = k === 'wsec' ? L.secZ : k === 'wpri' ? L.priX : L.tieZ;
@@ -346,7 +360,8 @@
       else if (k === 'wtie') { const li = m.levelInfo[sel.i]; h += `<tr><td>負擔高度</td><td>${Math.round(li.trib)} mm</td></tr><tr><td>局部側壓 p</td><td>${fmt(li.p, 1)} kPa</td></tr><tr><td>拉力</td><td>${fmt(li.tie, 2)} kN <span class="pct ${li.status}">${fmt(li.ratio * 100, 0)}%</span></td></tr></table><p class="hint">螺桿穿過蜂巢鋼中央 50 mm 縫，須閃過縫內加勁板（${M.BASEBEAM_SLOT.stiffNote}）及續接封板 10 mm：中心距 ≥ 板厚/2 + 螺桿半徑 + 10 mm，拖曳或輸入時自動避開；兩端以${m.tieOpt && m.tieOpt.plate ? `盤帽 ${m.tieOpt.plate.code}` : '盤帽'}鎖固；須避開上頂樑列（中心距 ≥ 60 mm）；最下支建議距底 ${inp.botMin}～${inp.botMax} mm。</p>${itemRow('tie')}${itemRow('primary')}${itemRow('priCantilever')}`; }
       else {
         h += `</table><p class="hint">夾板水平接縫：${L.faces[0].grid.jointZ.map(Math.round).join('、') || '無'} mm（接縫處必須有上頂樑列）。</p>`;
-        if (m.secondary.lengths) {
+        if (L.units) h += `<p class="hint">系統模單元：每單元上頂樑 ${[...new Set(L.units.map((u) => 'TB' + u.tb))].join('、')} 橫放（單元內不搭接）。</p>`;
+        else if (m.secondary.lengths) {
           const sc = L.sec;
           h += `<h4>上頂樑分段（全部列同步，由左至右）</h4><table class="ptable"><thead><tr><th>段</th><th>長度</th><th>起點 x</th><th>終點</th></tr></thead><tbody>${
             sc.pieces.map((q, i) => `<tr class="${+sel.p === i ? 'on' : ''}"><td>${i + 1}</td><td><select data-act-input="pieceLen" data-p="${i}">${opt(M.TOPBEAM_LENGTHS.map((l) => [l, 'TB' + l]), q)}</select></td><td>${i ? `<input type="number" step="50" data-act-input="pieceStart" data-p="${i}" value="${Math.round(sc.starts[i])}" />` : '0'}</td><td>${Math.round(sc.starts[i] + q)}</td></tr>`).join('')}</tbody></table>
@@ -499,7 +514,7 @@
         drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: 'd', moved: false, snap: JSON.stringify(ov), sel: { ...sel }, d0: model.brace.d };
         try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
         e.preventDefault();
-      } else if (editable && (sel.k === 'wsec' || sel.k === 'wpri' || sel.k === 'wtie')) {
+      } else if (editable && (sel.k === 'wsec' || (sel.k === 'wpri' && !model.L.units) || sel.k === 'wtie')) {
         const [key, src] = W_[sel.k];
         drag = { svg, id: e.pointerId, k: 1 / svg.getScreenCTM().a, cx: e.clientX, cy: e.clientY, mode: null, moved: false, snap: JSON.stringify(ov), sel: { ...sel }, w0: model.L[src][sel.i], wkey: key, wsrc: src, s0: model.L.sec.starts[sel.p || 0] };
         try { svg.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
@@ -521,7 +536,7 @@
         if (drag.sel.k === 'pri') drag.mode = 'z';
         else if (drag.sel.k === 'wpri') drag.mode = 'wx';
         else if (drag.sel.k === 'wtie') drag.mode = 'wz';
-        else if (drag.sel.k === 'wsec') drag.mode = Math.abs(dx) > Math.abs(dy) ? (drag.sel.p > 0 ? 'wstart' : null) : 'wz';
+        else if (drag.sel.k === 'wsec') drag.mode = Math.abs(dx) > Math.abs(dy) ? (drag.sel.p > 0 && !model.L.units ? 'wstart' : null) : 'wz';
         else drag.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : (drag.sel.p > 0 ? 'start' : null);
         if (!drag.mode) { drag = null; return; }
         hist.push(drag.snap);

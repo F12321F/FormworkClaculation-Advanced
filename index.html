@@ -79,17 +79,26 @@
         <label class="chk"><input type="checkbox" id="s1auto" checked /> 次墊條間距自動</label>
         <label>次墊條最大間距 s₁ (mm)<input type="number" id="s1" value="250" step="10" min="50" /></label>
         <label>主墊條<select id="priType"></select></label>
+        <div id="s2Rows">
         <label class="chk"><input type="checkbox" id="s2auto" checked /> 主墊條間距自動</label>
         <label>自動間距取整 (mm)<select id="s2round"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
         <label>主墊條最大間距 s₂ (mm)<input type="number" id="s2" value="1500" step="50" min="100" /></label>
+        </div>
         <label class="chk"><input type="checkbox" id="pDist" checked /> 依實際側壓分佈配置（上段間距放大）</label>
-        <label>間距絕對上限 (mm)<input type="number" id="s2cap" value="2000" step="100" min="300" /></label>
+        <label id="s2capRow">間距絕對上限 (mm)<input type="number" id="s2cap" value="2000" step="100" min="300" /></label>
         <label>最底層距模板底 (mm)<span class="pair"><input type="number" id="botMin" value="300" step="10" /> ～ <input type="number" id="botMax" value="400" step="10" /></span></label>
         <label id="tieModeRow">柱箍繫桿位置<select id="tieMode"><option value="outside">柱外（螺桿走柱外）</option><option value="inside">柱內（螺桿穿柱，加 PVC 套管）</option></select></label>
         <label id="s3Row" hidden>繫桿最大水平間距 s₃ (mm)<input type="number" id="s3" value="1200" step="50" min="100" data-geo /></label>
         <label>繫桿（實固螺桿）<select id="tieType"></select></label>
         <label>盤帽<select id="nutType"><option value="WN-92P" selected>WN-92P（底板 118×118）</option><option value="WN-94">WN-94（底板 100）</option></select></label>
         <label id="tieCapRow" hidden>自訂容許拉力 (kN)<input type="number" id="tieCap" step="1" min="0" /></label>
+      </details>
+      <details id="unitSet" open hidden>
+        <summary>牆模單元（系統模）</summary>
+        <label>主要單元寬<select id="unitW" data-geo><option value="2440" selected>2.44 m（TB2400，預設）</option><option value="1220">1.22 m（TB1200）</option><option value="3050">3.05 m（TB3000）</option><option value="3660">3.66 m（TB3600）</option></select></label>
+        <label>混凝土／直立蜂巢鋼間距<select id="unitType" data-geo><option value="rc" selected>一般 RC：1.7 m</option><option value="scc">SCC 自充填：0.85 m</option></select></label>
+        <label>鋼管緊結層距上限 (mm)<input type="number" id="pipeMax" value="2400" step="50" min="1000" /></label>
+        <div id="unitInfo" class="hint"></div>
       </details>
       <details id="braceSet">
         <summary id="braceLegend">柱角斜撐</summary>
