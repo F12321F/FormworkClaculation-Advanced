@@ -122,6 +122,8 @@
         <label>層數<select id="platLv"><option value="auto" selected>預設（牆：直立蜂巢鋼上端 1 層；柱：不設）</option><option value="0">不設</option><option value="1">1 層</option><option value="2">2 層</option><option value="3">3 層</option><option value="4">4 層</option><option value="5">5 層</option></select></label>
         <label>層距（0.3 m 倍數）<select id="platSp"><option value="1800" selected>1.8 m</option><option value="2100">2.1 m</option><option value="2400">2.4 m</option><option value="2700">2.7 m</option><option value="3000">3.0 m</option></select></label>
         <label id="platSideRow">設置側（牆）<select id="platSides"><option value="1" selected>單側</option><option value="2">雙側</option></select></label>
+        <label id="platFaceRow" hidden>設置面數（柱）<select id="platFaces"><option value="4" selected>四面</option><option value="2">兩面</option><option value="1">一面</option></select></label>
+        <label id="platRailRow" hidden>扶手／踏板長（柱，mm）<input type="number" id="platRail" value="2000" step="100" min="500" /></label>
         <div id="platInfo" class="hint"></div>
       </details>
       <details>
