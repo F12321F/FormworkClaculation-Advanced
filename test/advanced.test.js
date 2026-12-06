@@ -131,4 +131,7 @@ const n94 = A.solve({ ...A.DEFAULTS, tieType: 'BS21', nutType: 'WN-94' });
 assert.ok(n94.tieOpt.swapped && n94.rules.some((r) => r.key === 'nutswap' && r.status === 'warn'));
 assert.strictEqual(A.solve({ ...A.DEFAULTS, nutType: 'WN-94' }).tieOpt.plate.code, 'WN-94');
 
+// 牆模 PVC 套管 = 螺桿數，長 = 牆厚
+{ const it = A.bom(w0, 1).items; const pvc = it.find((x) => x.key === 'pvc'); assert.ok(pvc && pvc.qty === it.find((x) => x.key === 'tie').qty && /300/.test(pvc.spec)); }
+
 console.log('advanced engine tests passed');
