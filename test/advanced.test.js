@@ -142,4 +142,14 @@ assert.strictEqual(A.solve({ ...A.DEFAULTS, nutType: 'WN-94' }).tieOpt.plate.cod
 // 牆模 PVC 套管 = 螺桿數，長 = 牆厚
 { const it = A.bom(w0, 1).items; const pvc = it.find((x) => x.key === 'pvc'); assert.ok(pvc && pvc.qty === 'by site' && pvc.note.includes(`${it.find((x) => x.key === 'tie').qty} 支`) && /300/.test(pvc.spec)); }
 
+// 牆斜撐：每單元 2 排（單元兩端蜂巢鋼）；指定每排 2 支 → 下支、上下水平力相同
+assert.deepStrictEqual(w0.brace.x, w0.L.units.flatMap((u) => [u.bbX[0], u.bbX[u.bbX.length - 1]]));
+const wr2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, braceRowN: '2' });
+assert.ok(wr2.brace.lower && wr2.brace.perRow === 2 && Math.abs(wr2.brace.check.Hb - wr2.brace.lower.check.Hb) < 1e-9);
+assert.strictEqual(A.bom(wr2, 1).items.find((x) => x.key === 'braceBase').qty, 2 * A.bom(w0, 1).items.find((x) => x.key === 'braceBase').qty);
+// 槽鋼自動取 ≤ 單元寬之制式長；底端槽鋼加倍；斜拉每相鄰兩層 1 支
+assert.ok(w0.L.units.every((u) => u.segs[0].chan <= u.w));
+assert.strictEqual(A.bom(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, chanBottom: true }), 1).items.filter((x) => x.key === 'chan').reduce((a, x) => a + x.qty, 0), 2 * A.bom(w0, 1).items.filter((x) => x.key === 'chan').reduce((a, x) => a + x.qty, 0));
+assert.strictEqual(w0.L.diagPairs, w0.L.pipeZ.length - 1);
+
 console.log('advanced engine tests passed');
