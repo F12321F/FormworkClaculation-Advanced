@@ -179,7 +179,7 @@
     if (bk) {
       const k = bk.check;
       h += `<tr><td>斜撐軸壓<br><small>${esc(bk.label)}，L = ${fmt(bk.len, 0)}、θ = ${bk.ang}°（不列入計算書）</small></td><td>P = H<sub>b</sub> / cosθ<br><small>風壓 ${fmt(k.wind, 2)} kPa × 寬 ${fmt(k.bw, 0)} × 模板高，合力 F = ${fmt(k.Fh, 2)} kN 作用於距地 ${fmt(k.arm, 0)}；H<sub>b</sub> = F·${fmt(k.arm, 0)}/${fmt(bk.h + 100, 0)} = ${fmt(k.Hb, 2)} kN</small></td>
-        <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${bk.cap.parts.map((q) => `${esc(q.name)}：KL/r = ${fmt(q.KLr, 0)}，F<sub>a</sub> = ${fmt(q.Fa, 1)} MPa，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}（F<sub>y</sub> = ${k.Fy} MPa，AISC-ASD89，取小者）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+        <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${bk.cap.parts.map((q) => `${q.name}：KL/r = ${fmt(q.KLr, 0)}，F<sub>a</sub> = ${fmt(q.Fa, 1)} MPa，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}（F<sub>y</sub> = ${k.Fy} MPa，AISC-ASD89，取小者）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     h += '</tbody>';
     $('chkTable').innerHTML = h;

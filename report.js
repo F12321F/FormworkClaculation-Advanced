@@ -249,8 +249,8 @@
     if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) {
       dh += `<div class="figwrap">${figSvg(E.elevation(m, L.faces[1].key, { hits: false, noBrace: true }), 'drawing big', wmText)}<div class="cap">圖 7-1b　柱模立面配置圖（${esc(L.faces[1].label)}）</div></div>`;
     }
-    dh += `<div class="figwrap">${figSvg(pv, 'drawing mid', wmText)}<div class="cap">圖 7-2　${m.isWall ? '牆模' : '柱模'}平面配置圖</div></div>`;
-    dh += `<div class="figwrap">${figSvg(E.section(m, { noBrace: true }), 'drawing big', wmText)}<div class="cap">圖 7-3　${m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）'}</div></div>`;
+    dh += `<div class="figwrap">${figSvg(E.section(m, { noBrace: true }), 'drawing big', wmText)}<div class="cap">圖 7-2　${m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）'}</div></div>`;
+    dh += `<div class="figwrap">${figSvg(pv, 'drawing mid', wmText)}<div class="cap">圖 7-3　${m.isWall ? '牆模' : '柱模'}平面配置圖</div></div>`;
     pages.push(dh);
 
     // 八、數量表
