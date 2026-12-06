@@ -107,7 +107,7 @@
       if (inp.s1auto) s1max = Math.max(50, floor10(Math.min(s1max, sSpan, sCant)));
       Object.assign(base, { s1max, wallUnits: M.WALL_UNITS, mainUnit: uMain, unitType: uType, pipeMax: inp.pipeMax || M.WALL_UNIT_PARTS.pipeMax,
         chanBoltsPer: M.WALL_UNIT_PARTS.channel.boltsPer, clampPins: M.WALL_UNIT_PARTS.clamp.pins, chanBottom: !!inp.chanBottom, unitOverride: inp.unitOverride || {},
-        unitParts: { lens: M.WALL_UNIT_PARTS.lens, diagDef: M.WALL_UNIT_PARTS.diag.def, couplerMargin: M.WALL_UNIT_PARTS.couplerMargin, chanStd: M.WALL_UNIT_PARTS.channel.std, chanPitch: M.WALL_UNIT_PARTS.channel.pitch, chanShift: M.WALL_UNIT_PARTS.channel.shift } });
+        unitParts: { lens: M.WALL_UNIT_PARTS.lens, diagDef: M.WALL_UNIT_PARTS.diag.def, couplerMargin: M.WALL_UNIT_PARTS.couplerMargin, chanStd: M.WALL_UNIT_PARTS.channel.std, chanPitch: M.WALL_UNIT_PARTS.channel.pitch, chanShift: M.WALL_UNIT_PARTS.channel.shift, pipeStd: M.WALL_UNIT_PARTS.pipe.std } });
       base.aPriFor = (tw) => {
         const lim = (pk, sp) => Math.max(100, Math.min(1000, aPriC(pk, tw), tieLim(pk, tw) - sp / 2));
         const bot = lim(pz(0), s3in);
@@ -714,7 +714,8 @@
       items.push({ key: 'chanBolt', name: '槽鋼固定螺絲螺母', spec: WP.channel.bolt, qty: Q.chanBolts, unit: '組', note: `每支槽鋼每處（每支蜂巢鋼）${WP.channel.boltsPer} 組；串接共用之蜂巢鋼、或槽鋼內移避免伸出單元邊時，每處 1 組（封板 4 孔錯開）` });
       items.push({ key: 'clamp', name: WP.clamp.name, spec: WP.clamp.spec, qty: Q.clamps, unit: '個', note: `每層每支蜂巢鋼 1 個，${lvTxt}（配合蜂巢鋼小孔，避開螺桿）` });
       items.push({ key: 'clampPin', name: WP.pin.name, spec: WP.pin.spec, qty: Q.pins, unit: '組', note: `每個緊結 ${WP.clamp.pins} 組` });
-      Object.entries(Q.pipe).forEach(([l, n]) => items.push({ key: 'pipe', name: `${WP.pipe.name}（水平）`, spec: `${WP.pipe.spec} L${l}`, qty: n, unit: '支', note: '鎖於蜂巢鋼緊結，固定蜂巢鋼間距；每單元每面每層 1 支／段' }));
+      Object.entries(Q.pipe).forEach(([l, n]) => items.push({ key: 'pipe', name: `${WP.pipe.name}（水平）`, spec: `${WP.pipe.spec} L${l}`, qty: n, unit: '支', note: `鎖於蜂巢鋼緊結，固定蜂巢鋼間距；每層依單元串接${+l === M.WALL_UNIT_PARTS.pipe.std / 2 ? `；由 L${M.WALL_UNIT_PARTS.pipe.std} 裁半` : ''}` }));
+      if (Q.pipeJoints) items.push({ key: 'pipeJoint', name: `${WP.swivel.name}（鋼管串接）`, spec: WP.swivel.spec, qty: Q.pipeJoints, unit: '個', note: '共用蜂巢鋼處兩支鋼管並排搭接，以活扣互鎖' });
       if (Q.diagTotal) {
         Object.entries(Q.diag).forEach(([l, n]) => items.push({ key: 'pipeDiag', name: WP.diag.name, spec: `${WP.diag.spec} L${l}`, qty: n, unit: '支', note: '相鄰兩層水平鋼管間各 1 支，以萬向活扣鎖於水平鋼管' }));
         items.push({ key: 'swivel', name: WP.swivel.name, spec: WP.swivel.spec, qty: Q.swivel, unit: '個', note: '每支斜拉鋼管 2 個' });
