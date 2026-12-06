@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, unitList: $('unitList').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -103,7 +103,7 @@
     if (inp.s1auto) $('s1').value = model.s1max;
     const ui = model.unitInfo;
     M.WALL_UNITS.forEach((u) => { $(`uo${u.w}`).hidden = !(ui && ui.arr.list.includes(u.w)); });
-    $('unitInfo').innerHTML = ui ? `單元排列（每面）：${ui.arr.list.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(ui.arr.total / 1000).toFixed(2)} m${ui.arr.gap > 0 ? `，牆長不足 ${Math.round(ui.arr.gap)} mm 以補板（by site）補足` : ui.arr.gap < 0 ? `，超出牆長 ${Math.round(-ui.arr.gap)} mm（牆端封頭板置於模板內）` : ''}。直立蜂巢鋼間距 ${ui.uType === 'scc' ? '0.85' : '1.7'} m；上頂樑列距 ≤ ${model.s1max}（合板 ${Math.floor(ui.s1ply / 10) * 10}、上頂樑跨距 ${Math.round(ui.span)} 時 ${Math.floor(ui.sSpan / 10) * 10}、單元端懸臂 ${Math.round(ui.cant)} 時 ${Math.floor(ui.sCant / 10) * 10}，取小）。${ui.used.filter((u) => u.note).map((u) => `<br>⚠ ${u.note}`).join('')}${(model.L.unitWarn || []).map((w) => `<br>⚠ ${w}`).join('')}` : '';
+    $('unitInfo').innerHTML = ui ? `單元排列（每面）：${ui.arr.list.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(ui.arr.total / 1000).toFixed(2)} m${ui.arr.gap > 0 ? `，牆長不足 ${Math.round(ui.arr.gap)} mm 以補板（by site）補足` : ui.arr.gap < 0 ? `，超出牆長 ${Math.round(-ui.arr.gap)} mm（牆端封頭板置於模板內）` : ''}。直立蜂巢鋼間距 ${ui.uType === 'scc' ? '0.85' : '1.7'} m；上頂樑列距 ≤ ${model.s1max}（合板 ${Math.floor(ui.s1ply / 10) * 10}、上頂樑跨距 ${Math.round(ui.span)} 時 ${Math.floor(ui.sSpan / 10) * 10}、單元端懸臂 ${Math.round(ui.cant)} 時 ${Math.floor(ui.sCant / 10) * 10}，取小）。${ui.used.filter((u) => u.note).map((u) => `<br>⚠ ${u.note}`).join('')}${(model.L.unitWarn || []).map((w) => `<br>⚠ ${w}`).join('')}${ui.badU.length ? `<br>⚠ 單元組合「${esc(ui.badU.join('、'))}」非制式單元寬，已略過。` : ''}${Math.abs(ui.arr.gap) > 300 || (!ui.manual && ui.arr.gap > 0 && ui.sug.list.join() !== ui.arr.list.join() && Math.abs(ui.sug.gap) < ui.arr.gap) ? `<br>建議：可手動輸入單元組合 ${ui.sug.list.map((w) => (w / 1000).toFixed(2)).join('+')} = ${(ui.sug.total / 1000).toFixed(2)} m${ui.sug.gap > 0 ? `（補板 ${Math.round(ui.sug.gap)}）` : ui.sug.gap < 0 ? `（超出 ${Math.round(-ui.sug.gap)}）` : ''}` : ''}` : '';
     if (inp.s2auto) $('s2').value = model.s2max;
     // 面選擇
     const faces = model.L.faces;
@@ -346,7 +346,8 @@
       title = `直立蜂巢鋼 第 ${sel.i + 1} 支`;
       h += `<p>距左端 x = ${Math.round(pi.x)} mm，屬 ${(u.w / 1000).toFixed(2)} m 單元（TB${u.tb}，蜂巢鋼 ${u.n} 支 @ ${u.s}）。</p>
         <p class="hint">系統模單元之直立蜂巢鋼位置由單元制式決定，不可個別移動；可更換主要單元寬或混凝土類型。</p>
-        <label>主要單元寬<select data-field="unitW">${opt([['2440', '2.44 m（TB2400）'], ['1220', '1.22 m（TB1200）'], ['3050', '3.05 m（TB3000）'], ['3660', '3.66 m（TB3600）']], String(inp.unitW))}</select></label>
+        <label>單元組合（手動，空白 = 全用單元寬）<input type="text" data-field="unitList" value="${esc(inp.unitList || '')}" placeholder="例：2.44+2.44+1.22" /></label>
+        <label>單元寬<select data-field="unitW">${opt([['2440', '2.44 m（TB2400）'], ['1220', '1.22 m（TB1200）'], ['3050', '3.05 m（TB3000）'], ['3660', '3.66 m（TB3600）']], String(inp.unitW))}</select></label>
         <label>混凝土／直立蜂巢鋼間距<select data-field="unitType">${opt([['rc', '一般 RC：1.7 m'], ['scc', 'SCC 自充填：0.85 m']], inp.unitType)}</select></label>
         <table class="ptable kv"><tr><td>負擔寬度</td><td>${Math.round(pi.trib)} mm</td></tr><tr><td>本支蜂巢鋼</td><td><span class="pct ${pi.status}">${fmt(pi.ratio * 100, 0)}%</span> ${TAG[pi.status]}</td></tr></table>
         ${priTypeSel}${itemRow('primary')}${itemRow('priCantilever')}${itemRow('secondary')}${itemRow('cantilever')}

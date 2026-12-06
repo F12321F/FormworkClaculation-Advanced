@@ -91,8 +91,12 @@ assert.ok(w2.brace.n === 2 * w0.brace.n && !w2.rules.some((r) => r.key === 'brac
 // 柱：預設四面、每面 2 支（面寬 1.3 m）；相鄰兩面 → 警示
 assert.ok(m.brace.faces === 4 && m.brace.per === 2 && m.brace.n === 8);
 assert.ok(A.solve({ ...A.DEFAULTS, braceFaces: 2 }).rules.some((r) => r.key === 'braceFaces' && r.status === 'warn'));
-// 系統模單元：6 m 牆 = 2.44 + 2.44 + 1.22；直立蜂巢鋼位置由單元決定（手動修改不適用）
-assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 1220]);
+// 系統模單元：預設全用 2.44 m 單元（6 m 牆 = 2.44 × 2，補板 1120）；手動組合依輸入；直立蜂巢鋼位置由單元決定
+assert.deepStrictEqual(w0.L.unitList, [2440, 2440]);
+assert.deepStrictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.44+1.22' }).L.unitList, [2440, 2440, 1220]);
+assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.5' }).rules.some((r) => r.key === 'unitbad'));
+// 可調斜撐桿最長 3.5 m
+assert.strictEqual(require('../core/materials.js').BRACES[require('../core/materials.js').BRACES.length - 1].max, 3500);
 const w1 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: w0.L.priX.filter((_, i) => i !== 3) });
 assert.deepStrictEqual(w1.L.priX, w0.L.priX);
 // SCC：蜂巢鋼 0.85 m，支數增加
