@@ -70,6 +70,7 @@
   const snapshot = () => { hist.push(JSON.stringify(ov)); if (hist.length > 100) hist.shift(); };
   const zElev = Z.attachZoom($('elev'), $('elevTools'));
   const zPlan = Z.attachZoom($('plan'), $('planTools'));
+  const zSect = Z.attachZoom($('sect'), $('sectTools'));
 
   /** 報告編號：SC-日期-雜湊（輸入值、手動修改、工程資訊） */
   const reportId = () => A.reportId({ inp: readInputs(), ov, proj: readProject() });
@@ -94,7 +95,7 @@
     model = A.solve(inp, ov);
     if (!model.ok) {
       $('errors').hidden = false; $('errors').innerHTML = model.errors.map((e) => `• ${esc(e)}`).join('<br>');
-      ['summary', 'chkTable', 'ruleTable', 'bomTable', 'pBody', 'elev', 'plan'].forEach((id) => { $(id).innerHTML = ''; });
+      ['summary', 'chkTable', 'ruleTable', 'bomTable', 'pBody', 'elev', 'plan', 'sect'].forEach((id) => { $(id).innerHTML = ''; });
       return;
     }
     $('errors').hidden = true;
@@ -144,6 +145,9 @@
     const pv = E.plan(model, { sel });
     $('plan').innerHTML = WM.wrap(pv.svg, pv.vb, wmText());
     zPlan.setBase(...pv.vb);
+    const sv = E.section(model);
+    $('sect').innerHTML = WM.wrap(sv.svg, sv.vb, wmText());
+    zSect.setBase(...sv.vb);
   }
 
   function renderSummary() {

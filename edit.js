@@ -248,5 +248,11 @@
     return { svg: pv.svg + mk + s, vb: pv.vb };
   }
 
-  root.FormworkEdit = { elevation, plan, names, COLOR };
+  /** 斷面圖（沿用行動版 draw.js：柱切於 X 向面中央、牆切於直立蜂巢鋼） */
+  function section(m, o = {}) {
+    const c = drawCtx(m, false, o.noBrace);
+    return DR.section(m.L, { ...c, title: m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）' });
+  }
+
+  root.FormworkEdit = { elevation, plan, section, names, COLOR };
 })(typeof self !== 'undefined' ? self : this);
