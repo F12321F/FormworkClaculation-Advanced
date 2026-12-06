@@ -25,7 +25,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 67, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSp: 1800, platSides: 1, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -106,7 +106,7 @@
         if (!manualU.length) manualU = null;
       }
       const arr = manualU ? { list: manualU, total: manualU.reduce((a, b) => a + b, 0), gap: Bmm - manualU.reduce((a, b) => a + b, 0) } : LY.uniformWallUnits(Bmm, uMain);
-      const sug = LY.arrangeWallUnits(Bmm, uMain, WU);
+      const sug = LY.arrangeWallUnits(Bmm, uMain, WU, 600, true); // 建議組合：足長、超出量最小
       const used = [...new Set(arr.list)].map((w) => M.WALL_UNITS.find((u) => u.w === w));
       const span = Math.max(...used.map((u) => (u.cfg[uType].n > 1 ? u.cfg[uType].s : 0)));
       const cant = Math.max(...used.map((u) => (u.tb - (u.cfg[uType].n - 1) * u.cfg[uType].s) / 2));
@@ -367,6 +367,7 @@
     }
     m.brace = braceOf(m, ov);
     if (ov.braceZ != null && m.brace) { edits.push('斜撐上端位置'); m.manual = true; }
+    m.plat = platOf(m);
 
     // 使用率項目
     const st = (x) => statusOf(x, m.warn);
@@ -529,6 +530,35 @@
     return out;
   }
 
+  /**
+   * 施工平台（同行動版）：牆預設直立蜂巢鋼上端 1 層（托架以六角插銷 ×1 鎖蜂巢鋼小孔，每支蜂巢鋼 1 支 × 側數），
+   * 柱預設不設（托架接水平蜂巢鋼，90° 斜撐座＋插銷 ×2，每層 4 面 × 2 支，避開斜撐座所在層）
+   */
+  function platOf(m) {
+    const inp = m.inp, L = m.L, PF = M.PLATFORM, brace = m.brace, sp = +inp.platSp || 1800;
+    const lvSel = String(inp.platLv ?? 'auto');
+    const nLv = lvSel === 'auto' ? (m.isWall ? 1 : 0) : parseInt(lvSel, 10) || 0;
+    if (nLv <= 0) return null;
+    const bz = brace && brace.top ? [brace.z, brace.lower ? brace.lower.z : -1e9] : [];
+    const busy = [...(L.pipeZ || []), ...(L.pipeAlt || []), ...bz];
+    const cand = m.isWall
+      ? (L.pinZ || []).filter((z) => z >= 600 && L.tieZ.every((t) => Math.abs(t - z) >= 150) && busy.every((b) => Math.abs(b - z) >= 100))
+      : (() => { const a = L.priZ.filter((z) => z >= 600); const b = a.filter((z) => !bz.includes(z)); return b.length ? b : a; })();
+    const zs = [];
+    if (cand.length) {
+      const top = Math.max(...cand);
+      for (let k = 0; k < nLv; k++) {
+        const tgt = top - k * sp;
+        if (tgt < 600) break;
+        const z = cand.filter((v) => !zs.includes(v)).sort((a, b) => Math.abs(a - tgt) - Math.abs(b - tgt))[0];
+        if (z != null) zs.push(z);
+      }
+    }
+    const sides = m.isWall ? (+inp.platSides === 2 ? 2 : 1) : 1;
+    const perLv = m.isWall ? L.priX.length * sides : 4 * PF.colPerFace;
+    return { z: zs, sides, perLv, n: perLv * zs.length, sp, wall: m.isWall, arm: PF.arm, x: m.isWall ? L.priX : null, nLv };
+  }
+
   /** 配置規則：夾板接縫、上頂樑搭接、最底層位置、主墊條重疊 */
   function ruleChecks(m) {
     const L = m.L, H = L.H, out = [];
@@ -595,6 +625,7 @@
     out.push({ key: 'overlap', group: '主墊條', label: '主墊條層間淨距／範圍', status: over.length || outZ.length ? 'ng' : 'ok',
       detail: over.length ? `距底 ${over.join('、')} mm 與下層主墊條斷面重疊` : outZ.length ? `距底 ${outZ.map(Math.round).join('、')} mm 超出模板` : `${L.levels} 層，斷面無重疊` });
     }
+    if (m.plat && !m.plat.z.length) out.push({ key: 'plat', group: '施工平台', label: '施工平台', status: 'warn', detail: '找不到可設置施工平台之高度' });
     // 盤帽型號：指定型號無此規格時改用另一型號
     if (m.tieOpt && m.tieOpt.swapped) out.push({ key: 'nutswap', group: '繫桿', label: '盤帽型號', status: 'warn', detail: `${m.inp.nutType} 無 ${m.tieOpt.thread} Ø${m.tieOpt.dia} 規格，改用 ${m.tieOpt.plate.code}（安全荷重 ${m.tieOpt.plate.safe.toLocaleString()} kgf）` });
     // 柱角斜撐（僅 App 檢核，不列入計算書：book = false）
@@ -632,8 +663,7 @@
     if (L.units) {
       // 系統模單元
       out.push({ key: 'units', group: '牆模單元', label: '單元排列', status: L.unitGap > 0 ? 'warn' : 'ok',
-        detail: `每面 ${L.unitList.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(L.Bf / 1000).toFixed(2)} m${L.unitGap > 0 ? `，牆長不足 ${Math.round(L.unitGap)} mm 以補板（by site）補足` : L.unitGap < 0 ? `，超出牆長 ${Math.round(-L.unitGap)} mm（牆端封頭板置於模板內）` : ''}` });
-      if (L.unitGap < -300) out.push({ key: 'unitover', group: '牆模單元', label: '單元總長', status: 'warn', detail: `單元總長超出牆長 ${Math.round(-L.unitGap)} mm（> 300 mm），請確認` });
+        detail: `每面 ${L.unitList.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(L.Bf / 1000).toFixed(2)} m${L.unitGap > 0 ? `，不足牆長 ${Math.round(L.unitGap)} mm，請增加單元` : L.unitGap < 0 ? `，超出牆長 ${Math.round(-L.unitGap)} mm（牆端封頭板置於模板內）` : ''}` });
       const ui = m.unitInfo;
       if (ui && ui.badU.length) out.push({ key: 'unitbad', group: '牆模單元', label: '單元組合輸入', status: 'warn', detail: `「${ui.badU.join('、')}」非制式單元寬（1.22／2.44／3.05／3.66 m），已略過` });
       L.units.filter((u, i, a) => u.note && a.findIndex((v) => v.w === u.w) === i).forEach((u) => out.push({ key: `unitnote-${u.w}`, group: '牆模單元', label: `${(u.w / 1000).toFixed(2)} m 單元`, status: 'warn', detail: u.note }));
@@ -664,7 +694,7 @@
     const tz = L.tieZ.filter((z) => z < 60 || z > H - 60);
     if (tz.length) out.push({ key: 'tieout', group: '繫桿', label: '螺桿超出模板', status: 'ng', detail: `距底 ${tz.map(Math.round).join('、')} mm` });
     const ov = L.priX.filter((x, i) => i && x - L.priX[i - 1] < w);
-    const ox = L.priX.filter((x) => x < w / 2 || x > B - w / 2);
+    const Bf = L.Bf || B, ox = L.priX.filter((x) => x < w / 2 || x > Bf - w / 2); // 單元模式以模板總長判斷
     out.push({ key: 'overlap', group: '主墊條', label: '直立蜂巢鋼間距／範圍', status: ov.length || ox.length ? 'ng' : 'ok',
       detail: ov.length ? `距牆端 ${ov.map(Math.round).join('、')} mm 與左側蜂巢鋼重疊` : ox.length ? `距牆端 ${ox.map(Math.round).join('、')} mm 超出牆端` : `每面 ${L.priX.length} 支，無重疊` });
     return out;
@@ -769,6 +799,13 @@
       if (!b.wall) items.push({ key: 'braceSeat', name: P.topSeat, spec: '扁方管 80×40 + 二片鐵間距 50', qty: nAll, unit: '組', note: '斜撐上端' });
       items.push({ key: 'braceBase', name: '斜撐底座', spec: '200×161×10t 熱浸鍍鋅', qty: nAll, unit: '組', note: '斜撐下端，膨脹螺絲（Ø18 孔）by site' });
       items.push({ key: 'bracePin', name: P.pin, spec: '六角插銷', qty: nAll * (topPins + P.basePins), unit: '組', note: `上端 ${topPins}＋下端 ${P.basePins}／支${b.wall ? '（牆模免 90° 斜撐座，上端直接插銷接蜂巢鋼）' : ''}` });
+    }
+    const pl = m.plat;
+    if (pl && pl.n) {
+      const PF = M.PLATFORM, lvTx = `${pl.z.length} 層（距底 ${pl.z.map(Math.round).join('、')}）`;
+      items.push({ key: 'plat', name: PF.name, spec: pl.wall ? '鎖直立蜂巢鋼小孔' : '接水平蜂巢鋼', qty: pl.n, unit: '支', note: `${lvTx} × 每層 ${pl.perLv} 支；平台板、護欄 by site` });
+      if (!pl.wall) items.push({ key: 'platSeat', name: `${PF.colSeat}（施工平台）`, spec: '扁方管 80×40 + 二片鐵間距 50', qty: pl.n, unit: '組', note: '每支托架 1 組' });
+      items.push({ key: 'platPin', name: `${M.BRACE_PARTS.pin}（施工平台）`, spec: '六角插銷', qty: pl.n * (pl.wall ? PF.wallPins : PF.colPins), unit: '組', note: `每支托架 ${pl.wall ? PF.wallPins : PF.colPins} 組` });
     }
     if (L.wall) {
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿牆）', spec: `長 ${Math.round(m.inp.D * 1000)} mm（＝牆厚）`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），兩端錐形止水塞，拆模後螺桿抽出回收` });

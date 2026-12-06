@@ -91,8 +91,12 @@ assert.ok(w2.brace.n === 2 * w0.brace.n && !w2.rules.some((r) => r.key === 'brac
 // 柱：預設四面、每面 2 支（面寬 1.3 m）；相鄰兩面 → 警示
 assert.ok(m.brace.faces === 4 && m.brace.per === 2 && m.brace.n === 8);
 assert.ok(A.solve({ ...A.DEFAULTS, braceFaces: 2 }).rules.some((r) => r.key === 'braceFaces' && r.status === 'warn'));
-// 系統模單元：預設全用 2.44 m 單元（6 m 牆 = 2.44 × 2，補板 1120）；手動組合依輸入；直立蜂巢鋼位置由單元決定
-assert.deepStrictEqual(w0.L.unitList, [2440, 2440]);
+// 系統模單元：預設全用 2.44 m 單元且足長（6 m 牆 = 2.44 × 3）；手動組合依輸入；直立蜂巢鋼位置由單元決定
+assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 2440]);
+// 施工平台：牆預設 1 層（每支蜂巢鋼 1 支），柱預設不設；柱 2 層 → 每層 4 面 × 2 支，配斜撐座
+assert.ok(w0.plat && w0.plat.z.length === 1 && w0.plat.n === w0.L.priX.length);
+assert.strictEqual(m.plat, null);
+{ const c2 = A.solve({ ...A.DEFAULTS, platLv: '2' }); assert.ok(c2.plat.n === 16 && A.bom(c2, 1).items.some((x) => x.key === 'platSeat')); }
 assert.deepStrictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.44+1.22' }).L.unitList, [2440, 2440, 1220]);
 assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.5' }).rules.some((r) => r.key === 'unitbad'));
 // 可調斜撐桿最長 3.5 m
