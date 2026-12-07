@@ -628,8 +628,16 @@
     lastEl = elementType();
     $('B').value = dims[lastEl].B; $('D').value = dims[lastEl].D;
   }));
-  document.getElementById('inputs').addEventListener('change', onInput);
-  document.getElementById('inputs').addEventListener('input', (e) => { if (e.target.type === 'number' || e.target.type === 'text' || e.target.type === 'date') onInput(e); });
+  // 文字／數字欄位輸入時延遲 400 ms 才重算重繪（避免每按一鍵全部重算卡頓）；下拉、勾選及 change 事件立即更新
+  let inTimer = 0;
+  const flushInput = () => { if (inTimer) { clearTimeout(inTimer); inTimer = 0; } };
+  document.getElementById('inputs').addEventListener('change', (e) => { flushInput(); onInput(e); });
+  document.getElementById('inputs').addEventListener('input', (e) => {
+    const ty = e.target.type;
+    if (ty === 'number' || ty === 'text' || ty === 'date') { flushInput(); inTimer = setTimeout(() => { inTimer = 0; onInput(e); }, 400); }
+  });
+  // 切換頁面、列印、匯出前先讓焦點欄位失焦（觸發 change），確保已完成重算
+  const commitFocus = () => { const a = document.activeElement; if (a && a !== document.body && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) a.blur(); };
   let lastSecHasLen = true;
   function onInput(e) {
     const el = e.target;
@@ -654,6 +662,7 @@
     RP.render(book, RP.build(model, proj, b), proj.reportId);
   }
   function showView(v) {
+    commitFocus();
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === v));
     $('viewDesign').hidden = v !== 'design';
     $('viewBook').hidden = v !== 'book';
@@ -662,6 +671,7 @@
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
   let prevView = 'design';
   function printPdf() {
+    commitFocus();
     if (!model || !model.ok) return;
     prevView = $('viewBook').hidden ? 'design' : 'book';
     showView('book');
@@ -672,6 +682,7 @@
   $('btnPdf').addEventListener('click', printPdf);
   $('btnPdf2').addEventListener('click', printPdf);
   $('btnXlsx').addEventListener('click', () => {
+    commitFocus();
     if (!model || !model.ok) return;
     const proj = readProject();
     proj.reportId = reportId();
