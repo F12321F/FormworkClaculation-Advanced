@@ -52,6 +52,7 @@
     if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `風壓 ${bk.check.wind} kPa，Hb = ${rd(bk.check.Hb, 2)} kN`, rd(bk.len, 0), '',
       rd(bk.check.P, 2), rd(bk.check.Pa, 2), 'kN', rd(bk.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(bk.check.ratio * 100, 1), ST[A.statusOf(bk.check.ratio, m.warn)]]);
     if (bk && bk.lower && bk.lower.cap) { const lo = bk.lower; chk.push(['斜撐軸壓（下支，不列入計算書）', lo.label, `L = ${Math.round(lo.len)}、θ = ${lo.ang}°`, `Hb = ${rd(lo.check.Hb, 2)} kN`, rd(lo.len, 0), '', rd(lo.check.P, 2), rd(lo.check.Pa, 2), 'kN', rd(lo.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(lo.check.ratio * 100, 1), ST[A.statusOf(lo.check.ratio, m.warn)]]); }
+    if (m.weld) { const w = m.weld; chk.push(['螺桿焊接（單面，不列入計算書）', w.capIn > 0 ? '容許拉力（輸入）' : `角焊 ${w.nW} 道 × ${w.Lw} mm，焊腳 ${w.a} mm`, '', `0.3Fu = ${w.fv} MPa，喉深 0.707a`, '', '', rd(w.T, 2), rd(w.Ra, 2), 'kN', rd(w.ratio * 100, 1), '', '', '', '', '', '', '', rd(w.ratio * 100, 1), ST[A.statusOf(w.ratio, m.warn)]]); }
     chk.push([], ['配置規則檢核'], ['類別', '項目', '說明', '判定']);
     m.rules.forEach((x) => chk.push([x.group, x.label, x.detail, ST[x.status]]));
     chk.push([], ['整體判定', ST[m.overall]]);

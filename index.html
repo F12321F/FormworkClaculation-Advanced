@@ -115,6 +115,16 @@
       </details>
       <details id="unitSet" open hidden>
         <summary>牆模單元（系統模）</summary>
+        <label>牆模型式<select id="wallType" data-geo><option value="2" selected>雙面對拉</option><option value="1">單面焊鋼筋</option></select></label>
+        <div id="oneSideSet" hidden>
+          <label>螺桿長度 (mm)<input type="number" id="tieLenIn" value="2000" step="100" min="500" data-geo /></label>
+          <div class="hint">單面：只有一側模板（背側為既有結構或土壁），螺桿外端鎖盤帽、內端焊於牆內鋼筋；斜撐、施工平台只設於模板側。</div>
+          <label>焊道長度（每道，mm）<input type="number" id="weldLen" value="100" step="10" min="0" /></label>
+          <label>焊腳尺寸 (mm)<input type="number" id="weldLeg" value="6" step="1" min="0" /></label>
+          <label>焊道數<select id="weldN"><option value="2" selected>2 道（兩側）</option><option value="1">1 道</option></select></label>
+          <label>或直接輸入焊接容許拉力 (kN)<input type="number" id="weldCap" step="1" min="0" placeholder="空白 = 依焊道計算" /></label>
+          <div class="hint">焊接檢核（僅 App 顯示，不列入計算書）：角焊道容許剪應力 0.3 F<sub>u</sub> = 0.3 × 490 = 147 MPa（E70 焊條），有效喉深 0.707 × 焊腳；容許拉力 = 147 × 0.707 × 焊腳 × 焊道長 × 道數，與螺桿拉力 T 比較。</div>
+        </div>
         <label>單元寬（預設全用此單元）<select id="unitW" data-geo><option value="2440" selected>2.44 m（TB2400）</option><option value="1220">1.22 m（TB1200）</option><option value="3050">3.05 m（TB3000）</option><option value="3660">3.66 m（TB3600）</option></select></label>
         <label>單元組合（手動，空白 = 全用上列單元）<input type="text" id="unitList" placeholder="例：2.44+2.44+1.22" data-geo /></label>
         <label>混凝土／直立蜂巢鋼間距<select id="unitType" data-geo><option value="rc" selected>一般 RC：1.7 m</option><option value="scc">SCC 自充填：0.85 m</option></select></label>

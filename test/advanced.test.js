@@ -171,3 +171,22 @@ console.log('prelap/freeboard tests passed');
 { const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitType: 'scc' }); const it = A.bom(w, 1).items, q = (k) => (it.find((x) => x.key === k) || {}).qty;
   const per = w.L.units.reduce((a, u) => a + Math.max(2, u.n), 0) * w.plat.z.length; assert.strictEqual(q('platPost'), per); assert.strictEqual(q('platSwivel'), per * 2); }
 console.log('platform post tests passed');
+// 單面牆模（行動版 45f27a0）＋焊接檢核（進階版專屬，不列入計算書）
+{ const W = { ...A.DEFAULTS, element: 'wall', B: 4.88, D: 0.3 };
+  const d2 = A.solve(W), o1 = A.solve({ ...W, wallType: 1, tieLenIn: 900, braceSides: 2, platSides: 2 });
+  assert.ok(o1.L.oneSide && o1.L.tieLen === 900 && o1.L.quantities.ties === d2.L.quantities.ties);
+  assert.strictEqual(o1.brace.sides, 1); assert.strictEqual(o1.plat.sides, 1);
+  const b = A.bom(o1, 1).items, q = (k) => (b.find((x) => x.key === k) || {}).qty;
+  assert.strictEqual(q('platenut'), q('tie')); assert.ok(b.some((x) => x.key === 'weld') && !b.some((x) => x.key === 'pvc'));
+  const wi = o1.items.find((x) => x.key === 'weld'); assert.ok(wi && wi.book === false);
+  assert.ok(Math.abs(o1.weld.Ra - 147 * 0.707 * 6 * 100 * 2 / 1000) < 1e-9 && Math.abs(o1.weld.T - o1.res.tie.force) < 1e-9);
+  assert.strictEqual(A.solve({ ...W, wallType: 1, weldCap: 50 }).weld.Ra, 50);
+  const e1 = A.solve({ ...W, wallType: 1, tieLenIn: 500 }).rules.find((r) => r.key === 'tieEmb'); assert.strictEqual(e1.status, 'warn');
+  const e2 = A.solve({ ...W, wallType: 1, tieLenIn: 2000 }).rules.find((r) => r.key === 'tieEmb'); assert.ok(e2.status === 'warn' && /太長/.test(e2.detail));
+  assert.ok(!d2.weld && !d2.rules.some((r) => r.key === 'tieEmb')); }
+console.log('one-side wall tests passed');
+{ const W = { ...A.DEFAULTS, element: 'wall', B: 4.88, D: 0.3 }, d2 = A.solve(W), o1 = A.solve({ ...W, wallType: 1 });
+  Object.entries(d2.L.quantities.primary).forEach(([l, n]) => assert.strictEqual(o1.L.quantities.primary[l] * 2, n));
+  Object.entries(d2.L.quantities.secondary).forEach(([l, n]) => assert.strictEqual(o1.L.quantities.secondary[l] * 2, n));
+  assert.strictEqual(o1.L.splices * 2, d2.L.splices); }
+console.log('one-side quantity tests passed');

@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, unitList: $('unitList').value, platLv: $('platLv').value, platSp: +$('platSp').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 2000, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSp: +$('platSp').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -85,10 +85,11 @@
     $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
     $('tieModeRow').hidden = isWall;
-    $('platSideRow').hidden = !isWall; $('platFaceRow').hidden = isWall; $('platRailRow').hidden = isWall;
+    const one = isWall && inp.wallType === 1; $('oneSideSet').hidden = !one;
+    $('platSideRow').hidden = !isWall || one; $('platFaceRow').hidden = isWall; $('platRailRow').hidden = isWall;
     $('unitSet').hidden = !isWall; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
-    $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall; $('braceSpRow').hidden = !isWall;
+    $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall || one; $('braceSpRow').hidden = !isWall;
     $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
     $('botLabel').textContent = isWall ? '最下一支螺桿距模板底 (mm)' : '最下一支水平蜂巢鋼距模板底 (mm)';
     $('botFigTxt').textContent = isWall ? '最下一支螺桿' : '最下一支水平蜂巢鋼';
@@ -121,7 +122,7 @@
       + `每${pl.wall ? '單元每側' : '面'}每層另配立桿 L${PF.post.len} ×${pl.postTx}（每支托架 1 支）、扶手 ×${PF.rail.n}、萬向活扣 ×${pl.swivelTx}、踏板 ${PF.plank.w} 寬 ×${PF.plank.n}（扶手、踏板長${pl.wall ? '同單元寬' : ` ${pl.segLens[0]}（手動）`}）。` : '⚠ 找不到可設置施工平台之高度。';
     const ui = model.unitInfo;
     M.WALL_UNITS.forEach((u) => { $(`uo${u.w}`).hidden = !(ui && ui.arr.list.includes(u.w)); });
-    $('unitInfo').innerHTML = ui ? `單元排列（每面）：${ui.arr.list.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(ui.arr.total / 1000).toFixed(2)} m${ui.arr.gap > 0 ? `，牆長不足 ${Math.round(ui.arr.gap)} mm 以補板（by site）補足` : ui.arr.gap < 0 ? `，超出牆長 ${Math.round(-ui.arr.gap)} mm（牆端封頭板置於模板內）` : ''}。直立蜂巢鋼間距 ${ui.uType === 'scc' ? '0.85' : '1.7'} m；上頂樑列距 ≤ ${model.s1max}（合板 ${Math.floor(ui.s1ply / 10) * 10}、上頂樑跨距 ${Math.round(ui.span)} 時 ${Math.floor(ui.sSpan / 10) * 10}、單元端懸臂 ${Math.round(ui.cant)} 時 ${Math.floor(ui.sCant / 10) * 10}，取小）。${ui.used.filter((u) => u.note).map((u) => `<br>⚠ ${u.note}`).join('')}${(model.L.unitWarn || []).map((w) => `<br>⚠ ${w}`).join('')}${ui.badU.length ? `<br>⚠ 單元組合「${esc(ui.badU.join('、'))}」非制式單元寬，已略過。` : ''}${ui.arr.gap > 0 ? `<br>⚠ 單元總長不足牆長 ${Math.round(ui.arr.gap)} mm，請增加單元。` : ''}${!ui.manual && ui.sug && ui.sug.gap > ui.arr.gap + 1 && ui.sug.list.join() !== ui.arr.list.join() ? `<br>建議：如需減少超出量，可於「單元組合」手動輸入 ${ui.sug.list.map((w) => (w / 1000).toFixed(2)).join('+')} = ${(ui.sug.total / 1000).toFixed(2)} m${ui.sug.gap < 0 ? `（超出 ${Math.round(-ui.sug.gap)}）` : ''}。` : ''}` : '';
+    $('unitInfo').innerHTML = ui ? `單元排列${inp.wallType === 1 ? '（單面）' : '（每面）'}：${ui.arr.list.map((w) => (w / 1000).toFixed(2)).join(' + ')} = ${(ui.arr.total / 1000).toFixed(2)} m${ui.arr.gap > 0 ? `，牆長不足 ${Math.round(ui.arr.gap)} mm 以補板（by site）補足` : ui.arr.gap < 0 ? `，超出牆長 ${Math.round(-ui.arr.gap)} mm（牆端封頭板置於模板內）` : ''}。直立蜂巢鋼間距 ${ui.uType === 'scc' ? '0.85' : '1.7'} m；上頂樑列距 ≤ ${model.s1max}（合板 ${Math.floor(ui.s1ply / 10) * 10}、上頂樑跨距 ${Math.round(ui.span)} 時 ${Math.floor(ui.sSpan / 10) * 10}、單元端懸臂 ${Math.round(ui.cant)} 時 ${Math.floor(ui.sCant / 10) * 10}，取小）。${ui.used.filter((u) => u.note).map((u) => `<br>⚠ ${u.note}`).join('')}${(model.L.unitWarn || []).map((w) => `<br>⚠ ${w}`).join('')}${ui.badU.length ? `<br>⚠ 單元組合「${esc(ui.badU.join('、'))}」非制式單元寬，已略過。` : ''}${ui.arr.gap > 0 ? `<br>⚠ 單元總長不足牆長 ${Math.round(ui.arr.gap)} mm，請增加單元。` : ''}${!ui.manual && ui.sug && ui.sug.gap > ui.arr.gap + 1 && ui.sug.list.join() !== ui.arr.list.join() ? `<br>建議：如需減少超出量，可於「單元組合」手動輸入 ${ui.sug.list.map((w) => (w / 1000).toFixed(2)).join('+')} = ${(ui.sug.total / 1000).toFixed(2)} m${ui.sug.gap < 0 ? `（超出 ${Math.round(-ui.sug.gap)}）` : ''}。` : ''}` : '';
     if (inp.s2auto) $('s2').value = model.s2max;
     // 面選擇
     const faces = model.L.faces;
@@ -207,6 +208,11 @@
       const lo = bk.lower, k = lo.check;
       h += `<tr><td>斜撐軸壓（下支）<br><small>${esc(lo.label)}，L = ${fmt(lo.len, 0)}、θ = ${lo.ang}°（不列入計算書）</small></td><td>H<sub>b</sub> = F·${fmt(k.arm, 0)}/(${fmt(bk.h + 100, 0)}+${fmt(lo.h + 100, 0)}) = ${fmt(k.Hb, 2)} kN（上、下支相同）</td>
         <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${lo.cap.parts.map((q) => `${q.name}：KL/r = ${fmt(q.KLr, 0)}，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
+    if (m.weld) {
+      const w = m.weld;
+      h += `<tr><td>螺桿焊接（單面）<br><small>內端焊牆內鋼筋（不列入計算書）</small></td><td>${w.capIn > 0 ? '容許拉力（輸入）' : `角焊 ${w.nW} 道 × ${fmt(w.Lw, 0)} mm，焊腳 ${fmt(w.a, 0)} mm`}</td>
+        <td colspan="5">T = ${fmt(w.T, 2)} kN（同繫桿拉力）／容許 R<sub>a</sub> = ${w.capIn > 0 ? `${fmt(w.Ra, 1)} kN（輸入）` : `${fmt(w.fv, 0)} × 0.707 × ${fmt(w.a, 0)} × ${fmt(w.Lw, 0)} × ${w.nW} = ${fmt(w.Ra, 1)} kN`}　${pct(w.ratio)}${m.emb ? `<br><small>螺桿 L${m.L.tieLen}，伸入牆內約 ${Math.round(m.emb.emb)} mm</small>` : ''}</td><td>${TAG[st(w.ratio)]}</td></tr>`;
     }
     h += '</tbody>';
     $('chkTable').innerHTML = h;
@@ -456,7 +462,7 @@
           <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" step="100" min="0" data-field="braceD" value="${inp.braceD || ''}" placeholder="依夾角" /></label>
           <label>斜撐與地面夾角 (°)${inp.braceD ? '（指定水平距時不使用）' : ''}<input type="number" step="5" min="40" max="70" data-field="braceAng" value="${inp.braceAng}" ${inp.braceD ? 'disabled' : ''} /></label>
           <p class="hint">可在立面圖上左右拖曳斜撐底座設定水平距。</p>
-          ${b.wall ? `<label>撐斜撐側<select data-field="braceSides">${opt([['1', '單側'], ['2', '雙側']], String(inp.braceSides))}</select></label>
+          ${b.wall ? `${L.oneSide ? '<p class="hint">單面牆模：斜撐只設於模板側。</p>' : `<label>撐斜撐側<select data-field="braceSides">${opt([['1', '單側'], ['2', '雙側']], String(inp.braceSides))}</select></label>`}
             <label>每排斜撐支數<select data-field="braceRowN">${opt([['auto', '自動'], ['1', '1 支'], ['2', '2 支']], String(inp.braceRowN))}</select></label><p class="hint">${L.units ? '每單元 2 排（單元兩端蜂巢鋼）' : '取直立蜂巢鋼位置'}，距左端 ${b.x.map(Math.round).join('、')} mm；每排 ${b.perRow} 支，共 ${b.n * b.perRow} 支；每排最大負擔牆長 ${Math.round(b.check.bw)} mm（雙側保守不折減）。${b.lower ? `下支上端距底 ${Math.round(b.lower.z)}，${esc(b.lower.label)}。` : ''}可在立面圖上下拖曳斜撐上端調整高度。</p>`
             : `<label>撐斜撐面數<select data-field="braceFaces">${opt([['4', '四面（建議）'], ['2', '相鄰兩面（斜撐需可受拉）']], String(inp.braceFaces))}</select></label>
             <label>每面支數<select data-field="bracePer">${opt([['auto', '自動'], ['1', '1 支（面中央）'], ['2', '2 支（靠兩側，可抗扭轉）']], String(inp.bracePer))}</select></label><p class="hint">${b.faces === 4 ? '四面' : '相鄰兩面'}，每面 ${b.per} 支共 ${b.n} 支；每支受風寬 = (柱邊 + 2t) / ${b.per}。</p>`}
