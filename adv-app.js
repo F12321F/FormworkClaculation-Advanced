@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSp: +$('platSp').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -117,7 +117,7 @@
       } }
     const pl = model.plat;
     const PF = M.PLATFORM;
-    $('platInfo').innerHTML = !pl ? '不設施工平台。' : pl.z.length ? `${PF.name}：${pl.z.length} 層，距底 ${pl.z.map(Math.round).join('、')}（層距約 ${pl.sp / 1000} m）；${pl.wall
+    $('platInfo').innerHTML = !pl ? '不設施工平台。' : pl.z.length ? `${PF.name}：${pl.z.length} 層，距底 ${pl.z.map(Math.round).join('、')}${pl.gaps.length ? `（層距 ${pl.gaps.map((g) => (g / 1000).toFixed(2)).join('、')} m，自動）` : ''}；${pl.wall
       ? `每層每支直立蜂巢鋼 1 支${pl.sides === 2 ? '（雙側）' : '（單側）'}，以六角頭插銷 ×${PF.pins} 鎖蜂巢鋼小孔（避開螺桿、緊結、斜撐）`
       : `每層 ${pl.faces} 面 × ${PF.colPerFace} 支，接水平蜂巢鋼，以 90° 蜂巢鋼斜撐座＋六角插銷 ×${PF.pins} 固定（同斜撐上端）`}，共 ${pl.n} 支。`
       + `每${pl.wall ? '單元每側' : '面'}每層另配立桿 L${PF.post.len} ×${pl.postTx}（每支托架 1 支）、扶手 ×${PF.rail.n}、萬向活扣 ×${pl.swivelTx}、踏板 ${PF.plank.w} 寬 ×${PF.plank.n}（扶手、踏板長${pl.wall ? '同單元寬' : ` ${pl.segLens[0]}（手動）`}）。` : '⚠ 找不到可設置施工平台之高度。';
@@ -455,7 +455,7 @@
     } else if (sel.k === 'brace') {
       const b = m.brace;
       title = m.isWall ? '牆模斜撐' : '柱角斜撐';
-      h += `<label>斜撐型式<select data-field="braceType">${opt([['auto', '依高度自動'], ['adj', '實固可調斜撐桿'], ['bb', '蜂巢鋼斜撐（兩端調整器）'], ['none', '不設']], inp.braceType)}</select></label>`;
+      h += `<label>斜撐型式<select data-field="braceType">${opt([['auto', '依高度自動'], ['none', '不設'], ['adj', '可調斜撐桿'], ['bb', '蜂巢鋼斜撐']], inp.braceType)}</select></label>`;
       if (b) {
         h += `<label>${b.wall ? '上端高度（接直立蜂巢鋼）' : '上端接主墊條層'}<select data-act-input="braceLevel">${b.cands.filter((c) => !b.wall || c.adj || c.bb || (b.top && c.z === b.z)).slice().reverse().map((c) => `<option value="${c.z}" ${b.top && c.z === b.z ? 'selected' : ''}>${b.wall ? '' : `第 ${c.i + 1} 層 `}z=${Math.round(c.z)}（${Math.round(c.z / L.H * 100)}%）L=${(c.len / 1000).toFixed(2)} m ${c.adj ? '可調' : ''}${c.bb ? (c.adj ? '／' : '') + '蜂巢鋼' : ''}${c.adj || c.bb ? '' : '超出範圍'}</option>`).join('')}</select></label>
           <div class="btns"><button type="button" data-act="braceAuto" ${b.manual ? '' : 'disabled'}>自動選層</button></div>
@@ -621,12 +621,12 @@
   bindDrawing($('plan'), false);
 
   // ------------------------------------------------------------ 輸入變更
-  const dims = { column: { B: '1.3', D: '1.3' }, wall: { B: '6.0', D: '0.3' } };
+  const dims = { column: { B: '1.3', D: '1.3', orient: 'vertical' }, wall: { B: '6.0', D: '0.3', orient: 'horizontal' } }; // 合板預設：柱直放、牆橫放
   let lastEl = elementType();
   document.querySelectorAll('input[name=element]').forEach((el) => el.addEventListener('change', () => {
-    dims[lastEl] = { B: $('B').value, D: $('D').value };
+    dims[lastEl] = { B: $('B').value, D: $('D').value, orient: $('plyOrient').value };
     lastEl = elementType();
-    $('B').value = dims[lastEl].B; $('D').value = dims[lastEl].D;
+    $('B').value = dims[lastEl].B; $('D').value = dims[lastEl].D; $('plyOrient').value = dims[lastEl].orient;
   }));
   // 文字／數字欄位輸入時延遲 400 ms 才重算重繪（避免每按一鍵全部重算卡頓）；下拉、勾選及 change 事件立即更新
   let inTimer = 0;

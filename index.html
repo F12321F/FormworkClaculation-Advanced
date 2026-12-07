@@ -72,7 +72,7 @@
         <label>尺寸 (mm)<select id="plySize" data-geo></select></label>
         <label>厚度<select id="plyThk" data-geo></select></label>
         <label>擺放方向<select id="plyOrient" data-geo><option value="vertical">直放（長邊垂直）</option><option value="horizontal">橫放（長邊水平）</option></select></label>
-        <label>等級（CNS 11671 1 級）<select id="plyGrade"><option>A</option><option>B</option><option>C</option></select></label>
+        <label>等級（CNS 11671 1 級）<select id="plyGrade"><option>A</option><option>B</option><option selected>C</option></select></label>
         <label>容許應力<select id="plyTerm"><option value="short">短期（長期 × 2）</option><option value="long">長期</option></select></label>
       </details>
       <details>
@@ -136,7 +136,7 @@
       </details>
       <details id="braceSet">
         <summary id="braceLegend">柱角斜撐</summary>
-        <label>斜撐<select id="braceType"><option value="auto" selected>依高度自動（可調斜撐桿撐不到時改蜂巢鋼斜撐）</option><option value="adj">實固可調斜撐桿</option><option value="bb">蜂巢鋼斜撐（兩端蜂巢鋼調整器）</option><option value="none">不設</option></select></label>
+        <label>斜撐<select id="braceType"><option value="auto" selected>依高度自動</option><option value="none">不設</option><option value="adj">可調斜撐桿</option><option value="bb">蜂巢鋼斜撐</option></select></label>
         <label>斜撐上端高度 ≥ 模板高 (%)<input type="number" id="braceHt" value="67" step="5" min="30" max="95" /></label>
         <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" id="braceD" value="" step="100" min="0" placeholder="依夾角" /></label>
         <label id="braceSpRow" hidden>每排斜撐支數（每單元 2 排）<select id="braceRowN"><option value="auto" selected>自動</option><option value="1">1 支</option><option value="2">2 支</option></select></label>
@@ -150,8 +150,7 @@
       </details>
       <details id="platSet">
         <summary>施工平台</summary>
-        <label>層數<select id="platLv"><option value="auto" selected>預設（牆：直立蜂巢鋼上端 1 層；柱：不設）</option><option value="0">不設</option><option value="1">1 層</option><option value="2">2 層</option><option value="3">3 層</option><option value="4">4 層</option><option value="5">5 層</option></select></label>
-        <label>層距（0.3 m 倍數）<select id="platSp"><option value="1800" selected>1.8 m</option><option value="2100">2.1 m</option><option value="2400">2.4 m</option><option value="2700">2.7 m</option><option value="3000">3.0 m</option></select></label>
+        <label>層數<select id="platLv"><option value="auto" selected>預設</option><option value="0">不設</option><option value="1">1 層</option><option value="2">2 層</option><option value="3">3 層</option><option value="4">4 層</option><option value="5">5 層</option></select></label>
         <label id="platSideRow">設置側（牆）<select id="platSides"><option value="1" selected>單側</option><option value="2">雙側</option></select></label>
         <label id="platFaceRow" hidden>設置面數（柱）<select id="platFaces"><option value="4" selected>四面</option><option value="2">兩面</option><option value="1">一面</option></select></label>
         <label id="platRailRow" hidden>扶手／踏板長（柱，mm）<input type="number" id="platRail" value="2000" step="100" min="500" /></label>
