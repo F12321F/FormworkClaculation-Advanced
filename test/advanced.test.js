@@ -96,7 +96,7 @@ assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 2440]);
 // 施工平台：牆預設 1 層（每支蜂巢鋼 1 支），柱預設不設；柱 2 層 → 每層 4 面 × 2 支，配斜撐座
 assert.ok(w0.plat && w0.plat.z.length === 1 && w0.plat.n === w0.L.priX.length);
 assert.strictEqual(m.plat, null);
-{ const c2 = A.solve({ ...A.DEFAULTS, platLv: '2' }); { const it2 = A.bom(c2, 1).items, q = (k) => (it2.find((x) => x.key === k) || {}).qty; assert.ok(c2.plat.n === 16 && q("platSeat") === 16 && q("platPin") === 32 && q("platPost") === 16 && q("platRail-2000") === 16 && q("platPlank-2000") === 24 && q("platSwivel") === 32); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-1500")); } }
+{ const c2 = A.solve({ ...A.DEFAULTS, platLv: '2' }); { const it2 = A.bom(c2, 1).items, q = (k) => (it2.find((x) => x.key === k) || {}).qty; assert.ok(c2.plat.n === 16 && q("platSeat") === 16 && q("platPin") === 32 && q("platPost") === 16 && q("platRail-2000") === 16 && q("platPlank-2000") === 24 && q("platSwivel") === 32 && q("platPost") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-1500")); } }
 assert.deepStrictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.44+1.22' }).L.unitList, [2440, 2440, 1220]);
 assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.5' }).rules.some((r) => r.key === 'unitbad'));
 // 可調斜撐桿最長 3.5 m
@@ -167,3 +167,7 @@ console.log('advanced engine tests passed');
   assert.strictEqual(m2.pz(4500), 0); assert.ok(m2.pz(4300) === 0 && m2.pz(4200) > 0);
   assert.ok(!A.autoDesign({ ...A.DEFAULTS, prepour: 0.1, prelap: 0.2 }).ok); }
 console.log('prelap/freeboard tests passed');
+// 平台立桿每支托架 1 支（行動版 ea276e4）
+{ const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitType: 'scc' }); const it = A.bom(w, 1).items, q = (k) => (it.find((x) => x.key === k) || {}).qty;
+  const per = w.L.units.reduce((a, u) => a + Math.max(2, u.n), 0) * w.plat.z.length; assert.strictEqual(q('platPost'), per); assert.strictEqual(q('platSwivel'), per * 2); }
+console.log('platform post tests passed');

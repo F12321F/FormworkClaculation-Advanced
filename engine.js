@@ -562,8 +562,13 @@
     const sides = m.isWall ? (+inp.platSides === 2 ? 2 : 1) : 1;
     const faces = m.isWall ? 0 : [4, 2, 1].includes(+inp.platFaces) ? +inp.platFaces : 4;
     const perLv = m.isWall ? L.priX.length * sides : faces * PF.colPerFace;
-    const segLens = m.isWall ? (L.units ? L.units.map((u) => u.w) : [Math.round(L.Bf || inp.B * 1000)]).flatMap((w) => Array(sides).fill(w)) : Array(faces).fill(+inp.platRail || 2000);
-    return { z: zs, sides, faces, perLv, n: perLv * zs.length, sp, wall: m.isWall, arm: PF.arm, x: m.isWall ? L.priX : null, nLv, segLens, segs: segLens.length * zs.length };
+    // 每段（牆：每單元每側；柱：每面）：立桿 = 托架數（每支托架 1 支，至少 2 支）、扶手 ×2、萬向活扣 = 立桿 × 扶手數、踏板 ×3
+    const uList = m.isWall ? (L.units || [{ w: Math.round(L.Bf || inp.B * 1000), n: L.priX.length }]) : [];
+    const segLens = m.isWall ? uList.flatMap((u) => Array(sides).fill(u.w)) : Array(faces).fill(+inp.platRail || 2000);
+    const segPosts = m.isWall ? uList.flatMap((u) => Array(sides).fill(Math.max(PF.post.n, u.n || 0))) : Array(faces).fill(Math.max(PF.post.n, PF.colPerFace));
+    const postsLv = segPosts.reduce((a, b) => a + b, 0);
+    const pMin = Math.min(...segPosts), pMax = Math.max(...segPosts), postTx = pMin === pMax ? `${pMin}` : `${pMin}～${pMax}`;
+    return { z: zs, sides, faces, perLv, n: perLv * zs.length, sp, wall: m.isWall, arm: PF.arm, x: m.isWall ? L.priX : null, nLv, segLens, segs: segLens.length * zs.length, posts: postsLv * zs.length, postTx, swivelTx: pMin === pMax ? `${pMin * PF.rail.n}` : `${postTx}×${PF.rail.n}` };
   }
 
   /** 配置規則：夾板接縫、上頂樑搭接、最底層位置、主墊條重疊 */
@@ -814,13 +819,13 @@
       if (!pl.wall) items.push({ key: 'platSeat', name: `${PF.colSeat}（施工平台）`, spec: '扁方管 80×40 + 二片鐵間距 50', qty: pl.n, unit: '組', note: '每支平台 1 組' });
       items.push({ key: 'platPin', name: `${M.BRACE_PARTS.pin}（施工平台）`, spec: '六角插銷', qty: pl.n * PF.pins, unit: '組', note: `每支平台 ${PF.pins} 組` });
       const segTx = pl.wall ? '每單元每側每層' : '每面每層';
-      items.push({ key: 'platPost', name: '鋼管（施工平台立桿）', spec: `Ø48.6 L${PF.post.len}`, qty: pl.segs * PF.post.n, unit: '支', note: `${segTx} ${PF.post.n} 支` });
+      items.push({ key: 'platPost', name: '鋼管（施工平台立桿）', spec: `Ø48.6 L${PF.post.len}`, qty: pl.posts, unit: '支', note: `${segTx} ${pl.postTx} 支（每支托架 1 支）` });
       const byLen = {}; pl.segLens.forEach((l) => { byLen[l] = (byLen[l] || 0) + nz; });
       Object.entries(byLen).forEach(([l, k]) => {
         items.push({ key: `platRail-${l}`, name: '鋼管（施工平台扶手）', spec: `Ø48.6 L${l}`, qty: k * PF.rail.n, unit: '支', note: `${segTx} ${PF.rail.n} 支，長${pl.wall ? '同單元寬' : '（手動）'}` });
         items.push({ key: `platPlank-${l}`, name: '踏板（施工平台）', spec: `${PF.plank.w} 寬 × ${l} 長`, qty: k * PF.plank.n, unit: '片', note: `${segTx} ${PF.plank.n} 片，長${pl.wall ? '同單元寬' : '同扶手'}` });
       });
-      items.push({ key: 'platSwivel', name: `${M.WALL_UNIT_PARTS.swivel.name}（施工平台）`, spec: M.WALL_UNIT_PARTS.swivel.spec, qty: pl.segs * PF.swivel, unit: '個', note: `${segTx} ${PF.swivel} 個，固定立桿與扶手` });
+      items.push({ key: 'platSwivel', name: `${M.WALL_UNIT_PARTS.swivel.name}（施工平台）`, spec: M.WALL_UNIT_PARTS.swivel.spec, qty: pl.posts * PF.rail.n, unit: '個', note: `每支立桿 ${PF.rail.n} 個，固定立桿與扶手` });
     }
     if (L.wall) {
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿牆）', spec: `長 ${Math.round(m.inp.D * 1000)} mm（＝牆厚）`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），兩端錐形止水塞，拆模後螺桿抽出回收` });
