@@ -202,6 +202,8 @@ console.log('auto tie length tests passed');
 { const M = require('../core/materials.js');
   assert.deepStrictEqual(M.stdCombo(7320, [2400, 3000]), { 2400: 2, 3000: 1 });
   const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }), it = A.bom(w, 1).items;
-  const rails = it.filter((x) => /^platRail-/.test(x.key)).reduce((a, x) => a + (+x.key.slice(9)) * x.qty, 0);
-  assert.ok(rails >= 2 * 7320 - 200); }
+  const q = (k) => (it.find((x) => x.key === k) || {}).qty;
+  assert.ok(q('platRail-2400') === 6 && q('platPlank-2420') === 9 && !q('platRail-3000')); // 系統模：每單元（2.44）每側 L2400 ×2、2420 ×3
+  const w2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '3.05+3.05' }), it2 = A.bom(w2, 1).items;
+  assert.ok((it2.find((x) => x.key === 'platRail-3000') || {}).qty === 4); }
 console.log('platform std length tests passed');

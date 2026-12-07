@@ -594,9 +594,8 @@
     const perLv = m.isWall ? L.priX.length * sides : faces * PF.colPerFace;
     // 每段（牆：每單元每側；柱：每面）：立桿 = 托架數（每支托架 1 支，至少 2 支）、扶手 ×2、萬向活扣 = 立桿 × 扶手數、踏板 ×3
     const uList = m.isWall ? (L.units || [{ w: Math.round(L.Bf || inp.B * 1000), n: L.priX.length }]) : [];
-    // 扶手、踏板沿每側（柱：每面）連續串接，以制式長度組合覆蓋全長（同行動版）
-    const sideLen = uList.reduce((a, u) => a + u.w, 0);
-    const segLens = m.isWall ? Array(sides).fill(sideLen) : Array(faces).fill(+inp.platRail || 2400);
+    // 系統模：扶手、踏板以單元配置（每單元每側；柱每面），依單元寬選制式長度（同行動版）
+    const segLens = m.isWall ? uList.flatMap((u) => Array(sides).fill(u.w)) : Array(faces).fill(+inp.platRail || 2400);
     const segPosts = m.isWall ? uList.flatMap((u) => Array(sides).fill(Math.max(PF.post.n, u.n || 0))) : Array(faces).fill(Math.max(PF.post.n, PF.colPerFace));
     const postsLv = segPosts.reduce((a, b) => a + b, 0);
     const pMin = Math.min(...segPosts), pMax = Math.max(...segPosts), postTx = pMin === pMax ? `${pMin}` : `${pMin}～${pMax}`;
@@ -859,14 +858,15 @@
       items.push({ key: 'platPin', name: `${M.BRACE_PARTS.pin}（施工平台）`, spec: '六角插銷', qty: pl.n * PF.pins, unit: '組', note: `每支平台 ${PF.pins} 組` });
       const segTx = pl.wall ? '每單元每側每層' : '每面每層';
       items.push({ key: 'platPost', name: '鋼管（施工平台立桿）', spec: `${PF.post.spec} L${PF.post.len}`, qty: pl.posts, unit: '支', note: `${segTx} ${pl.postTx} 支（每支托架 1 支）` });
-      const railC = {}, plankC = {}, sideTx = pl.wall ? '每側每層' : '每面每層';
+      const railC = {}, plankC = {}, sideTx = pl.wall ? '每單元每側每層' : '每面每層';
       pl.segLens.forEach((len) => {
         Object.entries(M.stdCombo(len, PF.rail.lens)).forEach(([l, k]) => { if (k) railC[l] = (railC[l] || 0) + k * nz; });
         Object.entries(M.stdCombo(len, PF.plank.lens)).forEach(([l, k]) => { if (k) plankC[l] = (plankC[l] || 0) + k * nz; });
       });
-      const lenTx = pl.wall ? `全長 ${Math.round(pl.segLens[0])}` : `長 ${Math.round(pl.segLens[0])}（手動）`;
-      Object.entries(railC).forEach(([l, k]) => items.push({ key: `platRail-${l}`, name: '鋼管（施工平台扶手）', spec: `${PF.rail.spec} L${l}`, qty: k * PF.rail.n, unit: '支', note: `${sideTx} ${PF.rail.n} 排，${lenTx} 以制式長度串接` }));
-      Object.entries(plankC).forEach(([l, k]) => items.push({ key: `platPlank-${l}`, name: '踏板（施工平台）', spec: `${PF.plank.w}×${l}×${PF.plank.t}t`, qty: k * PF.plank.n, unit: '片', note: `${sideTx} ${PF.plank.n} 排，${lenTx} 以制式長度串接` }));
+      const ws = [...new Set(pl.segLens.map(Math.round))];
+      const lenTx = pl.wall ? `依單元寬 ${ws.join('／')} 配制式長度` : `長 ${ws[0]}（手動）以制式長度配置`;
+      Object.entries(railC).forEach(([l, k]) => items.push({ key: `platRail-${l}`, name: '鋼管（施工平台扶手）', spec: `${PF.rail.spec} L${l}`, qty: k * PF.rail.n, unit: '支', note: `${sideTx} ${PF.rail.n} 排，${lenTx}` }));
+      Object.entries(plankC).forEach(([l, k]) => items.push({ key: `platPlank-${l}`, name: '踏板（施工平台）', spec: `${PF.plank.w}×${l}×${PF.plank.t}t`, qty: k * PF.plank.n, unit: '片', note: `${sideTx} ${PF.plank.n} 排，${lenTx}` }));
       items.push({ key: 'platSwivel', name: `${M.WALL_UNIT_PARTS.swivel.name}（施工平台）`, spec: M.WALL_UNIT_PARTS.swivel.spec, qty: pl.posts * PF.rail.n, unit: '個', note: `每支立桿 ${PF.rail.n} 個，固定立桿與扶手` });
     }
     if (L.oneSide) {
