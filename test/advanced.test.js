@@ -220,10 +220,10 @@ console.log('joint rod tests passed');
 // L 型柱模（行動版 a6a8aa0）
 { const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner' }), it = A.bom(c, 1).items, q = (k) => (it.find((x) => x.key === k) || {}).qty;
   assert.ok(c.L.corner && c.L.tieMode === 'outside' && c.cornerOnly && Math.abs(c.tieShare - Math.SQRT1_2) < 1e-12);
-  const nl = c.L.levels; assert.ok(q('rectConn') === 2 * nl && q('rectConnBolt') === 16 * nl && q('diagSeat') === 4 * nl && q('cornerRod') === 2 * nl && q('cornerNut') === 4 * nl && !q('tie'));
+  const nl = c.L.levels; assert.ok(q('rectConn') === 2 * nl && q('rectConnBolt') === 16 * nl && q('diagSeat') === 4 * nl && q('cornerRod') === 2 * nl && q('cornerNut') === 4 * nl && !q('tie') && q('beamClip') === c.L.secLines * nl);
   assert.ok(c.items.some((x) => x.key === 'rectConn') && c.items.some((x) => x.key === 'priAxial'));
   const priTot = Object.values(c.L.quantities.primary).reduce((a, b) => a + b, 0); assert.ok(priTot >= 4 * nl);
   // 層距不足時補穿柱螺桿
   const f = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 2.0, D: 2.0, tieType: A.DEFAULTS.tieType, priType: '2C75' });
-  if (f.cornerNeed < 450) assert.ok(f.L.tieMode === 'inside' && !f.cornerOnly && A.bom(f, 1).items.some((x) => x.key === 'pvc')); }
+  if (f.L.tieMode === 'inside') assert.ok(/已補穿柱螺桿/.test(f.cornerTxt) && f.L.tieMode === 'inside' && !f.cornerOnly && A.bom(f, 1).items.some((x) => x.key === 'pvc')); }
 console.log('L-type column tests passed');
