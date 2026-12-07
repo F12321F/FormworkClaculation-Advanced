@@ -90,7 +90,7 @@
     $('unitSet').hidden = !isWall; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
     $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall || one; $('braceSpRow').hidden = !isWall;
-    $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
+    $('s3Row').hidden = !(isWall || inp.tieMode !== 'outside');
     $('botLabel').textContent = isWall ? '最下一支螺桿距模板底 (mm)' : '最下一支水平蜂巢鋼距模板底 (mm)';
     $('botFigTxt').textContent = isWall ? '最下一支螺桿' : '最下一支水平蜂巢鋼';
     $('s3Label').textContent = isWall ? '螺桿最大上下間距（沿直立蜂巢鋼，底部）' : '繫桿最大水平間距';
@@ -107,6 +107,7 @@
     }
     $('errors').hidden = true;
     if (inp.s1auto) $('s1').value = model.s1max;
+    $('cornerHint').hidden = !model.corner; $('cornerHint').innerHTML = model.cornerTxt || '';
     { const L = model.L, z0 = L.wall ? L.tieZ[0] : L.priZ[0];
       $('priHint').innerHTML = `${L.wall ? '最下一支螺桿' : '最下一支水平蜂巢鋼'}：設定 ${inp.botMin || 0}～${Number.isFinite(inp.botMax) ? inp.botMax : '—'} mm，實際距模板底 <b>${Math.round(z0)}</b> mm${model.lap ? `（距預澆置面 ${Math.round(z0 - model.lap * 1000)} mm）` : ''}。`;
       $('s3Hint').hidden = !L.wall;
@@ -185,7 +186,7 @@
         ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
       <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>
         <span>${L.wall ? `上頂樑 ${L.secZ.length} 列・直立蜂巢鋼 ${L.priX.length} 支・螺桿每支 ${L.levels} 支・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm` : `主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm`}</span>
-        <span>繫桿${m.isWall ? '' : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.top ? `・${m.brace.label} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
+        <span>繫桿${m.isWall ? '' : L.corner ? (L.tieMode === 'inside' ? 'L 型＋穿柱' : 'L 型角隅斜拉') : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.top ? `・${m.brace.label} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
   }
 
   const deflTxt = (mb) => [mb.defl.abs > 0 ? `≤ ${mb.defl.abs} mm` : '', mb.defl.ratio > 0 ? (mb.defl.cant ? `2a/${mb.defl.base}` : `L/${mb.defl.ratio}`) : ''].filter(Boolean).join('、');
@@ -198,7 +199,12 @@
     h += m.res.members.map((mb) => `<tr><td>${mb.label}<br><small>${mb.tribLabel}，${mb.supportLabel}</small></td><td>${mb.sec.name}</td><td>${fmt(mb.L, 0)}</td><td>${fmt(mb.w, 2)}</td>
       <td>${cell(mb.bend, mb.rb)}</td><td>${cell(mb.shear, mb.rv)}</td><td>${fmt(mb.delta, 2)} / ${fmt(mb.deltaAllow, 2)}<small>（${deflTxt(mb)}）</small><br>${pct(mb.rd)}</td><td>${TAG[st(mb.ratio)]}</td></tr>`).join('');
     const t = m.res.tie;
-    h += `<tr><td>繫桿${t.label ? `<br><small>${t.label}</small>` : ''}</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : '½·'}p·h·b（h = ${fmt(t.trib, 0)}、b = ${fmt(t.width, 0)} mm）= ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr>`;
+    h += `<tr><td>${m.tieName}${t.label ? `<br><small>${t.label}</small>` : ''}</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : t.share < 0.6 ? '½·' : '(√2/2)·'}p·h·b（h = ${fmt(t.trib, 0)}、b = ${fmt(t.width, 0)} mm）= ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr>`;
+    if (m.cornerChk) {
+      const k = m.cornerChk;
+      h += `<tr><td>矩形連接器<br><small>L 型直角接頭</small></td><td>每面 4 組 5/8" A325，F<sub>t</sub> = ${k.Ft} MPa、A<sub>b</sub> = ${k.Ab} mm²</td><td colspan="5">螺栓拉力 R = ½·p·h·b = ${fmt(k.R, 2)} kN / 容許 4·F<sub>t</sub>·A<sub>b</sub> = ${fmt(k.Rcap, 1)} kN　${pct(k.rC)}</td><td>${TAG[st(k.rC)]}</td></tr>`;
+      if (k.rT != null) h += `<tr><td>主墊條 軸拉＋彎矩<br><small>相鄰面反力 R 為軸拉</small></td><td>T<sub>a</sub> = 0.6F<sub>y</sub>·A = 0.6 × ${k.Fy} × ${fmt(k.A, 0)} = ${fmt(k.Ta, 1)} kN</td><td colspan="5">N/T<sub>a</sub> + M/M<sub>a</sub> = ${fmt(k.rN, 3)} + ${fmt(k.rb, 3)} = ${pct(k.rT)}</td><td>${TAG[st(k.rT)]}</td></tr>`;
+    }
     const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
     if (bk) {
       const k = bk.check;
@@ -446,8 +452,8 @@
       h += `<label>繫桿<select data-field="tieType">${opt(TIE_ITEMS, inp.tieType)}</select></label>
         <label>盤帽<select data-field="nutType">${opt([['WN-92P', 'WN-92P'], ['WN-94', 'WN-94']], inp.nutType)}</select></label>
         ${inp.tieType === 'custom' ? `<label>自訂容許拉力 (kN)<input type="number" data-field="tieCap" value="${inp.tieCap || ''}" /></label>` : ''}
-        ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）']], inp.tieMode)}</select></label>`}
-        ${m.isWall || inp.tieMode === 'inside' ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
+        ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）'], ['corner', 'L 型（角隅斜拉）']], inp.tieMode)}</select></label>`}
+        ${m.corner && m.cornerTxt ? `<p class="hint">${m.cornerTxt}</p>` : ''}${m.isWall || inp.tieMode !== 'outside' ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
         ${L.tieMode === 'inside' ? `<p class="hint">穿柱螺桿距柱角：X 向 ${L.tieX.map(Math.round).join('、')}；Y 向 ${L.tieY.map(Math.round).join('、')} mm（自動避開上頂樑）。</p>` : ''}
         ${m.tieOpt ? `<p class="hint">安全荷重 = ${m.tieOpt.plate ? `min(螺桿 ${m.tieOpt.rod.toLocaleString()}, 盤帽 ${m.tieOpt.plate.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia} ${m.tieOpt.plate.safe.toLocaleString()})` : `螺桿 ${m.tieOpt.rod.toLocaleString()}`} = ${m.tieOpt.safeKgf.toLocaleString()} kgf${m.tieOpt.byNut ? '（受盤帽控制）' : ''}${m.tieOpt.swapped ? `；⚠ ${inp.nutType} 無此規格，改用 ${m.tieOpt.plate.code}` : ''}。盤帽與螺桿須同為珠牙或同為鋼筋牙。</p>` : ''}
         <p>拉力 T = ${fmt(m.res.tie.force, 2)} kN（${esc(m.res.tie.label || '最大負擔層')}），容許 ${fmt(m.tieCap, 1)} kN</p>${itemRow('tie')}

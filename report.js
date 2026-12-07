@@ -129,7 +129,7 @@
       <tr><td>撓度限制</td><td>合板 ${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；鋼材 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `≦ ${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}；懸臂以 2a/${m.deflSteel.ratio || 360} 計</td></tr>
       <tr><td>判定準則</td><td>使用率（實際 ÷ 容許）≦ ${Math.round(m.warn * 100)}% 為 OK；${Math.round(m.warn * 100)}%～100% 為 ⚠ 警示；&gt; 100% 為 NG</td></tr>
       <tr><td>主墊條配置</td><td>${m.pDist ? `依實際側壓分佈 p(z) = min(γ·深度, P<sub>max</sub>) 配置，上段間距放大（上限 ${m.s2cap} mm）；各構件取控制位置之局部壓力檢核` : `全高以 P<sub>max</sub> 均布檢核`}</td></tr>
-      ${m.isWall ? '' : `<tr><td>柱箍繫桿位置</td><td>${L.tieMode === 'inside' ? `柱內（螺桿穿柱加 PVC 套管，避開上頂樑），每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支` : '柱外（螺桿走柱外，柱箍以兩端繫桿支承）'}</td></tr>`}
+      ${m.isWall ? '' : `<tr><td>柱箍繫桿位置</td><td>${L.corner ? `L 型柱模：每層蜂巢鋼 4 支風車式排列，兩角矩形連接器（200×200，每面 4 組 5/8" A325）、兩角斜拉桿座＋角隅斜拉螺桿${L.tieMode === 'inside' ? `；另補穿柱螺桿（PVC 套管），每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支` : '，螺桿不穿柱'}` : L.tieMode === 'inside' ? `柱內（螺桿穿柱加 PVC 套管，避開上頂樑），每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支` : '柱外（螺桿走柱外，柱箍以兩端繫桿支承）'}</td></tr>`}
       <tr><td>報告編號</td><td>${esc(P.reportId || '')}</td></tr>
       <tr><td>配置方式</td><td>${bookEdits.length ? `手動修改（${bookEdits.join('、')}）` : '程式自動配置'}</td></tr></table>`
       + `<h2>三、材料性質及容許應力表</h2><table class="t"><tr><th>構件</th><th>斷面</th><th>I (cm⁴)</th><th>Z (cm³)</th><th>E (MPa)</th><th>容許值</th><th>單位重 (kg/m)</th></tr>
@@ -197,9 +197,15 @@
     mh += `<table class="t sm"><tr><th>層</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔寬度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>主墊條使用率</th><th>繫桿拉力 (kN)</th><th>判定</th></tr>${
       m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.chk.ratio * 100, 1)}%</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
     const t = res.tie;
-    mh += `<h3>&lt;5-4&gt; 繫桿</h3><div class="eq">${t.label ? `控制位置：${esc(t.label)}<br>` : ''}繫桿拉力 T = ${t.share === 1 ? '' : '½ × '}p × 負擔高度 h × 負擔寬度 b = ${t.share === 1 ? '' : '0.5 × '}${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(t.force, 2)} kN</b>（${n2(t.force * 1000 / KGF, 0)} kgf）<br>${
+    const shTx = t.share === 1 ? '' : t.share < 0.6 ? '½ × ' : '(√2/2) × ', shNum = t.share === 1 ? '' : t.share < 0.6 ? '0.5 × ' : '0.707 × ';
+    mh += `<h3>&lt;5-4&gt; ${m.tieName}</h3><div class="eq">${t.label ? `控制位置：${esc(t.label)}<br>` : ''}${m.tieName}拉力 T = ${shTx}p × 負擔高度 h × 負擔寬度 b = ${shNum}${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(t.force, 2)} kN</b>（${n2(t.force * 1000 / KGF, 0)} kgf）<br>${
       t.capacity ? `容許拉力 Ta = ${tie ? `${tie.plate ? `min(螺桿 ${tie.rod.toLocaleString()}, 盤帽 ${tie.plate.code} ${tie.plate.safe.toLocaleString()})` : `螺桿 ${tie.rod.toLocaleString()}`} = ${tie.safeKgf.toLocaleString()} kgf = ` : ''}${n2(t.capacity, 2)} kN${tie && tie.byNut ? '（受盤帽控制）' : ''} ⇒ T / Ta = ${n2(t.ratio, 3)}　${ST[A.statusOf(t.ratio, m.warn)]}` : '未輸入容許拉力，不檢核'}</div>`;
-    if (!m.isWall) mh += L.tieMode === 'inside' ? `<p>柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（PVC 套管），每支負擔寬度 b = ${n2(t.width, 0)} mm。</p>` : `<p>柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。</p>`;
+    if (m.cornerChk) {
+      const k = m.cornerChk;
+      mh += `<p>L 型柱模：蜂巢鋼以相鄰面蜂巢鋼中心為支點之單跨簡支梁檢核（跨距 ${n2(L.s3act, 0)} mm）；角隅斜拉螺桿拉力 = 相鄰兩面端部反力之合力 = √2 × ½·p·h·b；矩形連接器螺栓受拉 R = ½·p·h·b；蜂巢鋼另以相鄰面反力為軸拉，與彎矩組合檢核。</p>`
+        + `<div class="eq">矩形連接器：R = ½ × ${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(k.R, 2)} kN</b>；容許 = 4 × F<sub>t</sub> × A<sub>b</sub> = 4 × ${k.Ft} × ${k.Ab} ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ R / Ra = ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
+        + (k.rT != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = 0.6 × ${k.Fy} × ${n2(k.A, 0)} ÷ 1000 = ${n2(k.Ta, 1)} kN；N / T<sub>a</sub> + M / M<sub>a</sub> = ${n2(k.rN, 3)} + ${n2(k.rb, 3)} = ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '');
+    } else if (!m.isWall) mh += L.tieMode === 'inside' ? `<p>柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（PVC 套管），每支負擔寬度 b = ${n2(t.width, 0)} mm。</p>` : `<p>柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。</p>`;
     const cm = mem('cantilever');
     mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂</h3><p>模板上下端最外層主墊條以外之次墊條以懸臂檢核（M = w·a²/2、V = w·a、δ = w·a⁴/8EI ≦ 2a/${m.deflSteel.ratio || 360}）。底部懸臂 a = ${n2(L.bottomGap, 0)} mm（p = ${n2(m.cantBot.p, 2)} kN/m²，使用率 ${n2(m.cantBot.ratio * 100, 1)}%），頂部懸臂 a = ${n2(L.topGap, 0)} mm（p = ${n2(m.cantTop.p, 2)} kN/m²，使用率 ${n2(m.cantTop.ratio * 100, 1)}%）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者檢核：</p>`
       + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');

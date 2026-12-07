@@ -28,7 +28,7 @@
       ['Cw', rd(r.Cw, 3)], ['Cc', r.Cc], ['ACI 公式值 (kPa)', r.formula == null ? '採液壓' : rd(r.formula)], ['下限 30Cw (kPa)', rd(r.minP)], ['液壓 ρgh (kPa)', rd(r.hydro)],
       ['載重係數', m.factor], ['設計側壓力 Pmax (kPa)', rd(m.pd)], ['設計側壓力 (tf/m²)', rd(m.pd / 9.80665, 3)], ['hc (m)', rd(r.hc)], [],
       ['主墊條配置', m.pDist ? `依實際側壓分佈（上限 ${m.s2cap} mm）` : '全高 Pmax'],
-      ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
+      ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.corner ? (L.tieMode === 'inside' ? 'L 型（角隅斜拉＋補穿柱螺桿）' : 'L 型（角隅斜拉，螺桿不穿柱）') : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
       [m.isWall ? '牆模斜撐' : '柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}${m.isWall ? '（單側）' : ''}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端${m.isWall ? `距底 ${Math.round(m.brace.z)}` : `第 ${m.brace.level + 1} 層`}（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
       ['斜撐設計風壓 (kPa) / Fy (MPa)', m.brace ? `${inp.braceWind} / ${inp.braceFy}` : ''],
       ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，等級 ${inp.plyGrade}`],
@@ -46,8 +46,9 @@
       rd(mb.bend.act, 3), rd(mb.bend.allow, 3), mb.bend.unit, rd(mb.rb * 100, 1), rd(mb.shear.act, 4), rd(mb.shear.allow, 4), mb.shear.unit, rd(mb.rv * 100, 1),
       rd(mb.delta, 3), rd(mb.deltaAllow, 2), rd(mb.rd * 100, 1), rd(mb.ratio * 100, 1), ST[A.statusOf(mb.ratio, m.warn)]]));
     const t = res.tie;
-    chk.push(['繫桿', m.tieOpt ? m.tieOpt.label : '自訂', '', t.label || '', '', '', rd(t.force, 2), t.capacity ? rd(t.capacity, 2) : '', 'kN', t.capacity ? rd(t.ratio * 100, 1) : '',
+    chk.push([m.tieName || '繫桿', m.tieOpt ? m.tieOpt.label : '自訂', '', t.label || '', '', '', rd(t.force, 2), t.capacity ? rd(t.capacity, 2) : '', 'kN', t.capacity ? rd(t.ratio * 100, 1) : '',
       '', '', '', '', '', '', '', t.capacity ? rd(t.ratio * 100, 1) : '', t.capacity ? ST[A.statusOf(t.ratio, m.warn)] : '未檢核']);
+    if (m.cornerChk) { const k = m.cornerChk; chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = ½·p·h·b', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]); if (k.rT != null) chk.push(['主墊條 軸拉＋彎矩', m.primary.name, '', `Ta = 0.6FyA = ${rd(k.Ta, 1)} kN`, '', '', rd(k.rN, 3), rd(k.rb, 3), 'N/Ta、M/Ma', '', '', '', '', '', '', '', '', rd(k.rT * 100, 1), ST[A.statusOf(k.rT, m.warn)]]); }
     const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
     if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `風壓 ${bk.check.wind} kPa，Hb = ${rd(bk.check.Hb, 2)} kN`, rd(bk.len, 0), '',
       rd(bk.check.P, 2), rd(bk.check.Pa, 2), 'kN', rd(bk.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(bk.check.ratio * 100, 1), ST[A.statusOf(bk.check.ratio, m.warn)]]);

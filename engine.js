@@ -49,7 +49,8 @@
     const pd = r.pmax * factor;
     const q = pd / 1000;
     const coef = D.SUPPORT[inp.support] || D.SUPPORT.continuous;
-    const inside = !isWall && inp.tieMode === 'inside';
+    const corner = !isWall && inp.tieMode === 'corner'; // L 型柱模（角隅斜拉＋矩形連接器，同行動版 a6a8aa0）
+    let inside = !isWall && inp.tieMode === 'inside';
     let coefPri = isWall ? coef : D.SUPPORT.simple;
     const deflPly = { ratio: inp.plyDeflRatio || 0, abs: inp.plyDeflAbs || 0 };
     const deflSteel = { ratio: inp.stDeflRatio || 0, abs: inp.stDeflAbs || 0 };
@@ -61,7 +62,8 @@
     const tieBase = M.TIE_RODS.find((x) => x.key === inp.tieType) || null;
     const tieOpt = tieBase ? M.tieWith(tieBase, inp.nutType || 'WN-92P') : null;
     const tieCap = tieOpt ? tieOpt.safeKN : (inp.tieCap || 0);
-    const tieShare = isWall || inside ? 1 : 0.5;
+    // 柱外對拉：每支螺桿負擔柱箍一端反力（½·w·L）；L 型角隅斜拉：相鄰兩面反力合成 √2·½·w·L
+    let tieShare = isWall || inside ? 1 : corner ? Math.SQRT1_2 : 0.5;
 
     const t = +inp.plyThk;
     const orient = inp.plyOrient;
@@ -90,7 +92,7 @@
       element: inp.element, B: inp.B * 1000, D: inp.D * 1000, H: Hmm,
       sheet: size, orient, tPly: t, dSec: secondary.depth, dPri: primary.depth, wPri: primary.width,
       s1max, s3max: inp.s3 || 1200, botMin: inp.botMin || 0, botMax: inp.botMax || Infinity,
-      secLengths: secondary.lengths || null, priLengths: primary.lengths || null, tieMode: inside ? 'inside' : 'outside',
+      secLengths: secondary.lengths || null, priLengths: primary.lengths || null, tieMode: inside ? 'inside' : 'outside', corner,
       stiffeners: primary.lengths ? M.BASEBEAM_STIFFENERS : null, stiffT: M.BASEBEAM_SLOT.stiffT, slotMargin: M.BASEBEAM_SLOT.margin, tieDia: tieOpt ? tieOpt.dia : 17,
     };
     // 牆模：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列（與行動版相同）
@@ -135,7 +137,19 @@
         return { bot: floor10(bot), top: floor10(a) };
       };
     }
-    const L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600, aMax: 500 });
+    let L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600, aMax: 500 });
+    // L 型：先不穿柱；底部側壓下主墊條層距須 < 450 才夠時（蜂巢鋼或角隅螺桿不足），補穿柱螺桿（間距 ≤ s₃）
+    const CORNER_S2MIN = 450;
+    let cornerTxt = '', cornerNeed = null;
+    if (corner) {
+      const w0 = pd / 1000;
+      cornerNeed = Math.min((D.maxLoad(primary, L1.s3act, D.SUPPORT.simple, deflSteel) * warn) / w0, tieCap > 0 ? (warn * tieCap * 1000) / (tieShare * w0 * L1.s3act) : Infinity);
+      if (cornerNeed < CORNER_S2MIN) {
+        inside = true; tieShare = 1; base.tieMode = 'inside';
+        L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600, aMax: 500 });
+        cornerTxt = `L 型角隅斜拉需主墊條層距 ≤ ${Math.floor(cornerNeed)} mm（< ${CORNER_S2MIN}），已補穿柱螺桿（間距 ≤ s₃），角隅斜拉與矩形連接器照常配置。`;
+      } else cornerTxt = `L 型：螺桿不穿柱，底部容許主墊條層距約 ${Math.floor(cornerNeed)} mm（≥ ${CORNER_S2MIN}，不需穿柱螺桿）。`;
+    }
     if (L1.splicesPerBeam > 0 && primary.maker) primary = M.steelSection(priOpt, { steel, joint: true });
     if (inside) coefPri = (L1.tieX.length > 2 || L1.tieY.length > 2) ? coef : D.SUPPORT.simple;
     const s3 = isWall ? s3in : L1.s3act, tieW = isWall ? s3in : inside ? L1.tieWidth : L1.s3act, s1a = L1.s1act;
@@ -176,11 +190,15 @@
         tieCap > 0 ? (tieShare * cs.tie.q / 1000 * cs.tie.trib * tieWd / 1000) / tieCap : 0,
         cs.priCantilever ? D.checkBeam(cs.priCantilever.q / 1000 * cs.primary.trib, cs.priCantilever.L, primary, D.SUPPORT.cantilever, D.cantDefl(deflSteel)).ratio : 0,
       ];
+      if (corner && !inside && primary.A > 0) { // L 型：蜂巢鋼軸拉＋彎矩、矩形連接器螺栓
+        const R = (0.5 * cs.tie.q / 1000 * cs.tie.trib * tieW) / 1000;
+        rs.push(rs[2] + R / (0.6 * (primary.Fy || 245) * primary.A / 1000), R / (4 * 303 * 198 / 1000));
+      }
       if (isWall || !inp.s2auto || Math.max(...rs) <= warn + 0.005) break;
       shrink *= 0.96;
     }
     return {
-      ok: true, limAt: base.limAt || null, s3in, inp, isWall, inside, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
+      ok: true, limAt: base.limAt || null, s3in, inp, isWall, inside, corner, cornerTxt, cornerNeed, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
       tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
       s1max, s2max, aMax: aBot, aBot, aTop, lim, base, L, unitInfo,
     };
@@ -319,8 +337,9 @@
     const secCount = {};
     s.pieces.forEach((l) => { secCount[l] = (secCount[l] || 0) + L.secLines; });
     const priCount = {};
-    L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels * L.beamsPerLevel; });
-    L.splices = L.splicesPerBeam * L.beamsPerLevel * L.levels;
+    if (L.corner) L.corner.beams.forEach((b) => b.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels; }));
+    else L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels * L.beamsPerLevel; });
+    L.splices = L.corner ? L.corner.beams.reduce((a, b) => a + b.pieces.length - 1, 0) * L.levels : L.splicesPerBeam * L.beamsPerLevel * L.levels;
     L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: L.tiesPerLevel * L.levels };
     // 搭接段內之主墊條（供圖面標示）
     L.secJointZ = z.filter((zz) => s.laps.some((lp) => zz >= lp.z0 && zz <= lp.z1));
@@ -399,7 +418,19 @@
       key: mb.key, label: mb.label, ratio: mb.ratio, status: st(mb.ratio),
       ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
     }));
-    if (res.tie.capacity) items.push({ key: 'tie', label: '繫桿', ratio: res.tie.ratio, status: st(res.tie.ratio), ctrl: '拉力' });
+    m.cornerOnly = !!(L.corner && L.tieMode !== 'inside');
+    m.tieName = m.cornerOnly ? '角隅斜拉螺桿' : '繫桿';
+    if (res.tie.capacity) items.push({ key: 'tie', label: m.tieName, ratio: res.tie.ratio, status: st(res.tie.ratio), ctrl: '拉力' });
+    // L 型柱模：柱箍端部反力 R = ½·p·h·b 由矩形連接器螺栓（每面 4 組 5/8" A325）受拉；蜂巢鋼另承受相鄰面反力之軸拉＋彎矩（同行動版）
+    m.cornerChk = null;
+    if (m.cornerOnly) {
+      const t = res.tie, R = (0.5 * t.force) / t.share, Ft = 303, Ab = 198, Rcap = (4 * Ft * Ab) / 1000;
+      const pm = res.members.find((x) => x.key === 'primary'), Fy = m.primary.Fy || 245, A = m.primary.A || 0;
+      const Ta = A > 0 ? (0.6 * Fy * A) / 1000 : 0, rN = Ta > 0 ? R / Ta : 0;
+      m.cornerChk = { R, Ft, Ab, Rcap, rC: R / Rcap, Fy, A, Ta, rN, rb: pm ? pm.rb : 0, rT: pm && Ta > 0 ? rN + pm.rb : null };
+      items.push({ key: 'rectConn', label: '矩形連接器', ratio: m.cornerChk.rC, status: st(m.cornerChk.rC), ctrl: '螺栓拉力' });
+      if (m.cornerChk.rT != null) items.push({ key: 'priAxial', label: '主墊條軸拉＋彎矩', ratio: m.cornerChk.rT, status: st(m.cornerChk.rT), ctrl: '組合' });
+    }
     m.items = items;
 
     // 配置規則檢核
@@ -892,9 +923,21 @@
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿柱）', spec: `長 ${Math.round(m.inp.B * 1000)}／${Math.round(m.inp.D * 1000)} mm`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），含錐形止水塞` });
     }
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
-    items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
     const plate = m.tieOpt && m.tieOpt.plate;
-    items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * (L.oneSide ? 1 : 2), unit: '個', note: `${L.oneSide ? '每支螺桿外端 1' : '每支螺桿兩端各 1'}${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
+    if (L.quantities.ties > 0) {
+      items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
+      items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * (L.oneSide ? 1 : 2), unit: '個', note: `${L.oneSide ? '每支螺桿外端 1' : '每支螺桿兩端各 1'}${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
+    }
+    // L 型柱模：矩形連接器、斜拉桿座、角隅斜拉螺桿＋盤帽（同行動版）
+    if (L.corner) {
+      const K = L.corner, nl = L.levels, nutName = plate ? `盤帽 ${plate.code}` : '盤帽';
+      items.push({ key: 'rectConn', name: '矩形連接器', spec: '200×200（蜂巢鋼直角轉向）', qty: K.connectors * nl, unit: '個', note: `每層 ${K.connectors} 個（2 組 L 之直角）` });
+      items.push({ key: 'rectConnBolt', name: '矩形連接器螺栓', spec: M.BASEBEAM_SPLICE.spec, qty: K.bolts * nl, unit: '組', note: '每個連接器每面 4 組' });
+      items.push({ key: 'diagSeat', name: '斜拉桿座', spec: '扁方管 75×45×Ø21', qty: K.seats * nl, unit: '個', note: `每層 ${K.seats} 個（斜拉角每角 2 個）` });
+      items.push({ key: 'diagSeatPin', name: '六角頭插銷組（斜拉桿座）', spec: '六角插銷', qty: K.pins * nl, unit: '組', note: '每個斜拉桿座 1 組' });
+      items.push({ key: 'cornerRod', name: `角隅斜拉螺桿${m.tieOpt ? ` ${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '（五分）'}`, spec: `長約 ${K.rodLen} mm`, qty: K.rods * nl, unit: '支', note: `每層 ${K.rods} 支，對穿兩個斜拉桿座` });
+      items.push({ key: 'cornerNut', name: `${nutName}（角隅斜拉）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配螺桿', qty: K.nuts * nl, unit: '個', note: '每支斜拉螺桿兩端各 1' });
+    }
     // 單元續接螺桿＋盤帽（系統模相鄰單元交界，同行動版）
     if (L.quantities.jointRods) {
       const jr = L.quantities.jointRods, nJ = Object.values(jr).reduce((a, b) => a + b, 0), nutName = plate ? `盤帽 ${plate.code}` : '盤帽';
