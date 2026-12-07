@@ -23,7 +23,7 @@
       ['系統模板結構計算 — 設計條件'], [],
       ['工程名稱', P.name], ['副標題', P.sub], ['業主', P.client], ['設計單位', P.designer], ['構件', `${el} ${P.item || ''}`.trim()],
       ['數量（座）', P.qty], ['日期', P.date], ['版次', P.rev], ['計算／校核／核准', [P.calc, P.check, P.approve].join(' / ')], ['報告編號', P.reportId || ''], [],
-      ['結構尺寸 B (m)', inp.B], [m.isWall ? '牆厚 (m)' : '柱深 D (m)', inp.D], ['全高度 (m)', inp.htotal], ['預澆置高度 (m)', inp.prepour], ['淨澆置高度 h (m)', rd(m.h)],
+      ['結構尺寸 B (m)', inp.B], [m.isWall ? '牆厚 (m)' : '柱深 D (m)', inp.D], ['全高度 (m)', inp.htotal], ['預澆置高度 (m)', inp.prepour], ['淨澆置高度 h (m)', rd(m.h)], ['模板下搭預澆置段 (m)', rd(m.lap)], ['模板頂高出混凝土頂 (m)', rd(m.free)], ['模板高 (m)', rd(m.hForm)],
       ['澆置速率 R (m/h)', inp.rate], ['溫度 T (°C)', inp.temp], ['混凝土密度 (kg/m³)', inp.density], ['水泥／摻料', C.CHEMISTRY[inp.chemistry].label],
       ['Cw', rd(r.Cw, 3)], ['Cc', r.Cc], ['ACI 公式值 (kPa)', r.formula == null ? '採液壓' : rd(r.formula)], ['下限 30Cw (kPa)', rd(r.minP)], ['液壓 ρgh (kPa)', rd(r.hydro)],
       ['載重係數', m.factor], ['設計側壓力 Pmax (kPa)', rd(m.pd)], ['設計側壓力 (tf/m²)', rd(m.pd / 9.80665, 3)], ['hc (m)', rd(r.hc)], [],

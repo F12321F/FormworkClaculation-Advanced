@@ -19,7 +19,7 @@
 
   /** 預設輸入（與行動版相同） */
   const DEFAULTS = {
-    element: 'column', B: 1.3, D: 1.3, htotal: 8.5, prepour: 0.2,
+    element: 'column', B: 1.3, D: 1.3, htotal: 8.5, prepour: 0.2, prelap: 0, freeboard: 0,
     rate: 2.0, temp: 25, density: 2400, chemistry: 'plain', hydro: false, factor: 1.0,
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'A', plyTerm: 'short',
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
@@ -32,10 +32,13 @@
   /** 依輸入求自動配置（與行動版 app.js renderDesign 相同流程） */
   function autoDesign(inp) {
     const isWall = inp.element === 'wall';
-    const h = inp.htotal - (inp.prepour || 0);
+    const free = Math.max(0, inp.freeboard || 0);
+    const lap = Math.min(inp.prepour || 0, Math.max(0, inp.prelap || 0)); // 模板往下搭接預澆置段（不超過預澆置高度）
+    const h = inp.htotal - (inp.prepour || 0) - free;
     const errors = [];
     if (!(inp.B > 0) || !(inp.D > 0)) errors.push('結構尺寸須大於 0');
-    if (!(h > 0)) errors.push('淨澆置高度須大於 0（全高度須大於預澆置高度）');
+    if (!(h > 0)) errors.push('淨澆置高度須大於 0（全高度須大於預澆置高度＋模板頂高出）');
+    if ((inp.prelap || 0) > (inp.prepour || 0) + 1e-9) errors.push('模板下搭不可大於預澆置高度');
     if (errors.length) return { ok: false, errors };
     const r = C.lateralPressure({
       element: inp.element, height: h, rate: inp.rate, temp: inp.temp, density: inp.density,
@@ -75,9 +78,11 @@
     let s1max = inp.s1auto ? floor10(D.maxSpan(plywood, (q * plywood.b) / warn, coef, deflPly)) : inp.s1;
     s1max = Math.max(50, s1max || 0);
     // 實際側壓分佈 p(z)（kPa，z 距模板底 mm）：自頂部依液壓增加至 Pmax（與行動版相同）
-    const Hmm = Math.round(h * 1000);
+    // 模板高 = 淨澆置高度 + 頂高出 + 下搭；z 自模板底起算，混凝土頂在 z = 下搭 + h
+    const Hmm = Math.round((h + free + lap) * 1000);
+    const zTop = Math.round((lap + h) * 1000);
     const pDist = inp.pDist !== false;
-    const pz = (z) => (pDist ? Math.min(r.gamma * Math.max(0, Hmm - z) / 1000, r.pmax) : r.pmax) * factor;
+    const pz = (z) => (pDist ? Math.min(r.gamma * Math.max(0, zTop - z) / 1000, r.pmax) : r.pmax) * factor;
     const s2cap = inp.s2cap || 2000;
     const aCant = (pk, s1) => D.maxSpan(secondary, (pk / 1000 * s1) / warn, D.SUPPORT.cantilever, D.cantDefl(deflSteel));
     const base = {
@@ -170,7 +175,7 @@
       shrink *= 0.96;
     }
     return {
-      ok: true, inp, isWall, inside, h, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
+      ok: true, inp, isWall, inside, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
       tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
       s1max, s2max, aMax: aBot, aBot, aTop, lim, base, L, unitInfo,
     };
@@ -440,7 +445,7 @@
     const ratio = Math.min(0.95, Math.max(0.3, (inp.braceHt || 67) / 100));
     const AD = M.BB_ADJUSTER, BBL = M.SUCOOT.BaseBeam.lengths, base = 100;
     const range = (ty) => (ty === 'bb' ? [BBL[0] + 2 * AD.min, 3 * BBL[BBL.length - 1] + 2 * AD.max] : [M.BRACES[0].min, M.BRACES[M.BRACES.length - 1].max]);
-    const pre = Math.round((inp.prepour || 0) * 1000);
+    const pre = Math.round(((inp.prepour || 0) - Math.min(inp.prepour || 0, Math.max(0, inp.prelap || 0))) * 1000); // 模板底距地面
     const zTarget = ratio * L.H;
     // 牆：上端取直立蜂巢鋼 Ø21 插銷孔（每 150 mm，避開加勁板／封板）
     const zs = m.isWall ? (L.pinZ && L.pinZ.length ? L.pinZ.filter((z) => z >= 300 && z <= L.H - 150) : Array.from({ length: Math.max(0, Math.floor((L.H - 150) / 100) - 2) }, (_, k) => (k + 3) * 100)) : L.priZ;

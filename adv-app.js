@@ -38,7 +38,7 @@
   const num = (id) => parseFloat($(id).value);
   function readInputs() {
     return {
-      element: elementType(), B: num('B'), D: num('D'), htotal: num('htotal'), prepour: num('prepour') || 0,
+      element: elementType(), B: num('B'), D: num('D'), htotal: num('htotal'), prepour: num('prepour') || 0, prelap: num('prelap') || 0, freeboard: num('freeboard') || 0,
       rate: num('rate'), temp: num('temp'), density: num('density'), chemistry: $('chemistry').value, hydro: $('hydro').checked,
       factor: num('factor') || 1, plySize: $('plySize').value, plyThk: +$('plyThk').value, plyOrient: $('plyOrient').value,
       plyGrade: $('plyGrade').value, plyTerm: $('plyTerm').value, secType: $('secType').value, secThk: num('secThk'),
@@ -92,7 +92,7 @@
     $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
     $('tieCapRow').hidden = inp.tieType !== 'custom';
     $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
-    $('hnet').textContent = fmt(inp.htotal - inp.prepour, 2);
+    { const fr = Math.max(0, inp.freeboard), lp = Math.min(inp.prepour, Math.max(0, inp.prelap)), hn = inp.htotal - inp.prepour - fr; $('hnet').textContent = fmt(hn, 2); $('hform').textContent = fmt(hn + fr + lp, 2); }
     document.querySelectorAll('.wp').forEach((e) => { e.textContent = Math.round(Math.min(100, Math.max(50, inp.warnPct))); });
     model = A.solve(inp, ov);
     if (!model.ok) {
@@ -167,7 +167,7 @@
     const ng = m.rules.filter((r) => r.status !== 'ok');
     $('summary').innerHTML = `
       <div class="sum-status ${m.overall}">${OVERALL[m.overall]}${m.manual ? '<small>（手動配置）</small>' : ''}</div>
-      <div class="sum-p">P<sub>max</sub> = <b>${fmt(m.pd, 1)}</b> kPa（${fmt(m.pd / 9.80665, 2)} tf/m²），hc = ${fmt(m.r.hc, 2)} m　${m.pDist ? '依實際側壓分佈配置、各構件取控制位置局部壓力檢核' : '全高以 P<sub>max</sub> 檢核'}</div>
+      <div class="sum-p">P<sub>max</sub> = <b>${fmt(m.pd / 9.80665, 2)}</b> ton/m² <small>（${fmt(m.pd, 1)} kN/m²＝kPa）</small>，hc = ${fmt(m.r.hc, 2)} m　${m.pDist ? '依實際側壓分佈配置、各構件取控制位置局部壓力檢核' : '全高以 P<sub>max</sub> 檢核'}</div>
       <div class="chips">${m.items.map((x) => `<span class="chip ${x.status}" data-focus="${x.key}">${x.label} ${fmt(x.ratio * 100, 0)}%<small>${x.ctrl}</small></span>`).join('')}
         ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
       <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>

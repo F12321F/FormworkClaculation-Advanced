@@ -34,7 +34,7 @@
     const inp = m.inp;
     return {
       isWall: m.isWall, B: (swap ? inp.D : inp.B) * 1000, D: (swap ? inp.B : inp.D) * 1000,
-      prePour: Math.round(inp.prepour * 1000), Htotal: inp.htotal * 1000,
+      prePour: Math.round((inp.prepour - Math.min(inp.prepour, Math.max(0, inp.prelap || 0))) * 1000), Htotal: inp.htotal * 1000,
       tPly: m.t, dSec: m.secondary.depth, dPri: m.primary.depth, wPri: m.primary.width, names: names(m),
       brace: !noBrace && m.brace && m.brace.top ? { ...m.brace } : null,
       plat: m.plat && m.plat.z.length ? m.plat : null,

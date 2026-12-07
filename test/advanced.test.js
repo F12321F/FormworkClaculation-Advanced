@@ -161,3 +161,9 @@ assert.strictEqual(A.bom(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3,
 assert.strictEqual(w0.L.diagPairs, w0.L.pipeZ.length - 1);
 
 console.log('advanced engine tests passed');
+// 模板下搭預澆置段／模板頂高出（行動版 097f7e5）
+{ const m2 = A.solve({ ...A.DEFAULTS, htotal: 4.55, prepour: 0.2, prelap: 0.15, freeboard: 0.2 });
+  assert.ok(Math.abs(m2.h - 4.15) < 1e-9 && m2.L.H === 4500 && Math.abs(m2.hForm - 4.5) < 1e-9);
+  assert.strictEqual(m2.pz(4500), 0); assert.ok(m2.pz(4300) === 0 && m2.pz(4200) > 0);
+  assert.ok(!A.autoDesign({ ...A.DEFAULTS, prepour: 0.1, prelap: 0.2 }).ok); }
+console.log('prelap/freeboard tests passed');

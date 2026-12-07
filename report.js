@@ -117,7 +117,7 @@
       <tr><td>工程名稱</td><td>${esc(P.name || '-')}</td></tr><tr><td>業主</td><td>${esc(P.client || '-')}</td></tr>
       <tr><td>構件</td><td>${elName}${P.item ? ` ${esc(P.item)}` : ''}，共 ${P.qty} 座</td></tr>
       <tr><td>結構尺寸</td><td>${dimTxt}</td></tr>
-      <tr><td>預澆置高度 / 淨澆置高度 h</td><td>${n2(inp.prepour)} m / ${n2(m.h)} m</td></tr>
+      <tr><td>預澆置高度 / 淨澆置高度 h</td><td>${n2(inp.prepour)} m / ${n2(m.h)} m</td></tr>${m.lap || m.free ? `<tr><td>模板下搭預澆置段 / 模板頂高出混凝土頂</td><td>${n2(m.lap)} m / ${n2(m.free)} m（模板高 ${n2(m.hForm)} m）</td></tr>` : ''}
       <tr><td>澆置速率 R / 溫度 T</td><td>${n2(inp.rate, 1)} m/h / ${n2(inp.temp, 0)} °C</td></tr>
       <tr><td>混凝土密度 / 單位重 γ</td><td>${n2(inp.density, 0)} kg/m³ / ${n2(r.gamma, 2)} kN/m³</td></tr>
       <tr><td>水泥／摻料（化學係數 Cc）</td><td>${esc(chem.label)}（Cc = ${chem.cc}）${inp.hydro ? '；採全液壓' : ''}</td></tr>
