@@ -97,11 +97,11 @@ assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 2440]);
 assert.ok(w0.plat && w0.plat.z.length === 1 && w0.plat.n === w0.L.priX.length);
 assert.strictEqual(m.plat, null);
 { const c2 = A.solve({ ...A.DEFAULTS, platLv: '2' }); { const it2 = A.bom(c2, 1).items, q = (k) => (it2.find((x) => x.key === k) || {}).qty; assert.ok(c2.plat.z.length === 1 && c2.plat.warn.some((w) => /只能設 1 層/.test(w)) && c2.rules.some((r) => r.key === 'plat0' && r.status === 'warn')); // 預設柱：第 2 層與斜撐衝突或層距不足（同行動版 36e94ce）
-  assert.ok(c2.plat.n === 8 && q("platSeat") === 8 && q("platPin") === 16 && q("platPost") === 8 && q("platRail-2000") === 8 && q("platPlank-2000") === 12 && q("platSwivel") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-1500")); } }
+  assert.ok(c2.plat.n === 8 && q("platSeat") === 8 && q("platPin") === 16 && q("platPost") === 8 && q("platRail-2400") === 8 && q("platPlank-2420") === 12 && q("platSwivel") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-2400")); } }
 assert.deepStrictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.44+1.22' }).L.unitList, [2440, 2440, 1220]);
 assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.5' }).rules.some((r) => r.key === 'unitbad'));
-// 可調斜撐桿最長 3.5 m
-assert.strictEqual(require('../core/materials.js').BRACES[require('../core/materials.js').BRACES.length - 1].max, 3500);
+// 可調斜撐桿最長 4.5 m（Push Pull AB5）
+assert.strictEqual(require('../core/materials.js').BRACES[require('../core/materials.js').BRACES.length - 1].max, 4500);
 const w1 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }, { priX: w0.L.priX.filter((_, i) => i !== 3) });
 assert.deepStrictEqual(w1.L.priX, w0.L.priX);
 // SCC：蜂巢鋼 0.85 m，支數增加
@@ -198,3 +198,10 @@ console.log('one-side quantity tests passed');
   assert.strictEqual(b.L.tieLen, 2400); assert.strictEqual(b.rules.find((r) => r.key === 'tieEmb').status, 'ok');
   assert.strictEqual(A.solve({ ...W, D: 0.15 }).L.tieLen, 650); }
 console.log('auto tie length tests passed');
+// 平台扶手／踏板制式長度串接（行動版 5806489）
+{ const M = require('../core/materials.js');
+  assert.deepStrictEqual(M.stdCombo(7320, [2400, 3000]), { 2400: 2, 3000: 1 });
+  const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }), it = A.bom(w, 1).items;
+  const rails = it.filter((x) => /^platRail-/.test(x.key)).reduce((a, x) => a + (+x.key.slice(9)) * x.qty, 0);
+  assert.ok(rails >= 2 * 7320 - 200); }
+console.log('platform std length tests passed');
