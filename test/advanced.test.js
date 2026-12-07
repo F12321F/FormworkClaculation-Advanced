@@ -230,5 +230,7 @@ console.log('L-type column tests passed');
 // 梁夾：所有柱模每交點 2 組，牆模不列（行動版 b83fee2）
 { const c = A.solve(A.DEFAULTS), w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
   assert.strictEqual(A.bom(c, 1).items.find((x) => x.key === 'beamClip').qty, c.L.secLines * c.L.levels * 2);
-  assert.ok(!A.bom(w, 1).items.some((x) => x.key === 'beamClip')); }
+  assert.strictEqual(A.bom(w, 1).items.find((x) => x.key === 'beamClip').qty, w.L.secZ.length * w.L.priX.length * 2 * 2);
+  const o = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, wallType: 1 });
+  assert.strictEqual(A.bom(o, 1).items.find((x) => x.key === 'beamClip').qty, o.L.secZ.length * o.L.priX.length * 2); }
 console.log('beam clip tests passed');
