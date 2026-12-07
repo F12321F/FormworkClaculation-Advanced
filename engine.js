@@ -99,6 +99,7 @@
       const aPriC = (pk, tw) => D.maxSpan(primary, (pk / 1000 * tw) / warn, D.SUPPORT.cantilever, D.cantDefl(deflSteel));
       const tieLim = (pk, tw) => (tieCap > 0 ? (warn * tieCap * 1000) / (pk / 1000 * tw) : Infinity);
       const priLim = (pk, tw) => Math.min(D.maxSpan(primary, (pk / 1000 * tw) / warn, D.SUPPORT[inp.support] || coef, deflSteel), tieLim(pk, tw));
+      base.limAt = (pk, tw) => ({ pri: D.maxSpan(primary, (pk / 1000 * tw) / warn, D.SUPPORT[inp.support] || coef, deflSteel), tie: tieLim(pk, tw) });
       base.s3fnFor = (tw) => (z) => Math.min(pDist ? 1.5 * s3in : s3in, priLim(Math.max(pz(z), 0.5), tw));
       // 系統模單元：直立蜂巢鋼間距由單元決定（RC 1.7 m／SCC 0.85 m），上頂樑列距另受上頂樑跨距及單元端懸臂控制（同行動版）
       const uType = inp.unitType === 'scc' ? 'scc' : 'rc', uMain = +inp.unitW || 2440;
@@ -175,7 +176,7 @@
       shrink *= 0.96;
     }
     return {
-      ok: true, inp, isWall, inside, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
+      ok: true, limAt: base.limAt || null, s3in, inp, isWall, inside, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
       tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
       s1max, s2max, aMax: aBot, aBot, aTop, lim, base, L, unitInfo,
     };

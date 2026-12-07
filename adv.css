@@ -263,3 +263,7 @@ ol.toc .pn { min-width: 22px; text-align: right; }
   .a4 .wm-sheet { opacity: .07; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+.bot-fig { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; margin: 4px 0 8px; }
+.bot-fig svg { flex: none; }
+.bot-fig .hint { margin: 0; }

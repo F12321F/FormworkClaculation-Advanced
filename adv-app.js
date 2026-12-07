@@ -90,6 +90,9 @@
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
     $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall; $('braceSpRow').hidden = !isWall;
     $('s3Row').hidden = !(isWall || inp.tieMode === 'inside');
+    $('botLabel').textContent = isWall ? '最下一支螺桿距模板底 (mm)' : '最下一支水平蜂巢鋼距模板底 (mm)';
+    $('botFigTxt').textContent = isWall ? '最下一支螺桿' : '最下一支水平蜂巢鋼';
+    $('s3Label').textContent = isWall ? '螺桿最大上下間距（沿直立蜂巢鋼，底部）' : '繫桿最大水平間距';
     $('tieCapRow').hidden = inp.tieType !== 'custom';
     $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
     { const fr = Math.max(0, inp.freeboard), lp = Math.min(inp.prepour, Math.max(0, inp.prelap)), hn = inp.htotal - inp.prepour - fr; $('hnet').textContent = fmt(hn, 2); $('hform').textContent = fmt(hn + fr + lp, 2); }
@@ -102,6 +105,14 @@
     }
     $('errors').hidden = true;
     if (inp.s1auto) $('s1').value = model.s1max;
+    { const L = model.L, z0 = L.wall ? L.tieZ[0] : L.priZ[0];
+      $('priHint').innerHTML = `${L.wall ? '最下一支螺桿' : '最下一支水平蜂巢鋼'}：設定 ${inp.botMin || 0}～${Number.isFinite(inp.botMax) ? inp.botMax : '—'} mm，實際距模板底 <b>${Math.round(z0)}</b> mm${model.lap ? `（距預澆置面 ${Math.round(z0 - model.lap * 1000)} mm）` : ''}。`;
+      $('s3Hint').hidden = !L.wall;
+      if (L.wall && model.limAt) {
+        const lw = model.limAt(model.pz(0), L.tribMax), gov = Math.min(lw.pri, lw.tie), s3in = model.s3in;
+        $('s3Hint').innerHTML = `s₃ 是螺桿上下間距的<b>上限</b>，實際間距取「s₃、蜂巢鋼容許跨距、螺桿容許荷重」三者最小值。底部側壓下：蜂巢鋼容許 ${Math.floor(lw.pri)}、螺桿容許 ${Number.isFinite(lw.tie) ? Math.floor(lw.tie) : '—'} mm（每支蜂巢鋼負擔寬度 ${Math.round(L.tribMax)}）。`
+          + (gov < s3in ? `目前由<b>${lw.pri <= lw.tie ? '蜂巢鋼' : '螺桿'}</b>控制（${Math.floor(gov)} mm），s₃ 再加大不會改變配置；要減少螺桿須改用較強螺桿或縮小直立蜂巢鋼間距。` : '目前由 s₃ 控制，調小可加密螺桿。');
+      } }
     const pl = model.plat;
     const PF = M.PLATFORM;
     $('platInfo').innerHTML = !pl ? '不設施工平台。' : pl.z.length ? `${PF.name}：${pl.z.length} 層，距底 ${pl.z.map(Math.round).join('、')}（層距約 ${pl.sp / 1000} m）；${pl.wall
@@ -426,7 +437,7 @@
     } else if (sel.k === 'tie') {
       title = '繫桿';
       h += `<label>繫桿<select data-field="tieType">${opt(TIE_ITEMS, inp.tieType)}</select></label>
-        <label>盤帽<select data-field="nutType">${opt([['WN-92P', 'WN-92P（底板 118×118）'], ['WN-94', 'WN-94（底板 100）']], inp.nutType)}</select></label>
+        <label>盤帽<select data-field="nutType">${opt([['WN-92P', 'WN-92P'], ['WN-94', 'WN-94']], inp.nutType)}</select></label>
         ${inp.tieType === 'custom' ? `<label>自訂容許拉力 (kN)<input type="number" data-field="tieCap" value="${inp.tieCap || ''}" /></label>` : ''}
         ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）']], inp.tieMode)}</select></label>`}
         ${m.isWall || inp.tieMode === 'inside' ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
@@ -446,7 +457,7 @@
           <label>斜撐與地面夾角 (°)${inp.braceD ? '（指定水平距時不使用）' : ''}<input type="number" step="5" min="40" max="70" data-field="braceAng" value="${inp.braceAng}" ${inp.braceD ? 'disabled' : ''} /></label>
           <p class="hint">可在立面圖上左右拖曳斜撐底座設定水平距。</p>
           ${b.wall ? `<label>撐斜撐側<select data-field="braceSides">${opt([['1', '單側'], ['2', '雙側']], String(inp.braceSides))}</select></label>
-            <label>每排斜撐支數<select data-field="braceRowN">${opt([['auto', '自動（1 支，NG 時 2 支）'], ['1', '1 支'], ['2', '2 支（上、下各 1）']], String(inp.braceRowN))}</select></label><p class="hint">${L.units ? '每單元 2 排（單元兩端蜂巢鋼）' : '取直立蜂巢鋼位置'}，距左端 ${b.x.map(Math.round).join('、')} mm；每排 ${b.perRow} 支，共 ${b.n * b.perRow} 支；每排最大負擔牆長 ${Math.round(b.check.bw)} mm（雙側保守不折減）。${b.lower ? `下支上端距底 ${Math.round(b.lower.z)}，${esc(b.lower.label)}。` : ''}可在立面圖上下拖曳斜撐上端調整高度。</p>`
+            <label>每排斜撐支數<select data-field="braceRowN">${opt([['auto', '自動'], ['1', '1 支'], ['2', '2 支']], String(inp.braceRowN))}</select></label><p class="hint">${L.units ? '每單元 2 排（單元兩端蜂巢鋼）' : '取直立蜂巢鋼位置'}，距左端 ${b.x.map(Math.round).join('、')} mm；每排 ${b.perRow} 支，共 ${b.n * b.perRow} 支；每排最大負擔牆長 ${Math.round(b.check.bw)} mm（雙側保守不折減）。${b.lower ? `下支上端距底 ${Math.round(b.lower.z)}，${esc(b.lower.label)}。` : ''}可在立面圖上下拖曳斜撐上端調整高度。</p>`
             : `<label>撐斜撐面數<select data-field="braceFaces">${opt([['4', '四面（建議）'], ['2', '相鄰兩面（斜撐需可受拉）']], String(inp.braceFaces))}</select></label>
             <label>每面支數<select data-field="bracePer">${opt([['auto', '自動'], ['1', '1 支（面中央）'], ['2', '2 支（靠兩側，可抗扭轉）']], String(inp.bracePer))}</select></label><p class="hint">${b.faces === 4 ? '四面' : '相鄰兩面'}，每面 ${b.per} 支共 ${b.n} 支；每支受風寬 = (柱邊 + 2t) / ${b.per}。</p>`}
           ${b.top ? `<table class="ptable kv"><tr><td>型式</td><td>${esc(b.label)}</td></tr><tr><td>上端高度（自地面）</td><td>${Math.round(b.h)} mm</td></tr><tr><td>斜撐長</td><td>${(b.len / 1000).toFixed(2)} m</td></tr><tr><td>水平距</td><td>${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}</td></tr><tr><td>夾角</td><td>${b.ang}°</td></tr>
