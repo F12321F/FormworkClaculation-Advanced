@@ -2,7 +2,7 @@
 
 部門內部使用之進階版（私有儲存庫）。行動版另置於公開儲存庫 `FormworkClaculation-C`。
 
-`core/` 為行動版之計算模組副本（目前同步至公開儲存庫 commit 1066d9d）（`calc.js`、`materials.js`、`design.js`、`layout.js`、`draw.js`、`zoom.js`、`watermark.js`）；行動版更新計算規則時，須同步更新此資料夾。
+`core/` 為行動版之計算模組副本（目前同步至公開儲存庫 commit 56dc5af）（`calc.js`、`materials.js`、`design.js`、`layout.js`、`draw.js`、`zoom.js`、`watermark.js`）；行動版更新計算規則時，須同步更新此資料夾。
 
 - **單面牆模焊接檢核（進階版專屬）**：牆模型式選「單面焊鋼筋」時，依焊道長度、焊腳尺寸、焊道數（或直接輸入容許拉力）檢核螺桿內端焊接：容許剪應力 0.3F<sub>u</sub> = 147 MPa（E70），有效喉深 0.707 × 焊腳，與螺桿拉力 T 比較，套用 90%／100% 門檻；僅於 App 檢核表及 Excel 顯示，不列入計算書。
 
