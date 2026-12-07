@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 2000, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSp: +$('platSp').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSp: +$('platSp').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -99,6 +99,7 @@
     { const fr = Math.max(0, inp.freeboard), lp = Math.min(inp.prepour, Math.max(0, inp.prelap)), hn = inp.htotal - inp.prepour - fr; $('hnet').textContent = fmt(hn, 2); $('hform').textContent = fmt(hn + fr + lp, 2); }
     document.querySelectorAll('.wp').forEach((e) => { e.textContent = Math.round(Math.min(100, Math.max(50, inp.warnPct))); });
     model = A.solve(inp, ov);
+    if (model && model.base && model.base.tieLenAuto) { $('tieLenIn').placeholder = `自動 ${model.base.tieLenAuto}`; $('tieLenHint').textContent = model.base.tieLenManual ? `（自動建議 ${model.base.tieLenAuto} mm）` : `目前自動取 ${model.base.tieLenAuto} mm（依牆厚，伸入牆內至牆厚 − 保護層 50）`; }
     if (!model.ok) {
       $('errors').hidden = false; $('errors').innerHTML = model.errors.map((e) => `• ${esc(e)}`).join('<br>');
       ['summary', 'chkTable', 'ruleTable', 'bomTable', 'pBody', 'elev', 'plan', 'sect'].forEach((id) => { $(id).innerHTML = ''; });

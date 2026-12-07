@@ -190,3 +190,10 @@ console.log('one-side wall tests passed');
   Object.entries(d2.L.quantities.secondary).forEach(([l, n]) => assert.strictEqual(o1.L.quantities.secondary[l] * 2, n));
   assert.strictEqual(o1.L.splices * 2, d2.L.splices); }
 console.log('one-side quantity tests passed');
+// 單面牆模螺桿長度自動（空白時依牆厚）
+{ const W = { ...A.DEFAULTS, element: 'wall', B: 4.88, wallType: 1 };
+  const a = A.solve({ ...W, D: 0.3 }), b = A.solve({ ...W, D: 2.0 });
+  assert.strictEqual(a.L.tieLen, 700); assert.strictEqual(a.rules.find((r) => r.key === 'tieEmb').status, 'ok');
+  assert.strictEqual(b.L.tieLen, 2400); assert.strictEqual(b.rules.find((r) => r.key === 'tieEmb').status, 'ok');
+  assert.strictEqual(A.solve({ ...W, D: 0.15 }).L.tieLen, 650); }
+console.log('auto tie length tests passed');

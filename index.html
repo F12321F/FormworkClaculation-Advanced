@@ -117,7 +117,8 @@
         <summary>牆模單元（系統模）</summary>
         <label>牆模型式<select id="wallType" data-geo><option value="2" selected>雙面對拉</option><option value="1">單面焊鋼筋</option></select></label>
         <div id="oneSideSet" hidden>
-          <label>螺桿長度 (mm)<input type="number" id="tieLenIn" value="2000" step="100" min="500" data-geo /></label>
+          <label>螺桿長度 (mm)<input type="number" id="tieLenIn" step="50" min="500" placeholder="自動" data-geo /></label>
+          <div class="hint" id="tieLenHint"></div>
           <div class="hint">單面：只有一側模板（背側為既有結構或土壁），螺桿外端鎖盤帽、內端焊於牆內鋼筋；斜撐、施工平台只設於模板側。</div>
           <label>焊道長度（每道，mm）<input type="number" id="weldLen" value="100" step="10" min="0" /></label>
           <label>焊腳尺寸 (mm)<input type="number" id="weldLeg" value="6" step="1" min="0" /></label>

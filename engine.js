@@ -25,7 +25,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 67, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSp: 1800, platSides: 1, wallType: 2, tieLenIn: 2000, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platFaces: 4, platRail: 2000, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSp: 1800, platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platFaces: 4, platRail: 2000, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -120,7 +120,10 @@
       const sCant = cant > 0 ? (D.maxLoad(secondary, cant, D.SUPPORT.cantilever, D.cantDefl(deflSteel)) * warn) / q : Infinity;
       unitInfo = { arr, used, span, cant, sSpan, sCant, s1ply: s1max, uType, uMain, manual: !!manualU, badU, sug };
       if (inp.s1auto) s1max = Math.max(50, floor10(Math.min(s1max, sSpan, sCant)));
-      Object.assign(base, { oneSide: +inp.wallType === 1, tieLenIn: +inp.tieLenIn || 2000, s1max, wallUnits: M.WALL_UNITS, mainUnit: uMain, unitList: arr.list, unitType: uType, pipeMax: inp.pipeMax || M.WALL_UNIT_PARTS.pipeMax,
+      // 單面牆模螺桿長度：空白 = 自動（外露盤帽 120＋蜂巢鋼＋上頂樑＋夾板，伸入牆內至牆厚 − 保護層 50，至少 150；取 50 mm 倍數）
+      const tStack = 120 + primary.depth + secondary.depth + t, Dmm = inp.D * 1000;
+      const tieAuto = Math.max(Math.ceil((tStack + 150) / 50) * 50, Math.floor((tStack + Dmm - 50) / 50) * 50);
+      Object.assign(base, { tieLenAuto: tieAuto, tieLenManual: +inp.tieLenIn > 0, oneSide: +inp.wallType === 1, tieLenIn: +inp.tieLenIn > 0 ? +inp.tieLenIn : tieAuto, s1max, wallUnits: M.WALL_UNITS, mainUnit: uMain, unitList: arr.list, unitType: uType, pipeMax: inp.pipeMax || M.WALL_UNIT_PARTS.pipeMax,
         chanBoltsPer: M.WALL_UNIT_PARTS.channel.boltsPer, clampPins: M.WALL_UNIT_PARTS.clamp.pins, chanBottom: !!inp.chanBottom, unitOverride: inp.unitOverride || {},
         unitParts: { lens: M.WALL_UNIT_PARTS.lens, diagDef: M.WALL_UNIT_PARTS.diag.def, couplerMargin: M.WALL_UNIT_PARTS.couplerMargin, chanStd: M.WALL_UNIT_PARTS.channel.std, chanPitch: M.WALL_UNIT_PARTS.channel.pitch, chanShift: M.WALL_UNIT_PARTS.channel.shift, pipeStd: M.WALL_UNIT_PARTS.pipe.std } });
       base.aPriFor = (tw) => {
@@ -712,7 +715,7 @@
       out.push({ key: 'tieEmb', group: '繫桿', book: false, label: '螺桿伸入牆內長度（單面）', status: e.emb < 150 || e.emb > e.D - 50 ? 'warn' : 'ok',
         detail: e.emb < 150 ? `螺桿 L${L.tieLen} 太短：模板外側至混凝土面約 ${Math.round(e.stack)}，伸入牆內僅 ${Math.round(e.emb)} mm（需 ≥ 150），無法焊牆內鋼筋`
           : e.emb > e.D - 50 ? `螺桿 L${L.tieLen} 太長：伸入牆內 ${Math.round(e.emb)} mm，超過牆厚 ${Math.round(e.D)} − 保護層 50，建議 ≤ ${e.max} mm`
-          : `螺桿 L${L.tieLen}，伸入牆內約 ${Math.round(e.emb)} mm（150 ～ ${Math.round(e.D - 50)}），內端焊牆內鋼筋` });
+          : `螺桿 L${L.tieLen}${m.base.tieLenManual ? '' : '（自動）'}，伸入牆內約 ${Math.round(e.emb)} mm（150 ～ ${Math.round(e.D - 50)}），內端焊牆內鋼筋` });
     }
     const bad = L.tieZ.filter((z) => L.secZ.some((sz) => Math.abs(sz - z) < 60));
     out.push({ key: 'tieclash-W', group: '繫桿', label: '螺桿避開上頂樑列', status: bad.length ? 'ng' : 'ok', detail: bad.length ? `螺桿距底 ${bad.map(Math.round).join('、')} mm 與上頂樑列距離 < 60 mm` : `螺桿距底 ${L.tieZ.map(Math.round).join('、')} mm` });
