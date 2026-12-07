@@ -270,6 +270,15 @@
     const priCount = {}; L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + X.length * NS; });
     L.splices = L.splicesPerBeam * X.length * NS;
     L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: X.length * Z.length };
+    // 單元續接螺桿高度：依目前螺桿高度重新挑選（同行動版 layout：約每 2 m 一處、至少 2 處，避開螺桿及緊結鋼管 150 mm）
+    if (L.joints && L.joints.length && L.pinZ) {
+      const H = L.H, jn = Math.max(2, Math.round(H / 2000)), pz = (L.pipeZ || []).concat(L.pipeAlt || []);
+      const jCand = L.pinZ.filter((z) => z >= 300 && z <= H - 300 && L.tieZ.every((t) => Math.abs(t - z) >= 150) && pz.every((q) => Math.abs(q - z) >= 150));
+      const lz = [];
+      for (let k = 1; k <= jn; k++) { const tgt = (H * k) / (jn + 1); const c = jCand.filter((z) => !lz.includes(z)).sort((a, b) => Math.abs(a - tgt) - Math.abs(b - tgt))[0]; if (c != null) lz.push(c); }
+      L.linkZ = lz.sort((a, b) => a - b); L.linkN = jn;
+      L.quantities.jointRods = L.joints.reduce((a, j) => { a[j.len] = (a[j.len] || 0) + L.linkZ.length * NS; return a; }, {});
+    }
     return L;
   }
 
@@ -711,6 +720,8 @@
       if (ui && ui.badU.length) out.push({ key: 'unitbad', group: '牆模單元', label: '單元組合輸入', status: 'warn', detail: `「${ui.badU.join('、')}」非制式單元寬（1.22／2.44／3.05／3.66 m），已略過` });
       L.units.filter((u, i, a) => u.note && a.findIndex((v) => v.w === u.w) === i).forEach((u) => out.push({ key: `unitnote-${u.w}`, group: '牆模單元', label: `${(u.w / 1000).toFixed(2)} m 單元`, status: 'warn', detail: u.note }));
       (L.unitWarn || []).forEach((w, k) => out.push({ key: `unitwarn-${k}`, group: '牆模單元', label: '單元配件長度', status: 'warn', detail: w }));
+      if (L.joints && L.joints.length) out.push({ key: 'jointRod', group: '牆模單元', label: '單元續接螺桿', status: L.linkZ.length >= (L.linkN || 2) ? 'ok' : 'warn',
+        detail: `相鄰單元交界 ${L.joints.length} 處，每處 ${L.linkZ.length} 支（需 ${L.linkN || 2}），距底 ${L.linkZ.map(Math.round).join('、') || '—'}${L.linkZ.length < (L.linkN || 2) ? '；可用小孔不足（須避開螺桿、緊結鋼管 150 mm）' : ''}` });
       const pc = (L.pipeZ || []).filter((pz) => L.tieZ.some((t) => Math.abs(t - pz) < 150));
       out.push({ key: 'pipeclash', group: '牆模單元', label: '緊結鋼管避開螺桿', status: pc.length ? 'warn' : 'ok',
         detail: pc.length ? `鋼管層距底 ${pc.map(Math.round).join('、')} mm 距螺桿 < 150 mm（盤帽干涉，請調整螺桿高度）` : `鋼管 ${L.pipeZ.length} 層（距底 ${L.pipeZ.map(Math.round).join('、')}），距螺桿皆 ≥ 150 mm` });
@@ -880,6 +891,13 @@
     items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
     const plate = m.tieOpt && m.tieOpt.plate;
     items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * (L.oneSide ? 1 : 2), unit: '個', note: `${L.oneSide ? '每支螺桿外端 1' : '每支螺桿兩端各 1'}${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
+    // 單元續接螺桿＋盤帽（系統模相鄰單元交界，同行動版）
+    if (L.quantities.jointRods) {
+      const jr = L.quantities.jointRods, nJ = Object.values(jr).reduce((a, b) => a + b, 0), nutName = plate ? `盤帽 ${plate.code}` : '盤帽';
+      Object.entries(jr).forEach(([l, k]) => items.push({ key: `jointRod-${l}`, name: `單元續接螺桿${m.tieOpt ? ` ${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : ''}`, spec: `長 ${l} mm`, qty: k, unit: '支',
+        note: `相鄰單元交界 ${L.joints.length} 處${L.sides === 2 ? ' × 兩面' : ''} × 每處 ${L.linkZ.length} 支（距底 ${L.linkZ.map(Math.round).join('、')}），穿交界兩支直立蜂巢鋼小孔` }));
+      if (nJ) items.push({ key: 'jointNut', name: `${nutName}（單元續接）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配螺桿', qty: nJ * 2, unit: '個', note: '每支續接螺桿兩端各 1' });
+    }
     const n = Math.max(1, Math.round(nQty || 1));
     items.forEach((it) => { it.total = typeof it.qty === 'number' ? it.qty * n : it.qty; });
     return { items, nQty: n };

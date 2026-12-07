@@ -207,3 +207,13 @@ console.log('auto tie length tests passed');
   const w2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '3.05+3.05' }), it2 = A.bom(w2, 1).items;
   assert.ok((it2.find((x) => x.key === 'platRail-3000') || {}).qty === 4); }
 console.log('platform std length tests passed');
+// 單元續接螺桿（行動版 1e590f2）
+{ const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 }), it = A.bom(w, 1).items;
+  const rods = it.filter((x) => /^jointRod-/.test(x.key)).reduce((a, x) => a + x.qty, 0);
+  assert.ok(w.L.joints.length === 2 && w.L.linkZ.length === Math.max(2, Math.round(w.L.H / 2000)));
+  assert.strictEqual(rods, 2 * w.L.linkZ.length * 2); assert.strictEqual(it.find((x) => x.key === 'jointNut').qty, rods * 2);
+  assert.ok(w.L.linkZ.every((z) => w.L.tieZ.every((t) => Math.abs(t - z) >= 150)));
+  const o = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, wallType: 1 });
+  assert.strictEqual(A.bom(o, 1).items.filter((x) => /^jointRod-/.test(x.key)).reduce((a, x) => a + x.qty, 0), rods / 2);
+  assert.strictEqual(w.rules.find((r) => r.key === 'jointRod').status, 'ok'); }
+console.log('joint rod tests passed');
