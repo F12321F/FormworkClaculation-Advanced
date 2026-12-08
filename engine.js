@@ -784,7 +784,7 @@
     }
     const bad = L.tieZ.filter((z) => L.secZ.some((sz) => Math.abs(sz - z) < 60));
     out.push({ key: 'tieclash-W', group: '繫桿', label: '螺桿避開上頂樑列', status: bad.length ? 'ng' : 'ok', detail: bad.length ? `螺桿距底 ${bad.map(Math.round).join('、')} mm 與上頂樑列距離 < 60 mm` : `螺桿距底 ${L.tieZ.map(Math.round).join('、')} mm` });
-    // 螺桿中心距板中心 ≥ 板厚/2 + 螺桿半徑 + 10 mm（加勁板厚 8 mm 暫定，待查證；封板 10 mm）
+    // 螺桿中心距板中心 ≥ 板厚/2 + 螺桿半徑 + 10 mm（加勁板厚 6 mm，實固確認；封板 10 mm）
     const rr = L.tieClear || ((m.tieOpt ? m.tieOpt.dia : 17) / 2 + 10), obst = L.priObst || [];
     const hitO = L.tieZ.filter((z) => obst.some((o) => Math.abs(o.z - z) < o.t / 2 + rr));
     out.push({ key: 'tieobst', group: '繫桿', label: '螺桿避開蜂巢鋼加勁板／封板', status: hitO.length ? 'ng' : 'ok',
