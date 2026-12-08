@@ -695,7 +695,30 @@
     XL.exportBook(model, proj, A.bom(model, proj.qty));
   });
 
+  // CAD（DXF）：立面、斷面並排，平面在下；單位 mm、1:1，依構件分圖層
+  function dxfText() {
+    [zElev, zPlan, zSect].forEach((z) => z.reset());
+    const P = readProject(), m = model;
+    const lines = [
+      `${P.name || '模板設計'}${P.item ? '　' + P.item : ''}　${m.isWall ? '牆模' : '柱模'}配置圖（單位 mm，比例 1:1）`,
+      `報告編號 ${reportId()}${P.date ? '　日期 ' + P.date : ''}${P.designer ? '　' + P.designer : ''}`,
+      '構件依實固股份有限公司 CAD 圖塊實測尺寸簡化繪製；正式出圖可於 AutoCAD 以公司圖塊替換。',
+    ];
+    return window.FormworkDxf.build([{ svg: $('elev') }, { svg: $('sect') }, { svg: $('plan'), below: true }], { lines });
+  }
+  $('btnDxf').addEventListener('click', () => {
+    commitFocus();
+    if (!model || !model.ok) return;
+    const P = readProject();
+    const name = `${P.name || '模板設計'}${P.item ? '_' + P.item : ''}_配置圖.dxf`.replace(/[\\/:*?"<>|]/g, '_');
+    const blob = new Blob([dxfText()], { type: 'application/dxf' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+
   // 供測試使用
-  window.__adv = { get model() { return model; }, get ov() { return ov; }, get sel() { return sel; }, update, ACT, setSel(s) { sel = s; render(); } };
+  window.__adv = { dxfText: () => dxfText(), get model() { return model; }, get ov() { return ov; }, get sel() { return sel; }, update, ACT, setSel(s) { sel = s; render(); } };
   update();
 })();
