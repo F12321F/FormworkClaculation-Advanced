@@ -291,7 +291,7 @@
     const secCount = {}; s.pieces.forEach((l) => { secCount[l] = (secCount[l] || 0) + L.secLines; });
     const priCount = {}; L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + X.length * NS; });
     L.splices = L.splicesPerBeam * X.length * NS;
-    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: X.length * Z.length, beamClips: L.secZ.length * X.length * NS * 2 }; // 梁夾：每交點 2 組（依目前上頂樑列數）
+    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: X.length * Z.length, beamClips: L.secZ.length * X.length * NS * 2 }; // Top Beam Clip（上頂樑夾具）：每交點 2 組（依目前上頂樑列數）
     // 單元續接螺桿高度：依目前螺桿高度重新挑選（同行動版 layout：穿蜂巢鋼大孔 Ø90（距端 75 起每 150），約每 2 m 一處、至少 2 處，
     // 避開螺桿、緊結鋼管 100 mm 及加勁板／封板 45 + t/2 + 5）
     if (L.joints && L.joints.length && L.pri) {
@@ -942,9 +942,9 @@
       items.push({ key: 'cornerRod', name: `角隅斜拉螺桿${m.tieOpt ? ` ${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '（五分）'}`, spec: `長度不拘，夠長可鎖即可（約 ${K.rodLen} mm 以上）`, qty: K.rods * nl, unit: '支', note: `每層 ${K.rods} 支，對穿兩個斜拉桿座；連接器與斜拉角方向不拘` });
       items.push({ key: 'cornerNut', name: `${nutName}（角隅斜拉）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配螺桿', qty: K.nuts * nl, unit: '個', note: '每支斜拉螺桿兩端各 1' });
     }
-    // 梁夾：主墊條（蜂巢鋼）與次墊條（上頂樑）每交點 2 組，柱模各型式及牆模皆列（同行動版 e532168）
+    // Top Beam Clip（上頂樑夾具，固定上頂樑與蜂巢鋼；使用者確認非梁夾 Beam Clip）：每交點 2 組，柱模各型式及牆模皆列
     const clipN = L.wall ? (L.quantities.beamClips || 0) : (L.secLines || 0) * (L.levels || 0) * 2;
-    if (clipN) items.push({ key: 'beamClip', name: '梁夾 Beam Clip（上頂樑夾具）', spec: '夾持片 5 mm，最大夾持高 40 mm，Ø1/2" 珠牙螺絲＋螺母', qty: clipN, unit: '組',
+    if (clipN) items.push({ key: 'beamClip', name: 'Top Beam Clip（上頂樑夾具）', spec: '上頂樑固定於蜂巢鋼（蜂巢鋼用）', qty: clipN, unit: '組',
       note: L.wall ? `直立蜂巢鋼與上頂樑每交點 2 組（上頂樑 ${L.secZ.length} 列 × 蜂巢鋼 ${L.priX.length} 支${L.sides === 1 || L.oneSide ? '' : ' × 兩面'} × 2）` : `主墊條與次墊條每交點 2 組（每層 ${L.secLines} 交點 × 2）` });
     // 單元續接螺桿＋盤帽（系統模相鄰單元交界，同行動版）
     if (L.quantities.jointRods) {

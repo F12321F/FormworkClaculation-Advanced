@@ -227,7 +227,7 @@ console.log('joint rod tests passed');
   const f = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 2.0, D: 2.0, tieType: A.DEFAULTS.tieType, priType: '2C75' });
   if (f.L.tieMode === 'inside') assert.ok(/已補穿柱螺桿/.test(f.cornerTxt) && f.L.tieMode === 'inside' && !f.cornerOnly && A.bom(f, 1).items.some((x) => x.key === 'pvc')); }
 console.log('L-type column tests passed');
-// 梁夾：所有柱模每交點 2 組，牆模不列（行動版 b83fee2）
+// Top Beam Clip（上頂樑夾具）：柱模、牆模每交點 2 組
 { const c = A.solve(A.DEFAULTS), w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
   assert.strictEqual(A.bom(c, 1).items.find((x) => x.key === 'beamClip').qty, c.L.secLines * c.L.levels * 2);
   assert.strictEqual(A.bom(w, 1).items.find((x) => x.key === 'beamClip').qty, w.L.secZ.length * w.L.priX.length * 2 * 2);
