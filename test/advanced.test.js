@@ -53,9 +53,9 @@ assert.strictEqual(mi.L.tieMode, 'inside');
 assert.ok(mi.rules.filter((r) => r.key.startsWith('tieclash')).every((r) => r.status === 'ok'));
 assert.ok(A.bom(mi, 1).items.some((it) => it.key === 'pvc'));
 
-// 柱角斜撐：預設依高度自動（8.5 m 柱可調斜撐桿撐不到 67% → 蜂巢鋼斜撐），列入數量表
+// 柱角斜撐：預設依高度自動（8.5 m 柱可調斜撐桿撐不到 50% → 蜂巢鋼斜撐），列入數量表
 assert.strictEqual(m.brace.type, 'bb');
-assert.ok(m.brace.reach && m.brace.z >= 0.67 * m.L.H);
+assert.ok(m.brace.reach && m.brace.z >= 0.5 * m.L.H);
 assert.ok(m.brace.adjLen >= 285 && m.brace.adjLen <= 450);
 const bolt = b.items.find((it) => it.key === 'braceBolt');
 assert.strictEqual(bolt.qty, m.brace.n * (2 + m.brace.bbPieces.length - 1) * 4);
@@ -68,8 +68,8 @@ const mb = A.solve({ ...A.DEFAULTS, braceType: 'adj' }, { braceZ: m.L.priZ[m.L.p
 assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
 
 // 指定斜撐水平距：長度 = hypot(h, d)、夾角 = atan2(h, d)；夾角 > 75° 警示
-const md = A.solve({ ...A.DEFAULTS, braceD: 1500 });
-assert.ok(Math.abs(md.brace.len - Math.hypot(md.brace.h, 1500)) < 1e-6 && md.brace.d === 1500);
+const md = A.solve({ ...A.DEFAULTS, braceD: 800 });
+assert.ok(Math.abs(md.brace.len - Math.hypot(md.brace.h, 800)) < 1e-6 && md.brace.d === 800);
 assert.ok(md.brace.ang > 75 && md.rules.some((r) => r.key === 'braceAng' && r.status === 'warn'));
 assert.ok(Math.abs(md.brace.check.P - md.brace.check.Hb / Math.cos(md.brace.angRad)) < 1e-9);
 
@@ -127,7 +127,7 @@ assert.deepStrictEqual(A.pickBraceX([0, 1000, 2000, 3000, 4000], 2400), [0, 2000
 const wbom = A.bom(wb, 1).items;
 assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
 assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);
-assert.ok(wb.brace.z % 100 === 0 && wb.brace.z >= 0.67 * wb.L.H - 1);
+assert.ok(wb.brace.z % 100 === 0 && wb.brace.z >= 0.5 * wb.L.H - 1);
 
 // 牆螺桿避開加勁板／封板；斜撐上端位於插銷孔
 assert.strictEqual(w0.rules.find((r) => r.key === 'tieobst').status, 'ok');
@@ -225,7 +225,23 @@ console.log('joint rod tests passed');
   const priTot = Object.values(c.L.quantities.primary).reduce((a, b) => a + b, 0); assert.ok(priTot >= 4 * nl);
   // 層距不足時補穿柱螺桿
   const f = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 2.0, D: 2.0, tieType: A.DEFAULTS.tieType, priType: '2C75' });
-  if (f.L.tieMode === 'inside') assert.ok(/已補穿柱螺桿/.test(f.cornerTxt) && f.L.tieMode === 'inside' && !f.cornerOnly && A.bom(f, 1).items.some((x) => x.key === 'pvc')); }
+  if (f.L.tieMode === 'inside') assert.ok(/穿柱螺桿/.test(f.cornerTxt) && !f.cornerOnly && A.bom(f, 1).items.some((x) => x.key === 'pvc')); }
+// L 型：只用角隅 vs 角隅＋長邊面單向補穿柱螺桿（行動版 4b2f197）
+{ const h = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 1.5, D: 2.0, factor: 63.27 / 43.88 });
+  assert.ok(h.L.tieDir === 'Y' && h.L.tieMode === 'inside' && h.hybChk && h.L.shortSpan > 0 && /角隅＋Y 向/.test(h.cornerTxt));
+  assert.ok(['shortPri', 'cornerRodT', 'rectConn', 'priAxial'].every((k) => h.items.some((x) => x.key === k)));
+  assert.ok(Math.abs(h.hybChk.T - Math.hypot(h.hybChk.RL, h.hybChk.RS)) < 1e-9 && h.hybChk.R === Math.max(h.hybChk.RL, h.hybChk.RS));
+  const it = A.bom(h, 1).items; assert.ok(it.find((x) => x.key === 'pvc').spec === `長 1500 mm` && it.some((x) => x.key === 'cornerChan'));
+  assert.ok(h.L.corner.chanLen % 500 === 0 && h.L.corner.chanLen >= h.L.priZ[h.L.priZ.length - 1] - h.L.priZ[0] + 200); }
+// 斜撐指定設計軸力 P0、六角頭插銷、施工平台插銷（行動版 4b2f197）
+{ const M2 = require('../core/materials.js');
+  assert.ok(Math.abs(M2.HEX_PIN.Va - 41.0) < 0.1);
+  const b0 = A.solve(A.DEFAULTS), b1 = A.solve({ ...A.DEFAULTS, braceP0: 62 });
+  assert.ok(b1.brace.check.P === Math.max(b1.brace.check.Pw, 62) && b1.pinChk.P >= 62 && b1.pinChk.rb > b0.pinChk.rb);
+  assert.ok(Math.abs(b1.pinChk.rt - b1.pinChk.P / (2 * M2.HEX_PIN.Va)) < 1e-9 && b1.items.some((x) => x.key === 'bracePin' && x.book !== false));
+  const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
+  assert.ok(w.platChk && w.platChk.q === 2.45 && w.platChk.ratio === Math.max(w.platChk.r1, w.platChk.r2) && w.items.some((x) => x.key === 'platPinChk')); }
+console.log('L-type hybrid / pin tests passed');
 console.log('L-type column tests passed');
 // Top Beam Clip（上頂樑夾具）：柱模、牆模每交點 2 組
 { const c = A.solve(A.DEFAULTS), w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });

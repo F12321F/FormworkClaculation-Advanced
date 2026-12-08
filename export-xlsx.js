@@ -53,6 +53,12 @@
     if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `風壓 ${bk.check.wind} kPa，Hb = ${rd(bk.check.Hb, 2)} kN`, rd(bk.len, 0), '',
       rd(bk.check.P, 2), rd(bk.check.Pa, 2), 'kN', rd(bk.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(bk.check.ratio * 100, 1), ST[A.statusOf(bk.check.ratio, m.warn)]]);
     if (bk && bk.lower && bk.lower.cap) { const lo = bk.lower; chk.push(['斜撐軸壓（下支，不列入計算書）', lo.label, `L = ${Math.round(lo.len)}、θ = ${lo.ang}°`, `Hb = ${rd(lo.check.Hb, 2)} kN`, rd(lo.len, 0), '', rd(lo.check.P, 2), rd(lo.check.Pa, 2), 'kN', rd(lo.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(lo.check.ratio * 100, 1), ST[A.statusOf(lo.check.ratio, m.warn)]]); }
+    if (m.hybChk) { const k = m.hybChk; chk.push(['短邊主墊條（L 型）', m.primary.name, '簡支', k.label, rd(k.Ls, 0), rd(k.wS, 3), rd(k.sb.bend.act, 3), rd(k.sb.bend.allow, 3), k.sb.bend.unit, rd(k.sb.rb * 100, 1), rd(k.sb.shear.act, 4), rd(k.sb.shear.allow, 4), k.sb.shear.unit, rd(k.sb.rv * 100, 1), rd(k.sb.delta, 3), rd(k.sb.deltaAllow, 2), rd(k.sb.rd * 100, 1), rd(k.rS * 100, 1), ST[A.statusOf(k.rS, m.warn)]]);
+      if (k.rT != null) chk.push(['角隅斜拉螺桿', 'T = √(RL²+RS²)', '', `RL ${rd(k.RL, 2)}、RS ${rd(k.RS, 2)} kN`, '', '', rd(k.T, 2), rd(k.cap, 2), 'kN', rd(k.rT * 100, 1), '', '', '', '', '', '', '', rd(k.rT * 100, 1), ST[A.statusOf(k.rT, m.warn)]]);
+      chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = max(RL, RS)', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]);
+      if (k.rAx != null) chk.push(['主墊條 軸拉＋彎矩', m.primary.name, '', `Ta = ${rd(k.Ta, 1)} kN`, '', '', '', '', '', '', '', '', '', '', '', '', '', rd(k.rAx * 100, 1), ST[A.statusOf(k.rAx, m.warn)]]); }
+    if (m.pinChk) { const k = m.pinChk; chk.push(['斜撐插銷（六角頭 Ø19.5 S45C）', `上端 ${k.nTop}、下端 ${k.nBot} 支`, '', `Va = ${rd(k.Va, 1)} kN／支`, '', '', rd(k.P, 2), rd(k.Va * Math.min(k.nTop, k.nBot), 2), 'kN', rd(k.ratio * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
+    if (m.platChk) { const k = m.platChk; chk.push(['施工平台托架插銷', `每托架 ${k.n} 支`, '', `q ${k.q} kPa × b ${k.bw} × s ${rd(k.s, 0)}；V ${rd(k.V, 2)} kN、F ${rd(k.F, 2)} kN`, '', '', rd(Math.max(k.V / k.n, k.F), 2), rd(k.Va, 2), 'kN', rd(k.ratio * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
     if (m.weld) { const w = m.weld; chk.push(['螺桿焊接（單面，不列入計算書）', w.capIn > 0 ? '容許拉力（輸入）' : `角焊 ${w.nW} 道 × ${w.Lw} mm，焊腳 ${w.a} mm`, '', `0.3Fu = ${w.fv} MPa，喉深 0.707a`, '', '', rd(w.T, 2), rd(w.Ra, 2), 'kN', rd(w.ratio * 100, 1), '', '', '', '', '', '', '', rd(w.ratio * 100, 1), ST[A.statusOf(w.ratio, m.warn)]]); }
     chk.push([], ['配置規則檢核'], ['類別', '項目', '說明', '判定']);
     m.rules.forEach((x) => chk.push([x.group, x.label, x.detail, ST[x.status]]));
@@ -61,7 +67,7 @@
 
     // 3. 數量表
     const q = [[`材料數量表（${el}${P.item ? ' ' + P.item : ''}，× ${bom.nQty} 座）`], [], ['項次', '材料名稱', '規格', '每座數量', '總數量', '單位', '備註']];
-    bom.items.forEach((it, i) => q.push([i + 1, it.name, it.spec, it.qty, it.total, it.unit, it.note]));
+    bom.items.forEach((it, i) => q.push([i + 1, it.name, String(it.spec).replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ''), it.qty, it.total, it.unit, it.note]));
     q.push([], ['註：數量為估算值，未計損耗、轉用及牆端模；角木補強 by site 不計數量。']);
     X.utils.book_append_sheet(wb, sheet(q, [6, 26, 22, 10, 10, 6, 70]), '數量表');
 

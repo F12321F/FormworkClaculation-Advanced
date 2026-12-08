@@ -139,7 +139,7 @@
       <details id="braceSet">
         <summary id="braceLegend">柱角斜撐</summary>
         <label>斜撐<select id="braceType"><option value="auto" selected>依高度自動</option><option value="none">不設</option><option value="adj">可調斜撐桿</option><option value="bb">蜂巢鋼斜撐</option></select></label>
-        <label>斜撐上端高度 ≥ 模板高 (%)<input type="number" id="braceHt" value="67" step="5" min="30" max="95" /></label>
+        <label>斜撐上端高度 ≥ 模板高 (%)<input type="number" id="braceHt" value="50" step="5" min="30" max="95" /></label>
         <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" id="braceD" value="" step="100" min="0" placeholder="依夾角" /></label>
         <label id="braceSpRow" hidden>每排斜撐支數（每單元 2 排）<select id="braceRowN"><option value="auto" selected>自動</option><option value="1">1 支</option><option value="2">2 支</option></select></label>
         <label id="braceFaceRow">撐斜撐面數<select id="braceFaces"><option value="4" selected>四面（建議）</option><option value="2">相鄰兩面（斜撐需可受拉）</option></select></label>
@@ -147,6 +147,7 @@
         <label id="braceSideRow" hidden>撐斜撐側<select id="braceSides"><option value="1" selected>單側</option><option value="2">雙側</option></select></label>
         <label>斜撐與地面夾角 (°)<input type="number" id="braceAng" value="60" step="5" min="40" max="70" /></label>
         <label>設計風壓 (kPa)<input type="number" id="braceWind" value="0.75" step="0.05" min="0" /></label>
+        <label>斜撐指定設計軸力 (kN，空白＝只算風壓)<input type="number" id="braceP0" value="" step="1" min="0" placeholder="例 62（6.3 t）" /></label>
         <label>斜撐鋼管／調整器 Fy (MPa)<input type="number" id="braceFy" value="235" step="5" min="0" /></label>
         <p class="hint">可調斜撐桿 Ø60×4.0t：1.0～2.5 m；Ø76×4.5t：2.5～4.5 m。蜂巢鋼斜撐：蜂巢鋼 1～3 支＋兩端調整器（285～450 mm）。上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1。斜撐僅供垂直度調整，只於 App 檢核及數量表／Excel 顯示，不列入計算書。</p>
       </details>
@@ -155,6 +156,7 @@
         <label>層數<select id="platLv"><option value="auto" selected>預設</option><option value="0">不設</option><option value="1">1 層</option><option value="2">2 層</option><option value="3">3 層</option><option value="4">4 層</option><option value="5">5 層</option></select></label>
         <label id="platSideRow">設置側（牆）<select id="platSides"><option value="1" selected>單側</option><option value="2">雙側</option></select></label>
         <label id="platFaceRow" hidden>設置面數（柱）<select id="platFaces"><option value="4" selected>四面</option><option value="2">兩面</option><option value="1">一面</option></select></label>
+        <label>平台活載重 (kPa)<input type="number" id="platLive" value="2.45" step="0.05" min="0" /></label>
         <label id="platRailRow" hidden>扶手／踏板長（柱，mm）<input type="number" id="platRail" value="2400" step="100" min="500" /></label>
         <div id="platInfo" class="hint"></div>
       </details>

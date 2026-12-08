@@ -24,7 +24,7 @@
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'C', plyTerm: 'short',
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
-    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 67, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
+    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 50, braceP0: 0, platLive: 2.45, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
     s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platFaces: 4, platRail: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
@@ -137,19 +137,27 @@
         return { bot: floor10(bot), top: floor10(a) };
       };
     }
-    // L 型：先以「螺桿不穿柱」實際配置主墊條層並檢核；任一項 > 100%，或主墊條層淨距排不下蜂巢鋼（< 蜂巢鋼寬 + 150 施工空間），才補穿柱螺桿（同行動版 a91509c）
+    // L 型：同時計算「只用角隅」與「角隅＋只在長邊面補穿柱螺桿」兩種，皆依面板、次墊條、主墊條、螺桿等檢核設計主墊條層距，
+    // 取層數少者（同層數取只用角隅）；兩者皆排不下才改雙向穿柱（同行動版 4b2f197）
     let L1, s3, tieW, s1a, limAt, lim, s2max, L, aBot, aTop, rsMax = 0, cornerTxt = '';
     const unit = inp.s2round || 100;
     const variable = inp.s2auto && pDist && !isWall;
-    for (let pass = 0; pass < 2; pass++) {
+    const gapMin = primary.width || 160;
+    let hyb = false;
+    const runPass = () => {
+      const cc = corner && (!inside || hyb); // 角隅斜拉／連接器參與檢核
       L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600, aMax: 500 });
       if (L1.splicesPerBeam > 0 && primary.maker) primary = M.steelSection(priOpt, { steel, joint: true });
-      if (inside) coefPri = (L1.tieX.length > 2 || L1.tieY.length > 2) ? coef : D.SUPPORT.simple;
+      if (hyb) coefPri = coef;
+      else if (inside) coefPri = (L1.tieX.length > 2 || L1.tieY.length > 2) ? coef : D.SUPPORT.simple;
+      else coefPri = isWall ? coef : D.SUPPORT.simple;
       s3 = isWall ? s3in : L1.s3act; tieW = isWall ? s3in : inside ? L1.tieWidth : L1.s3act; s1a = L1.s1act;
       limAt = (pk) => {
         const w = pk / 1000;
         const l = [['次墊條', D.maxSpan(secondary, (w * s1a) / warn, coef, deflSteel)], ['主墊條', (D.maxLoad(primary, s3, coefPri, deflSteel) * warn) / w]];
+        if (hyb) l.push(['短邊主墊條', (D.maxLoad(primary, L1.shortSpan, D.SUPPORT.simple, deflSteel) * warn) / w]);
         if (tieCap > 0) l.push(['繫桿', (warn * tieCap * 1000) / (tieShare * w * tieW)]);
+        if (hyb && tieCap > 0) l.push(['角隅斜拉螺桿', (warn * tieCap * 1000) / (w * 0.5 * Math.hypot(L1.s3act, L1.shortSpan))]);
         return l;
       };
       lim = limAt(pd);
@@ -157,7 +165,7 @@
       else s2max = inp.s2;
       s2max = Math.max(100, Math.min(s2max || 0, s2cap));
       let shrink = 1;
-      const iterMax = corner && !inside ? 60 : 10; // L 型：層距依檢核縮小至通過為止
+      const iterMax = cc ? 60 : 10; // L 型：層距依檢核縮小至通過為止
       for (let iter = 0; iter < iterMax; iter++) {
         const sFn = variable ? (z) => shrink * Math.min(s2cap, ...limAt(Math.max(pz(z), 0.5)).map((x) => x[1])) : () => shrink * s2max;
         const triCap = (pk) => Math.min(...limAt(pk).slice(1).map((x) => x[1]));
@@ -181,26 +189,51 @@
           tieCap > 0 ? (tieShare * cs.tie.q / 1000 * cs.tie.trib * tieWd / 1000) / tieCap : 0,
           cs.priCantilever ? D.checkBeam(cs.priCantilever.q / 1000 * cs.primary.trib, cs.priCantilever.L, primary, D.SUPPORT.cantilever, D.cantDefl(deflSteel)).ratio : 0,
         ];
-        if (corner && !inside && primary.A > 0) { // L 型：蜂巢鋼軸拉＋彎矩、矩形連接器螺栓
-          const R = (0.5 * cs.tie.q / 1000 * cs.tie.trib * tieW) / 1000;
-          rs.push(rs[2] + R / (0.6 * (primary.Fy || 245) * primary.A / 1000), R / (4 * 303 * 198 / 1000));
+        if (cc && primary.A > 0) { // L 型：角隅斜拉螺桿、矩形連接器螺栓、蜂巢鋼軸拉＋彎矩
+          const qh = cs.tie.q / 1000 * cs.tie.trib;
+          const Ta = 0.6 * (primary.Fy || 245) * primary.A / 1000, Rc = 4 * 303 * 198 / 1000;
+          if (hyb) {
+            const RL = 0.5 * qh * L.s3act / 1000, RS = 0.5 * qh * L.shortSpan / 1000;
+            const rShort = D.checkBeam(cs.primary.q / 1000 * cs.primary.trib, L.shortSpan, primary, D.SUPPORT.simple, deflSteel).ratio;
+            rs.push(rShort, tieCap > 0 ? Math.hypot(RL, RS) / tieCap : 0, Math.max(RL, RS) / Rc, Math.max(rs[2] + RS / Ta, rShort + RL / Ta));
+          } else {
+            const R = 0.5 * qh * tieW / 1000;
+            rs.push(rs[2] + R / Ta, R / Rc);
+          }
         }
         rsMax = Math.max(...rs);
         if (isWall || !inp.s2auto || rsMax <= warn + 0.005) break;
-        if (corner && !inside && L.priZ.length > 1 && Math.min(...L.priZ.slice(1).map((z, i) => z - L.priZ[i])) < (primary.width || 160)) break; // 層距已小於蜂巢鋼寬，排不下
+        if (cc && L.priZ.length > 1 && Math.min(...L.priZ.slice(1).map((z, i) => z - L.priZ[i])) < gapMin) break; // 層距已小於蜂巢鋼寬，排不下
         shrink *= 0.96;
       }
-      if (!corner || inside) break;
       const zs = L.priZ || [];
       const gmin = zs.length > 1 ? Math.min(...zs.slice(1).map((z, i) => z - zs[i])) : Infinity;
-      const gapMin = primary.width || 160;
-      if (rsMax <= 1.0005 && gmin >= gapMin) {
-        cornerTxt = `L 型：螺桿不穿柱，主墊條層距依面板、次墊條、主墊條、角隅斜拉螺桿、矩形連接器檢核設計（最大使用率 ${Math.round(rsMax * 100)}%，最小層距 ${Math.round(gmin)} mm），不需穿柱螺桿。`;
-        break;
+      return { ok: rsMax <= 1.0005 && gmin >= gapMin, n: zs.length, rsMax, gmin, ties: L.quantities.ties };
+    };
+    const setMode = (md) => {
+      hyb = md === 'hyb'; inside = md !== 'corner';
+      tieShare = md === 'corner' ? Math.SQRT1_2 : 1;
+      base.tieMode = inside ? 'inside' : 'outside'; base.tieDir = hyb ? 'long' : null;
+    };
+    if (corner && !inside) {
+      setMode('corner'); const PA = runPass();
+      setMode('hyb'); const PB = runPass();
+      const dirTx = `${L.tieDir} 向${Math.abs(inp.B - inp.D) > 1e-9 ? '（長邊）' : ''}面`;
+      const nB = L.tiesPerLevel;
+      const cmp = `只用角隅 ${PA.ok ? `${PA.n} 層` : `不可行（層距縮至 ${Math.round(PA.gmin)} 仍 ${Math.round(PA.rsMax * 100)}%）`}；角隅＋${dirTx}補穿柱螺桿每層 ${nB} 支 ${PB.ok ? `${PB.n} 層` : `不可行（${Math.round(PB.rsMax * 100)}%）`}`;
+      let pickM = null;
+      if (PA.ok && (!PB.ok || PA.n <= PB.n)) pickM = 'corner';
+      else if (PB.ok) pickM = 'hyb';
+      if (pickM === 'corner') {
+        setMode('corner'); runPass();
+        cornerTxt = `L 型配置比較：${cmp} → 採<b>只用角隅</b>（螺桿不穿柱，最大使用率 ${Math.round(PA.rsMax * 100)}%，最小層距 ${Math.round(PA.gmin)} mm）。`;
+      } else if (pickM === 'hyb') {
+        cornerTxt = `L 型配置比較：${cmp} → 採<b>角隅＋${dirTx}補穿柱螺桿</b>（螺桿平行短邊穿柱，加 PVC 套管 by site；最大使用率 ${Math.round(PB.rsMax * 100)}%，最小層距 ${Math.round(PB.gmin)} mm）。`;
+      } else {
+        setMode('inside'); runPass();
+        cornerTxt = `L 型配置比較：${cmp}，兩者皆排不下（層距 < 蜂巢鋼寬 ${gapMin}）→ 改<b>雙向穿柱螺桿</b>（間距 ≤ s₃），角隅斜拉與矩形連接器照常配置。`;
       }
-      cornerTxt = `L 型角隅斜拉：主墊條層距縮至 ${Math.round(gmin)} mm（蜂巢鋼寬 ${gapMin}，已排不下）檢核仍未過（最大使用率 ${Math.round(rsMax * 100)}%），已補穿柱螺桿（間距 ≤ s₃），角隅斜拉與矩形連接器照常配置。`;
-      inside = true; tieShare = 1; base.tieMode = 'inside';
-    }
+    } else runPass();
     return {
       ok: true, limAt: base.limAt || null, s3in, inp, isWall, inside, corner, cornerTxt, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
       tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
@@ -342,6 +375,7 @@
     s.pieces.forEach((l) => { secCount[l] = (secCount[l] || 0) + L.secLines; });
     const priCount = {};
     if (L.corner) L.corner.beams.forEach((b) => b.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels; }));
+    if (L.corner && L.corner.chans && L.priZ.length) L.corner.chanLen = Math.ceil(((L.priZ[L.priZ.length - 1] - L.priZ[0]) + 200) / 500) * 500; // 四角槽鋼長依目前層位
     else L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels * L.beamsPerLevel; });
     L.splices = L.corner ? L.corner.beams.reduce((a, b) => a + b.pieces.length - 1, 0) * L.levels : L.splicesPerBeam * L.beamsPerLevel * L.levels;
     L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: L.tiesPerLevel * L.levels };
@@ -435,6 +469,22 @@
       items.push({ key: 'rectConn', label: '矩形連接器', ratio: m.cornerChk.rC, status: st(m.cornerChk.rC), ctrl: '螺栓拉力' });
       if (m.cornerChk.rT != null) items.push({ key: 'priAxial', label: '主墊條軸拉＋彎矩', ratio: m.cornerChk.rT, status: st(m.cornerChk.rT), ctrl: '組合' });
     }
+    // L 型＋單向補穿柱螺桿：短邊蜂巢鋼（角隅支點單跨）、角隅斜拉螺桿（兩面端部反力合力）、矩形連接器、蜂巢鋼軸拉＋彎矩（同行動版）
+    m.hybChk = null;
+    if (L.corner && L.tieDir) {
+      const t = res.tie, Lc = L.s3act, Ls = L.shortSpan, cp = m.cases.primary;
+      const wS = cp.q / 1000 * cp.trib, sb = D.checkBeam(wS, Ls, m.primary, D.SUPPORT.simple, m.deflSteel);
+      const rS = Math.max(sb.rb, sb.rv, sb.rd);
+      const qh = t.force / t.width, RL = 0.5 * qh * Lc, RS = 0.5 * qh * Ls, T = Math.hypot(RL, RS);
+      const Rcap = (4 * 303 * 198) / 1000, R = Math.max(RL, RS), A = m.primary.A || 0, Fy = m.primary.Fy || 245;
+      const pm = res.members.find((x) => x.key === 'primary'), Ta = A > 0 ? (0.6 * Fy * A) / 1000 : 0;
+      const c1 = pm && Ta ? pm.rb + RS / Ta : null, c2 = Ta ? sb.rb + RL / Ta : null;
+      m.hybChk = { Lc, Ls, wS, sb, rS, label: cp.label, qh, RL, RS, T, cap: t.capacity, rT: t.capacity ? T / t.capacity : null, Rcap, R, rC: R / Rcap, A, Fy, Ta, pmRb: pm ? pm.rb : 0, c1, c2, rAx: c1 != null ? Math.max(c1, c2) : null, dir: L.tieDir };
+      items.push({ key: 'shortPri', label: '短邊主墊條', ratio: rS, status: st(rS), ctrl: [['彎矩', sb.rb], ['剪力', sb.rv], ['撓度', sb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a))[0] });
+      if (m.hybChk.rT != null) items.push({ key: 'cornerRodT', label: '角隅斜拉螺桿', ratio: m.hybChk.rT, status: st(m.hybChk.rT), ctrl: '拉力' });
+      items.push({ key: 'rectConn', label: '矩形連接器', ratio: m.hybChk.rC, status: st(m.hybChk.rC), ctrl: '螺栓拉力' });
+      if (m.hybChk.rAx != null) items.push({ key: 'priAxial', label: '主墊條軸拉＋彎矩', ratio: m.hybChk.rAx, status: st(m.hybChk.rAx), ctrl: '組合' });
+    }
     m.items = items;
 
     // 配置規則檢核
@@ -442,6 +492,23 @@
       const k = m.brace.check;
       items.push({ key: 'brace', label: m.brace.lower ? '斜撐（上支）' : '斜撐', ratio: k.ratio, status: st(k.ratio), ctrl: '軸壓', book: false });
       if (m.brace.lower && m.brace.lower.cap) items.push({ key: 'braceLower', label: '斜撐（下支）', ratio: m.brace.lower.check.ratio, status: st(m.brace.lower.check.ratio), ctrl: '軸壓', book: false });
+    }
+    // 六角頭插銷（Ø19.5 S45C，單剪 0.4Fy·A）：斜撐上端 2 支（牆 1）、下端 1 支承受斜撐軸力；施工平台托架 2 支（同行動版，列入計算書）
+    m.pinChk = null; m.platChk = null;
+    const HP = M.HEX_PIN, Va = HP.Va;
+    if (m.brace && m.brace.check && m.brace.cap) {
+      const b = m.brace, P = Math.max(b.check.P, b.lower && b.lower.check ? b.lower.check.P : 0);
+      const nTop = b.wall ? 1 : M.BRACE_PARTS.topPins, nBot = M.BRACE_PARTS.basePins;
+      const rt = P / (nTop * Va), rb = P / (nBot * Va);
+      m.pinChk = { P, nTop, nBot, Va, dia: HP.dia, Fy: HP.Fy, rt, rb, ratio: Math.max(rt, rb) };
+      items.push({ key: 'bracePin', label: '斜撐插銷', ratio: m.pinChk.ratio, status: st(m.pinChk.ratio), ctrl: '剪力' });
+    }
+    if (m.plat && m.plat.n) {
+      const PF = M.PLATFORM, q = Math.max(0, +m.inp.platLive || 0), bw = PF.arm, sTr = m.plat.trib;
+      const V = q * bw * sTr / 1e6, e = bw / 2, d = 150, F = Math.hypot(V * e / d, V / PF.pins);
+      const r1 = V / (PF.pins * Va), r2 = F / Va;
+      m.platChk = { q, bw, s: sTr, V, e, d, F, n: PF.pins, Va, dia: HP.dia, Fy: HP.Fy, r1, r2, ratio: Math.max(r1, r2) };
+      items.push({ key: 'platPinChk', label: '施工平台插銷', ratio: m.platChk.ratio, status: st(m.platChk.ratio), ctrl: r2 >= r1 ? '偏心剪力' : '直剪' });
     }
     // 單面牆模：螺桿內端焊牆內鋼筋之焊接強度（進階版專屬，僅 App 顯示，不列入計算書）
     m.weld = null; m.emb = null;
@@ -507,7 +574,7 @@
       per = pv === 'auto' ? (Math.max(inp.B, inp.D) >= 1 - 1e-9 || L.H >= 6000 ? 2 : 1) : (pv === '2' ? 2 : 1);
       n = faces * per;
     }
-    const ratio = Math.min(0.95, Math.max(0.3, (inp.braceHt || 67) / 100));
+    const ratio = Math.min(0.95, Math.max(0.3, (inp.braceHt || 50) / 100));
     const AD = M.BB_ADJUSTER, BBL = M.SUCOOT.BaseBeam.lengths, base = 100;
     const range = (ty) => (ty === 'bb' ? [BBL[0] + 2 * AD.min, 3 * BBL[BBL.length - 1] + 2 * AD.max] : [M.BRACES[0].min, M.BRACES[M.BRACES.length - 1].max]);
     const pre = Math.round(((inp.prepour || 0) - Math.min(inp.prepour || 0, Math.max(0, inp.prelap || 0))) * 1000); // 模板底距地面
@@ -568,7 +635,9 @@
     const bw = m.isWall ? Math.max(...braceX.map((x, k) => ((k + 1 < braceX.length ? (x + braceX[k + 1]) / 2 : Wl) - (k > 0 ? (braceX[k - 1] + x) / 2 : 0))))
       : (Math.max(inp.B, inp.D) * 1000 + 2 * m.t) / per;
     const Fh = wind * bw * L.H / 1e6, arm = pre + L.H / 2;
-    const chk1 = (b, Hb) => { const P = Hb / Math.cos(b.angRad); return { P, Fh, Hb, wind, bw, arm, Fy, Pa: b.cap ? b.cap.Pa : 0, ratio: b.cap && b.cap.Pa > 0 ? P / b.cap.Pa : Infinity }; };
+    // 設計軸力：風壓換算值與指定設計軸力 P0 取大者（同行動版 4b2f197）
+    const P0 = Math.max(0, +inp.braceP0 || 0);
+    const chk1 = (b, Hb) => { const Pw = Hb / Math.cos(b.angRad), P = Math.max(Pw, P0); return { P, Pw, P0, Fh, Hb, wind, bw, arm, Fy, Pa: b.cap ? b.cap.Pa : 0, ratio: b.cap && b.cap.Pa > 0 ? P / b.cap.Pa : Infinity }; };
     out.check = chk1(out, Fh * arm / (top.h + base));
     out.perRow = 1;
     // 自動型式：可調斜撐桿檢核不過（> 100%）改用蜂巢鋼斜撐
@@ -647,7 +716,8 @@
     const segPosts = m.isWall ? uList.flatMap((u) => Array(sides).fill(Math.max(PF.post.n, u.n || 0))) : Array(faces).fill(Math.max(PF.post.n, PF.colPerFace));
     const postsLv = segPosts.reduce((a, b) => a + b, 0);
     const pMin = Math.min(...segPosts), pMax = Math.max(...segPosts), postTx = pMin === pMax ? `${pMin}` : `${pMin}～${pMax}`;
-    return { z: zs, gaps, warn, sides, faces, perLv, n: perLv * zs.length, wall: m.isWall, arm: PF.arm, x: m.isWall ? L.priX : null, nLv, segLens, segs: segLens.length * zs.length, posts: postsLv * zs.length, postTx, swivelTx: pMin === pMax ? `${pMin * PF.rail.n}` : `${postTx}×${PF.rail.n}` };
+    const trib = Math.max(...segLens.map((l, i) => l / (m.isWall ? Math.max(1, (uList[Math.floor(i / sides)] || {}).n || 1) : PF.colPerFace)));
+    return { trib, z: zs, gaps, warn, sides, faces, perLv, n: perLv * zs.length, wall: m.isWall, arm: PF.arm, x: m.isWall ? L.priX : null, nLv, segLens, segs: segLens.length * zs.length, posts: postsLv * zs.length, postTx, swivelTx: pMin === pMax ? `${pMin * PF.rail.n}` : `${postTx}×${PF.rail.n}` };
   }
 
   /** 配置規則：夾板接縫、上頂樑搭接、最底層位置、主墊條重疊 */
@@ -857,7 +927,7 @@
       const w = primary.unitWeights ? primary.unitWeights[l] * n : (primary.kg ? primary.kg * l / 1000 * n : null);
       items.push({ key: 'pri', name: `主墊條 ${shortName(primary)}`, spec: primary.lengths ? `BB${l}` : `L = ${Math.round(l)} mm`, qty: n, unit: '支', note: w ? `約 ${w.toFixed(0)} kg` : '' });
     });
-    if (L.splices > 0) items.push({ key: 'bolt', name: '蜂巢鋼續接螺栓', spec: M.BASEBEAM_SPLICE.spec, qty: L.splices * M.BASEBEAM_SPLICE.bolts, unit: '組', note: `續接處 ${L.splices} 處 × ${M.BASEBEAM_SPLICE.bolts} 組` });
+    if (L.splices > 0) items.push({ key: 'bolt', name: '蜂巢鋼螺栓組（主墊條續接）', spec: M.BASEBEAM_SPLICE.spec, qty: L.splices * M.BASEBEAM_SPLICE.bolts, unit: '組', note: `續接處 ${L.splices} 處 × ${M.BASEBEAM_SPLICE.bolts} 組` });
     if (L.sec.laps.length && L.faces.some((f) => (L.wall ? f.grid.jointZ : f.grid.jointX).length)) {
       items.push({ key: 'timber', name: '角木補強', spec: '夾板接縫處', qty: 'by site', unit: '', note: '上頂樑錯開段之夾板接縫補強，現場自備（不計數量）' });
     }
@@ -865,7 +935,7 @@
       const WP = M.WALL_UNIT_PARTS, Q = L.quantities;
       const lvTxt = `鋼管 ${L.pipeZ.length} 層，距底 ${L.pipeZ.map(Math.round).join('、')}`;
       Object.entries(Q.channel).forEach(([l, n]) => items.push({ key: 'chan', name: WP.channel.name, spec: `${WP.channel.spec} L${l}`, qty: n, unit: '支', note: `鎖於直立蜂巢鋼${L.chanBottom ? '頂端及底端' : '頂端'}封板，固定蜂巢鋼間距（吊模、移模時防位移）${+l === WP.channel.std / 2 ? `；由 L${WP.channel.std} 裁半` : ''}${L.units.some((u) => u.chans && u.chans.length > 1) ? '；多支時串接，共用之蜂巢鋼封板上下兩列錯開鎖固' : ''}` }));
-      items.push({ key: 'chanBolt', name: '槽鋼固定螺絲螺母', spec: WP.channel.bolt, qty: Q.chanBolts, unit: '組', note: `每支槽鋼每處（每支蜂巢鋼）${WP.channel.boltsPer} 組；串接共用之蜂巢鋼、或槽鋼內移避免伸出單元邊時，每處 1 組（封板 4 孔錯開）` });
+      items.push({ key: 'chanBolt', name: '蜂巢鋼螺栓組（槽鋼固定）', spec: WP.channel.bolt, qty: Q.chanBolts, unit: '組', note: `每支槽鋼每處（每支蜂巢鋼）${WP.channel.boltsPer} 組；串接共用之蜂巢鋼、或槽鋼內移避免伸出單元邊時，每處 1 組（封板 4 孔錯開）` });
       items.push({ key: 'clamp', name: WP.clamp.name, spec: WP.clamp.spec, qty: Q.clamps, unit: '個', note: `每層每支蜂巢鋼 1 個（鋼管串接共用之蜂巢鋼 2 個，錯開相鄰小孔），${lvTxt}（配合蜂巢鋼小孔，避開螺桿）` });
       items.push({ key: 'clampPin', name: WP.pin.name, spec: WP.pin.spec, qty: Q.pins, unit: '組', note: `每個緊結 ${WP.clamp.pins} 組` });
       Object.entries(Q.pipe).forEach(([l, n]) => items.push({ key: 'pipe', name: `${WP.pipe.name}（水平）`, spec: `${WP.pipe.spec} L${l}`, qty: n, unit: '支', note: `鎖於蜂巢鋼緊結，固定蜂巢鋼間距；每層依單元串接${+l === M.WALL_UNIT_PARTS.pipe.std / 2 ? `；由 L${M.WALL_UNIT_PARTS.pipe.std} 裁半` : ''}` }));
@@ -890,13 +960,13 @@
           Object.entries(cnt).forEach(([l, k]) => add(`braceBB-${l}`, { name: '蜂巢鋼斜撐（蜂巢鋼）', spec: `BB${l}`, qty: n * k, unit: '支', note: `${pre}每支斜撐 ${bb.bbPieces.map((x) => 'BB' + x).join('+')}，長約 ${(bb.len / 1000).toFixed(2)} m、夾角 ${bb.ang}°，${where}` }));
           add('braceAdj', { name: AD.name, spec: `Ø${AD.dia}，可調 ${AD.min}～${AD.max} mm`, qty: n * 2, unit: '支', note: `${pre}每支斜撐兩端各 1` });
           const sp = bb.bbPieces.length - 1;
-          add('braceBolt', { name: '斜撐螺栓（調整器固定／蜂巢鋼續接）', spec: AD.boltSpec, qty: n * (2 + sp) * AD.bolts, unit: '組', note: `${pre}每端 ${AD.bolts} 組${sp ? `＋續接 ${sp} 處 × 4 組` : ''}` });
+          add('braceBolt', { name: '蜂巢鋼螺栓組（斜撐調整器／續接）', spec: AD.boltSpec, qty: n * (2 + sp) * AD.bolts, unit: '組', note: `${pre}每端 ${AD.bolts} 組${sp ? `＋續接 ${sp} 處 × 4 組` : ''}` });
         } else {
           add(`brace-${bb.model.tube}`, { name: '可調斜撐桿', spec: `${bb.model.tube}，適用 ${bb.model.min / 1000}～${bb.model.max / 1000} m`, qty: n, unit: '支', note: `${pre}長約 ${(bb.len / 1000).toFixed(2)} m、夾角 ${bb.ang}°，${where}` });
         }
       });
       const nAll = n * list.length;
-      if (!b.wall) items.push({ key: 'braceSeat', name: P.topSeat, spec: '扁方管 80×40 + 二片鐵間距 50', qty: nAll, unit: '組', note: '斜撐上端' });
+      if (!b.wall) items.push({ key: 'braceSeat', name: P.topSeat, spec: '扁方管 80×40×Ø21 + 二片鐵中間距 50 mm×Ø21 孔<br><span class="bom-red">110×90×9t</span>', qty: nAll, unit: '組', note: '斜撐上端' });
       items.push({ key: 'braceBase', name: '斜撐底座', spec: '200×161×10t 熱浸鍍鋅', qty: nAll, unit: '組', note: '斜撐下端，膨脹螺絲（Ø18 孔）by site' });
       items.push({ key: 'bracePin', name: P.pin, spec: '六角插銷', qty: nAll * (topPins + P.basePins), unit: '組', note: `上端 ${topPins}＋下端 ${P.basePins}／支${b.wall ? '（牆模免 90° 斜撐座，上端直接插銷接蜂巢鋼）' : ''}` });
     }
@@ -904,7 +974,7 @@
     if (pl && pl.n) {
       const PF = M.PLATFORM, nz = pl.z.length, lvTx = `${nz} 層（距底 ${pl.z.map(Math.round).join('、')}）`;
       items.push({ key: 'plat', name: PF.name, spec: PF.spec, qty: pl.n, unit: '支', note: `${lvTx} × 每層 ${pl.perLv} 支${pl.wall ? '，鎖直立蜂巢鋼小孔' : '，接水平蜂巢鋼'}` });
-      if (!pl.wall) items.push({ key: 'platSeat', name: `${PF.colSeat}（施工平台）`, spec: '扁方管 80×40 + 二片鐵間距 50', qty: pl.n, unit: '組', note: '每支平台 1 組' });
+      if (!pl.wall) items.push({ key: 'platSeat', name: `${PF.colSeat}（施工平台）`, spec: '扁方管 80×40×Ø21 + 二片鐵中間距 50 mm×Ø21 孔<br><span class="bom-red">110×90×9t</span>', qty: pl.n, unit: '組', note: '每支平台 1 組' });
       items.push({ key: 'platPin', name: `${M.BRACE_PARTS.pin}（施工平台）`, spec: '六角插銷', qty: pl.n * PF.pins, unit: '組', note: `每支平台 ${PF.pins} 組` });
       const segTx = pl.wall ? '每單元每側每層' : '每面每層';
       items.push({ key: 'platPost', name: '鋼管（施工平台立桿）', spec: `${PF.post.spec} L${PF.post.len}`, qty: pl.posts, unit: '支', note: `${segTx} ${pl.postTx} 支（每支托架 1 支）` });
@@ -924,7 +994,7 @@
     } else if (L.wall) {
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿牆）', spec: `長 ${Math.round(m.inp.D * 1000)} mm（＝牆厚）`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），兩端錐形止水塞，拆模後螺桿抽出回收` });
     } else if (L.tieMode === 'inside') {
-      items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿柱）', spec: `長 ${Math.round(m.inp.B * 1000)}／${Math.round(m.inp.D * 1000)} mm`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），含錐形止水塞` });
+      items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿柱）', spec: L.tieDir ? `長 ${Math.round((L.tieDir === 'X' ? m.inp.D : m.inp.B) * 1000)} mm` : `長 ${Math.round(m.inp.B * 1000)}／${Math.round(m.inp.D * 1000)} mm`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），含錐形止水塞` });
     }
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
     const plate = m.tieOpt && m.tieOpt.plate;
@@ -936,10 +1006,14 @@
     if (L.corner) {
       const K = L.corner, nl = L.levels, nutName = plate ? `盤帽 ${plate.code}` : '盤帽';
       items.push({ key: 'rectConn', name: '矩形連接器', spec: '200×200（蜂巢鋼直角轉向）', qty: K.connectors * nl, unit: '個', note: `每層 ${K.connectors} 個（2 組 L 之直角）` });
-      items.push({ key: 'rectConnBolt', name: '矩形連接器螺栓', spec: M.BASEBEAM_SPLICE.spec, qty: K.bolts * nl, unit: '組', note: '每個連接器每面 4 組' });
-      items.push({ key: 'diagSeat', name: '斜拉桿座', spec: '扁方管 80×40×Ø21', qty: K.seats * nl, unit: '個', note: `每層 ${K.seats} 個（斜拉角每角 2 個）` });
+      items.push({ key: 'rectConnBolt', name: '蜂巢鋼螺栓組（矩形連接器）', spec: M.BASEBEAM_SPLICE.spec, qty: K.bolts * nl, unit: '組', note: '每個連接器每面 4 組' });
+      items.push({ key: 'diagSeat', name: '斜拉桿座', spec: '扁方管 75×45×Ø21<br><span class="bom-red">170×121×10t</span>', qty: K.seats * nl, unit: '個', note: `每層 ${K.seats} 個（斜拉角每角 2 個）` });
       items.push({ key: 'diagSeatPin', name: '六角頭插銷組（斜拉桿座）', spec: '六角插銷', qty: K.pins * nl, unit: '組', note: '每個斜拉桿座 1 組' });
       items.push({ key: 'cornerRod', name: `角隅斜拉螺桿${m.tieOpt ? ` ${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '（五分）'}`, spec: `長度不拘，夠長可鎖即可（約 ${K.rodLen} mm 以上）`, qty: K.rods * nl, unit: '支', note: `每層 ${K.rods} 支，對穿兩個斜拉桿座；連接器與斜拉角方向不拘` });
+      if (K.chans) {
+        items.push({ key: 'cornerChan', name: '槽鋼', spec: `75×40×5×7 L${K.chanLen}`, qty: K.chans, unit: '支', note: `柱四角各 1 支直立，鎖於該角每層主墊條（蜂巢鋼）端，防移模／吊模時主墊條間距跑掉；長度涵蓋第 1～${nl} 層（距底 ${Math.round(L.priZ[0])}～${Math.round(L.priZ[nl - 1])}），依層距鑽孔` });
+        items.push({ key: 'cornerChanBolt', name: '蜂巢鋼螺栓組（槽鋼固定）', spec: M.BB_BOLT, qty: K.chans * nl * K.chanBoltsPer, unit: '組', note: `每支槽鋼每層 ${K.chanBoltsPer} 組（${K.chans} 支 × ${nl} 層 × ${K.chanBoltsPer}）` });
+      }
       items.push({ key: 'cornerNut', name: `${nutName}（角隅斜拉）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配螺桿', qty: K.nuts * nl, unit: '個', note: '每支斜拉螺桿兩端各 1' });
     }
     // Top Beam Clip（上頂樑夾具，固定上頂樑與蜂巢鋼；使用者確認非梁夾 Beam Clip）：每交點 2 組，柱模各型式及牆模皆列

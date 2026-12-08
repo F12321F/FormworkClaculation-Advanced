@@ -10,6 +10,7 @@
 
   const n2 = (v, d = 2) => (v == null || !Number.isFinite(+v) ? '-' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const specHtml = (t) => esc(String(t ?? '').replace(/<br>/g, '\u0001').replace(/<span class="bom-red">(.*?)<\/span>/g, '\u0002$1\u0003')).replace(/\u0001/g, '<br>').replace(/\u0002/g, '<span class="bom-red">').replace(/\u0003/g, '</span>'); // 數量表規格：僅允許 <br> 與型錄紅字
   const ST = { ok: '<b class="ok">OK</b>', warn: '<b class="warn">⚠ 警示</b>', ng: '<b class="ng">NG</b>' };
   const KGF = 9.80665;
   const COEF_TXT = {
@@ -72,6 +73,24 @@
   }
 
   // ---------------------------------------------------------------- 計算書內容
+  /** 六角頭插銷檢核（斜撐、施工平台；同行動版 4b2f197） */
+  function pinHtml(m, no) {
+    const k = m.pinChk, p = m.platChk;
+    if (!k && !p) return '';
+    let h = `<h3>&lt;5-${no}&gt; 六角頭插銷（Ø${(k || p).dia} S45C）</h3><p>插銷 F<sub>y</sub> = ${n2((k || p).Fy, 1)} MPa（3,500 kgf/cm²），單剪容許 V<sub>a</sub> = 0.4 F<sub>y</sub> · π/4 · d² = 0.4 × ${n2((k || p).Fy, 1)} × π/4 × ${(k || p).dia}² ÷ 1000 = <b>${n2((k || p).Va, 2)} kN／支</b>。</p>`;
+    if (k) {
+      const b = m.brace;
+      h += `<div class="eq">斜撐插銷：設計軸力 P = ${b.check.P0 ? `max(H<sub>b</sub>/cosθ = ${n2(b.check.Pw, 2)}, 指定 P<sub>0</sub> = ${n2(b.check.P0, 1)})` : `H<sub>b</sub>/cosθ`} = <b>${n2(k.P, 2)} kN</b>（${esc(b.label)}，θ = ${b.ang}°）<br>`
+        + `上端 ${k.nTop} 支：P / (${k.nTop} × V<sub>a</sub>) = ${n2(k.rt, 3)}；下端（斜撐底座）${k.nBot} 支：P / V<sub>a</sub> = ${n2(k.rb, 3)} ⇒ ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
+    }
+    if (p) {
+      h += `<div class="eq">施工平台托架插銷（每托架 ${p.n} 支）：活載重 q = ${n2(p.q, 2)} kN/m²，踏板寬 b = ${p.bw} mm，托架負擔長 s = ${n2(p.s, 0)} mm<br>`
+        + `V = q · b · s = ${n2(p.q, 2)} × ${p.bw} × ${n2(p.s, 0)} ÷ 10⁶ = <b>${n2(p.V, 2)} kN</b>；直剪 V / (${p.n} × V<sub>a</sub>) = ${n2(p.r1, 3)}<br>`
+        + `偏心 e = b/2 = ${p.e} mm，插銷上下距 d = ${p.d} mm：F = √((V·e/d)² + (V/${p.n})²) = ${n2(p.F, 2)} kN，F / V<sub>a</sub> = ${n2(p.r2, 3)} ⇒ 取大者 ${n2(p.ratio, 3)}　${ST[A.statusOf(p.ratio, m.warn)]}</div>`;
+    }
+    return h;
+  }
+
   function build(m, P, bom) {
     const inp = m.inp, r = m.r, L = m.L, res = m.res;
     const pages = [];
@@ -184,6 +203,7 @@
         + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
       mh += `<h3>&lt;5-6&gt; 主墊條端部懸臂</h3><p>直立蜂巢鋼於最下、最上支螺桿以外以懸臂檢核：底部 a = ${n2(L.tieGapBot, 0)} mm、頂部 a = ${n2(L.tieGapTop, 0)} mm，取 p·a² 大者：</p>`
         + (pc ? memberHtml(m, pc, { coef: D.SUPPORT.cantilever, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '懸臂長', p: m.cases.priCantilever.q, loc: m.cases.priCantilever.label }) : '');
+      mh += pinHtml(m, 7);
       pages.push(mh);
     } else {
     let mh = head('五、構件檢核');
@@ -205,10 +225,19 @@
       mh += `<p>L 型柱模：蜂巢鋼以相鄰面蜂巢鋼中心為支點之單跨簡支梁檢核（跨距 ${n2(L.s3act, 0)} mm）；角隅斜拉螺桿拉力 = 相鄰兩面端部反力之合力 = √2 × ½·p·h·b；矩形連接器螺栓受拉 R = ½·p·h·b；蜂巢鋼另以相鄰面反力為軸拉，與彎矩組合檢核。</p>`
         + `<div class="eq">矩形連接器：R = ½ × ${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(k.R, 2)} kN</b>；容許 = 4 × F<sub>t</sub> × A<sub>b</sub> = 4 × ${k.Ft} × ${k.Ab} ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ R / Ra = ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
         + (k.rT != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = 0.6 × ${k.Fy} × ${n2(k.A, 0)} ÷ 1000 = ${n2(k.Ta, 1)} kN；N / T<sub>a</sub> + M / M<sub>a</sub> = ${n2(k.rN, 3)} + ${n2(k.rb, 3)} = ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '');
+    } else if (m.hybChk) {
+      const k = m.hybChk, sb = k.sb;
+      mh += `<p>L 型柱模（角隅＋${k.dir} 向長邊面補穿柱螺桿）：長邊蜂巢鋼以角隅及穿柱螺桿為支點之連續梁（最大跨距 ${n2(k.Lc, 0)} mm），穿柱螺桿拉力取中間支點反力 1.25·p·h·L（保守）；短邊蜂巢鋼以角隅為支點之單跨簡支梁（跨距 ${n2(k.Ls, 0)} mm）；角隅斜拉螺桿拉力 = 長、短邊端部反力（各取 ½·p·h·L，保守）之合力；矩形連接器螺栓受拉取兩者大值；蜂巢鋼另以相鄰面反力為軸拉，與彎矩組合檢核。</p>`
+        + `<div class="eq">短邊主墊條（${esc(k.label)}）：w = ${n2(k.wS, 2)} N/mm，L = ${n2(k.Ls, 0)} mm，簡支：彎曲 ${n2(sb.bend.act, 2)} / ${n2(sb.bend.allow, 2)} ${sb.bend.unit}、剪力 ${n2(sb.shear.act, 2)} / ${n2(sb.shear.allow, 2)} ${sb.shear.unit}、撓度 ${n2(sb.delta, 2)} / ${n2(sb.deltaAllow, 2)} mm ⇒ 使用率 ${n2(k.rS, 3)}　${ST[A.statusOf(k.rS, m.warn)]}</div>`
+        + (k.rT != null ? `<div class="eq">角隅斜拉螺桿：R<sub>L</sub> = ½·p·h·L<sub>L</sub> = ${n2(k.RL, 2)} kN、R<sub>S</sub> = ½·p·h·L<sub>S</sub> = ${n2(k.RS, 2)} kN，T = √(R<sub>L</sub>² + R<sub>S</sub>²) = <b>${n2(k.T, 2)} kN</b>；容許 ${n2(k.cap, 2)} kN ⇒ ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '')
+        + `<div class="eq">矩形連接器：R = max(R<sub>L</sub>, R<sub>S</sub>) = ${n2(k.R, 2)} kN；容許 4 × 303 × 198 ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
+        + (k.rAx != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = ${n2(k.Ta, 1)} kN；長邊 ${n2(k.RS / k.Ta, 3)} + ${n2(k.pmRb, 3)}、短邊 ${n2(k.RL / k.Ta, 3)} + ${n2(sb.rb, 3)} ⇒ ${n2(k.rAx, 3)}　${ST[A.statusOf(k.rAx, m.warn)]}</div>` : '')
+        + `<p>每層 ${k.dir} 向（長邊）面穿柱螺桿 ${L.tiesPerLevel} 支，螺桿平行短邊穿柱（PVC 套管 by site）。</p>`;
     } else if (!m.isWall) mh += L.tieMode === 'inside' ? `<p>柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（PVC 套管），每支負擔寬度 b = ${n2(t.width, 0)} mm。</p>` : `<p>柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。</p>`;
     const cm = mem('cantilever');
     mh += `<h3>&lt;5-5&gt; 次墊條端部懸臂</h3><p>模板上下端最外層主墊條以外之次墊條以懸臂檢核（M = w·a²/2、V = w·a、δ = w·a⁴/8EI ≦ 2a/${m.deflSteel.ratio || 360}）。底部懸臂 a = ${n2(L.bottomGap, 0)} mm（p = ${n2(m.cantBot.p, 2)} kN/m²，使用率 ${n2(m.cantBot.ratio * 100, 1)}%），頂部懸臂 a = ${n2(L.topGap, 0)} mm（p = ${n2(m.cantTop.p, 2)} kN/m²，使用率 ${n2(m.cantTop.ratio * 100, 1)}%）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者檢核：</p>`
       + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
+    mh += pinHtml(m, 6);
     pages.push(mh);
     }
 
@@ -270,7 +299,7 @@
     // 八、數量表
     pages.push(head('八、材料數量表') + `<p>${elName}${P.item ? ' ' + esc(P.item) : ''}，每座數量 × ${bom.nQty} 座。數量為估算值，未計損耗、轉用及牆端模；夾板以裁切排版計算。</p>
       <table class="t"><tr><th style="width:6%">項次</th><th style="width:22%">材料名稱</th><th style="width:15%">規格</th><th style="width:9%">每座數量</th><th style="width:9%">總數量</th><th style="width:7%">單位</th><th>備註</th></tr>${
-      items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.spec)}</td><td>${it.qty}</td><td>${it.total}</td><td>${it.unit}</td><td class="l sm">${esc(it.note)}</td></tr>`).join('')}</table>`);
+      items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${specHtml(it.spec)}</td><td>${it.qty}</td><td>${it.total}</td><td>${it.unit}</td><td class="l sm">${esc(it.note)}</td></tr>`).join('')}</table>`);
 
     // 九、總表及結論
     const rows = res.members.map((mb) => ({ label: mb.label, ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a)), ratio: mb.ratio }));

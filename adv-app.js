@@ -46,12 +46,14 @@
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
-      braceHt: num('braceHt') || 67, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
+      braceHt: num('braceHt') || 50, braceP0: num('braceP0') || 0, platLive: Number.isFinite(num('platLive')) ? num('platLive') : 2.45, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
       s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
   }
+  /** 數量表規格：跳脫後僅還原 <br> 與紅字標示（型錄紅字尺寸） */
+  const specHtml = (t) => esc(String(t ?? '').replace(/<br>/g, '\u0001').replace(/<span class="bom-red">(.*?)<\/span>/g, '\u0002$1\u0003')).replace(/\u0001/g, '<br>').replace(/\u0002/g, '<span class="bom-red">').replace(/\u0003/g, '</span>');
   function readProject() {
     const v = (id) => $(id).value.trim();
     return {
@@ -205,16 +207,31 @@
       h += `<tr><td>矩形連接器<br><small>L 型直角接頭</small></td><td>每面 4 組 5/8" A325，F<sub>t</sub> = ${k.Ft} MPa、A<sub>b</sub> = ${k.Ab} mm²</td><td colspan="5">螺栓拉力 R = ½·p·h·b = ${fmt(k.R, 2)} kN / 容許 4·F<sub>t</sub>·A<sub>b</sub> = ${fmt(k.Rcap, 1)} kN　${pct(k.rC)}</td><td>${TAG[st(k.rC)]}</td></tr>`;
       if (k.rT != null) h += `<tr><td>主墊條 軸拉＋彎矩<br><small>相鄰面反力 R 為軸拉</small></td><td>T<sub>a</sub> = 0.6F<sub>y</sub>·A = 0.6 × ${k.Fy} × ${fmt(k.A, 0)} = ${fmt(k.Ta, 1)} kN</td><td colspan="5">N/T<sub>a</sub> + M/M<sub>a</sub> = ${fmt(k.rN, 3)} + ${fmt(k.rb, 3)} = ${pct(k.rT)}</td><td>${TAG[st(k.rT)]}</td></tr>`;
     }
+    if (m.hybChk) {
+      const k = m.hybChk, sb = k.sb;
+      h += `<tr><td>短邊主墊條<br><small>${k.label}，角隅支點單跨簡支</small></td><td>${m.primary.name}</td><td>${fmt(k.Ls, 0)}</td><td>${fmt(k.wS, 2)}</td><td>${cell(sb.bend, sb.rb)}</td><td>${cell(sb.shear, sb.rv)}</td><td>${fmt(sb.delta, 2)} / ${fmt(sb.deltaAllow, 2)}<br>${pct(sb.rd)}</td><td>${TAG[st(k.rS)]}</td></tr>`;
+      if (k.rT != null) h += `<tr><td>角隅斜拉螺桿<br><small>${esc(m.res.tie.label || '')}</small></td><td>T = √(R<sub>L</sub>² + R<sub>S</sub>²)<br><small>R<sub>L</sub> = ½·p·h·${fmt(k.Lc, 0)}、R<sub>S</sub> = ½·p·h·${fmt(k.Ls, 0)}</small></td><td colspan="5">R<sub>L</sub> = ${fmt(k.RL, 2)}、R<sub>S</sub> = ${fmt(k.RS, 2)} → T = ${fmt(k.T, 2)} kN / 容許 ${fmt(k.cap, 1)} kN　${pct(k.rT)}</td><td>${TAG[st(k.rT)]}</td></tr>`;
+      h += `<tr><td>矩形連接器<br><small>L 型直角接頭</small></td><td>R = max(R<sub>L</sub>, R<sub>S</sub>)<br><small>每面 4 組 5/8" A325，F<sub>t</sub> = 303 MPa</small></td><td colspan="5">R = ${fmt(k.R, 2)} kN / 容許 ${fmt(k.Rcap, 1)} kN　${pct(k.rC)}</td><td>${TAG[st(k.rC)]}</td></tr>`;
+      if (k.rAx != null) h += `<tr><td>主墊條 軸拉＋彎矩<br><small>相鄰面端部反力為軸拉</small></td><td>T<sub>a</sub> = 0.6F<sub>y</sub>·A = ${fmt(k.Ta, 1)} kN</td><td colspan="5">長邊 ${fmt(k.RS / k.Ta, 3)} + ${fmt(k.pmRb, 3)}；短邊 ${fmt(k.RL / k.Ta, 3)} + ${fmt(k.sb.rb, 3)} → ${pct(k.rAx)}</td><td>${TAG[st(k.rAx)]}</td></tr>`;
+    }
     const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
     if (bk) {
       const k = bk.check;
-      h += `<tr><td>斜撐軸壓${bk.lower ? '（上支）' : ''}<br><small>${esc(bk.label)}，L = ${fmt(bk.len, 0)}、θ = ${bk.ang}°（不列入計算書）</small></td><td>P = H<sub>b</sub> / cosθ<br><small>風壓 ${fmt(k.wind, 2)} kPa × 寬 ${fmt(k.bw, 0)} × 模板高，合力 F = ${fmt(k.Fh, 2)} kN 作用於距地 ${fmt(k.arm, 0)}；H<sub>b</sub> = F·${fmt(k.arm, 0)}/${fmt(bk.h + 100, 0)} = ${fmt(k.Hb, 2)} kN</small></td>
+      h += `<tr><td>斜撐軸壓${bk.lower ? '（上支）' : ''}<br><small>${esc(bk.label)}，L = ${fmt(bk.len, 0)}、θ = ${bk.ang}°（不列入計算書）</small></td><td>${k.P0 ? 'P = max(H<sub>b</sub> / cosθ, P<sub>0</sub>)' : 'P = H<sub>b</sub> / cosθ'}<br><small>${k.P0 ? `P<sub>0</sub> = ${fmt(k.P0, 1)} kN；` : ''}風壓 ${fmt(k.wind, 2)} kPa × 寬 ${fmt(k.bw, 0)} × 模板高，合力 F = ${fmt(k.Fh, 2)} kN 作用於距地 ${fmt(k.arm, 0)}；H<sub>b</sub> = F·${fmt(k.arm, 0)}/${fmt(bk.h + 100, 0)} = ${fmt(k.Hb, 2)} kN</small></td>
         <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${bk.cap.parts.map((q) => `${q.name}：KL/r = ${fmt(q.KLr, 0)}，F<sub>a</sub> = ${fmt(q.Fa, 1)} MPa，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}（F<sub>y</sub> = ${k.Fy} MPa，AISC-ASD89，取小者）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (bk && bk.lower && bk.lower.cap) {
       const lo = bk.lower, k = lo.check;
       h += `<tr><td>斜撐軸壓（下支）<br><small>${esc(lo.label)}，L = ${fmt(lo.len, 0)}、θ = ${lo.ang}°（不列入計算書）</small></td><td>H<sub>b</sub> = F·${fmt(k.arm, 0)}/(${fmt(bk.h + 100, 0)}+${fmt(lo.h + 100, 0)}) = ${fmt(k.Hb, 2)} kN（上、下支相同）</td>
         <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${lo.cap.parts.map((q) => `${q.name}：KL/r = ${fmt(q.KLr, 0)}，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
+    if (m.pinChk) {
+      const k = m.pinChk;
+      h += `<tr><td>斜撐插銷<br><small>六角頭插銷 Ø${k.dia} S45C</small></td><td>P / (n·V<sub>a</sub>)<br><small>V<sub>a</sub> = 0.4F<sub>y</sub>·A = 0.4 × ${fmt(k.Fy, 1)} × π/4 × ${k.dia}² = ${fmt(k.Va, 1)} kN／支</small></td><td colspan="5">P = ${fmt(k.P, 2)} kN${bk && bk.check.P0 ? `（含指定設計軸力 P<sub>0</sub> = ${fmt(bk.check.P0, 1)} kN）` : ''}；上端 ${k.nTop} 支 ${pct(k.rt)}；下端 ${k.nBot} 支 ${pct(k.rb)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
+    if (m.platChk) {
+      const k = m.platChk;
+      h += `<tr><td>施工平台托架插銷<br><small>六角頭插銷 Ø${k.dia} S45C ×${k.n}／托架</small></td><td>V = q·b·s；F = √((V·e/d)² + (V/n)²)<br><small>q = ${fmt(k.q, 2)} kPa、b = ${k.bw}、s = ${fmt(k.s, 0)}、e = ${k.e}、d = ${k.d} mm</small></td><td colspan="5">V = ${fmt(k.V, 2)} kN：直剪 V/(n·V<sub>a</sub>) ${pct(k.r1)}；含偏心力偶 F = ${fmt(k.F, 2)} kN / V<sub>a</sub> ${fmt(k.Va, 1)} kN ${pct(k.r2)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (m.weld) {
       const w = m.weld;
@@ -228,7 +245,7 @@
       m.rules.map((r) => `<tr class="${r.status}"><td>${r.group}</td><td>${esc(r.label)}</td><td>${esc(r.detail)}</td><td>${TAG[r.status]}</td></tr>`).join('')}</tbody>`;
     const b = A.bom(m, readProject().qty);
     $('bomTable').innerHTML = `<thead><tr><th>材料</th><th>規格</th><th>每座數量</th><th>總數量（× ${b.nQty} 座）</th><th>備註</th></tr></thead><tbody>${
-      b.items.map((it) => `<tr><td>${esc(it.name)}</td><td>${esc(it.spec)}</td><td>${it.qty} ${it.unit}</td><td><b>${it.total}</b> ${typeof it.total === 'number' ? it.unit : ''}</td><td class="l">${esc(it.note)}</td></tr>`).join('')}</tbody>`;
+      b.items.map((it) => `<tr><td>${esc(it.name)}</td><td>${specHtml(it.spec)}</td><td>${it.qty} ${it.unit}</td><td><b>${it.total}</b> ${typeof it.total === 'number' ? it.unit : ''}</td><td class="l">${esc(it.note)}</td></tr>`).join('')}</tbody>`;
   }
 
   // ------------------------------------------------------------ 修改操作
@@ -478,6 +495,7 @@
             ${b.check && b.cap ? `<tr><td>軸壓 P / Pa</td><td>${fmt(b.check.P, 2)} / ${fmt(b.check.Pa, 1)} kN <span class="pct ${A.statusOf(b.check.ratio, m.warn)}">${fmt(b.check.ratio * 100, 0)}%</span></td></tr>` : ''}</table>` : ''}
           ${m.rules.filter((r) => r.group === '斜撐').map((r) => `<div class="pstat">${esc(r.label)} ${TAG[r.status]}<br><small>${esc(r.detail)}</small></div>`).join('')}
           <label>設計風壓 (kPa)<input type="number" step="0.05" min="0" data-field="braceWind" value="${inp.braceWind}" /></label>
+          <label>指定設計軸力 P<sub>0</sub> (kN)<input type="number" step="1" min="0" data-field="braceP0" value="${inp.braceP0 || ''}" placeholder="空白＝只算風壓" /></label>
           <p class="hint">${b.wall ? '牆模主墊條為直立蜂巢鋼，免 90° 斜撐座，上端直接以六角插銷 ×1 接蜂巢鋼' : '上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2'}，下端斜撐底座＋六角插銷 ×1（膨脹螺絲 by site）。斜撐僅供垂直度調整，不列入計算書。</p>`;
       }
     }
