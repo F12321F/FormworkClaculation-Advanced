@@ -11,15 +11,16 @@
   const LAYERS = [
     ['FW-PLY', 30, 'CONTINUOUS', '合板', ['ply', 'plyt']],
     ['FW-TOPBEAM', 4, 'CONTINUOUS', '次墊條／上頂樑', ['sec']],
-    ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice']],
+    ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice', 'bbslot', 'bbplate', 'bbring', 'bbhole']],
     ['FW-TIE', 1, 'CONTINUOUS', '螺桿', ['tie', 'rod']],
     ['FW-NUT', 1, 'CONTINUOUS', '盤帽', ['nut']],
     ['FW-SLEEVE', 8, 'CONTINUOUS', 'PVC 套管', ['sleeve']],
-    ['FW-CHANNEL', 3, 'CONTINUOUS', '槽鋼', ['chan']],
+    ['FW-CHANNEL', 3, 'CONTINUOUS', '槽鋼', ['chan', 'filler']],
     ['FW-PIPE', 3, 'CONTINUOUS', '鋼管／緊結', ['pipe', 'pipesec', 'clamp', 'diag']],
-    ['FW-BRACE', 6, 'CONTINUOUS', '斜撐', ['brace', 'braceseat', 'bracebase', 'bracet']],
-    ['FW-PLATFORM', 2, 'CONTINUOUS', '施工平台', ['plat', 'platb', 'platboard']],
-    ['FW-CORNER', 6, 'CONTINUOUS', '矩形連接器／斜拉桿座', ['conn', 'corner', 'cornerrod', 'seat']],
+    ['FW-BRACE', 6, 'CONTINUOUS', '斜撐', ['brace', 'braceseat', 'bracebase', 'bracet', 'braceadj', 'bracebb', 'braceaxis', 'bracetube', 'bracethread']],
+    ['FW-PLATFORM', 2, 'CONTINUOUS', '施工平台', ['plat', 'platb', 'platboard', 'platseat', 'coupler']],
+    ['FW-CORNER', 6, 'CONTINUOUS', '矩形連接器／斜拉桿座', ['conn', 'corner', 'cornerrod', 'seat', 'diagseat']],
+    ['FW-CLIP', 4, 'CONTINUOUS', 'Top Beam Clip（上頂樑夾具）', ['tbclip']],
     ['FW-CONCRETE', 8, 'CONTINUOUS', '混凝土／既有結構', ['concrete', 'hatch', 'hatchline', 'exist']],
     ['FW-GROUND', 8, 'CONTINUOUS', '地面線', ['ground']],
     ['FW-JOINT', 9, 'DASHED', '接縫線', ['secjoint', 'pjoint', 'unitline', 'timber']],
@@ -49,7 +50,8 @@
     const rootM = svg.getScreenCTM();
     if (!rootM) return ents;
     const inv = rootM.inverse();
-    const skip = (el) => el.closest('defs, pattern, .wm, .hits, .marks, title, clipPath, mask, .selbox, .selline');
+    // bbgap 為白色遮罩（蜂巢鋼中央縫留白），CAD 不需要
+    const skip = (el) => el.closest('defs, pattern, .wm, .hits, .marks, title, clipPath, mask, .selbox, .selline, .bbgap, .grid, .axis, .area, .hydro');
     const P = (m, x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(m); return [q.x + ox, -q.y + oy]; };
     svg.querySelectorAll('line, rect, circle, ellipse, polyline, polygon, text').forEach((el) => {
       if (skip(el)) return;
