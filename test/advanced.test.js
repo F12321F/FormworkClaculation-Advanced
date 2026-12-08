@@ -237,8 +237,8 @@ console.log('joint rod tests passed');
 { const M2 = require('../core/materials.js');
   assert.ok(Math.abs(M2.HEX_PIN.Va - 41.0) < 0.1);
   const b0 = A.solve(A.DEFAULTS), b1 = A.solve({ ...A.DEFAULTS, braceP0: 62 });
-  assert.ok(b1.brace.check.P === Math.max(b1.brace.check.Pw, 62) && b1.pinChk.P >= 62 && b1.pinChk.rb > b0.pinChk.rb);
-  assert.ok(Math.abs(b1.pinChk.rt - b1.pinChk.P / (2 * M2.HEX_PIN.Va)) < 1e-9 && b1.items.some((x) => x.key === 'bracePin' && x.book !== false));
+  assert.ok(b1.brace.check.P === Math.max(b1.brace.check.Pw, 62) && b1.pinChk.P >= 62 && b1.pinChk.ratio > b0.pinChk.ratio);
+  assert.ok(Math.abs(b1.pinChk.ratio - b1.pinChk.P / (2 * M2.HEX_PIN.Va)) < 1e-9 && b1.items.some((x) => x.key === 'bracePin' && x.book !== false)); // 雙剪
   const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
   assert.ok(w.platChk && w.platChk.q === 2.45 && w.platChk.ratio === Math.max(w.platChk.r1, w.platChk.r2) && w.items.some((x) => x.key === 'platPinChk')); }
 console.log('L-type hybrid / pin tests passed');

@@ -81,7 +81,7 @@
     if (k) {
       const b = m.brace;
       h += `<div class="eq">斜撐插銷：設計軸力 P = ${b.check.P0 ? `max(H<sub>b</sub>/cosθ = ${n2(b.check.Pw, 2)}, 指定 P<sub>0</sub> = ${n2(b.check.P0, 1)})` : `H<sub>b</sub>/cosθ`} = <b>${n2(k.P, 2)} kN</b>（${esc(b.label)}，θ = ${b.ang}°）<br>`
-        + `上端 ${k.nTop} 支：P / (${k.nTop} × V<sub>a</sub>) = ${n2(k.rt, 3)}；下端（斜撐底座）${k.nBot} 支：P / V<sub>a</sub> = ${n2(k.rb, 3)} ⇒ ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
+        + `各接點 1 支插銷、雙剪（接點：${k.joints}；二片板夾住，串聯受力相同）：容許 2 V<sub>a</sub> = ${n2(k.Vd, 2)} kN ⇒ P / (2 V<sub>a</sub>) = ${n2(k.P, 2)} / ${n2(k.Vd, 2)} = ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
     }
     if (p) {
       h += `<div class="eq">施工平台托架插銷（每托架 ${p.n} 支）：活載重 q = ${n2(p.q, 2)} kN/m²，踏板寬 b = ${p.bw} mm，托架負擔長 s = ${n2(p.s, 0)} mm<br>`

@@ -227,7 +227,7 @@
     }
     if (m.pinChk) {
       const k = m.pinChk;
-      h += `<tr><td>斜撐插銷<br><small>六角頭插銷 Ø${k.dia} S45C</small></td><td>P / (n·V<sub>a</sub>)<br><small>V<sub>a</sub> = 0.4F<sub>y</sub>·A = 0.4 × ${fmt(k.Fy, 1)} × π/4 × ${k.dia}² = ${fmt(k.Va, 1)} kN／支</small></td><td colspan="5">P = ${fmt(k.P, 2)} kN${bk && bk.check.P0 ? `（含指定設計軸力 P<sub>0</sub> = ${fmt(bk.check.P0, 1)} kN）` : ''}；上端 ${k.nTop} 支 ${pct(k.rt)}；下端 ${k.nBot} 支 ${pct(k.rb)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
+      h += `<tr><td>斜撐插銷<br><small>六角頭插銷 Ø${k.dia} S45C，各接點 1 支雙剪</small></td><td>P / (2·V<sub>a</sub>)<br><small>V<sub>a</sub> = 0.4F<sub>y</sub>·A = 0.4 × ${fmt(k.Fy, 1)} × π/4 × ${k.dia}² = ${fmt(k.Va, 1)} kN（單剪），雙剪 ${fmt(k.Vd, 1)} kN</small></td><td colspan="5">P = ${fmt(k.P, 2)} kN${bk && bk.check.P0 ? `（含指定設計軸力 P<sub>0</sub> = ${fmt(bk.check.P0, 1)} kN）` : ''} / ${fmt(k.Vd, 1)} kN　${pct(k.ratio)}<br><small>接點：${k.joints}，各接點受力相同（串聯）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (m.platChk) {
       const k = m.platChk;

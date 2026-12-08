@@ -17,7 +17,7 @@
     ['FW-SLEEVE', 8, 'CONTINUOUS', 'PVC 套管', ['sleeve']],
     ['FW-CHANNEL', 3, 'CONTINUOUS', '槽鋼', ['chan', 'filler']],
     ['FW-PIPE', 3, 'CONTINUOUS', '鋼管／緊結', ['pipe', 'pipesec', 'clamp', 'diag']],
-    ['FW-BRACE', 6, 'CONTINUOUS', '斜撐', ['brace', 'braceseat', 'bracebase', 'bracet', 'braceadj', 'bracebb', 'braceaxis', 'bracetube', 'bracethread']],
+    ['FW-BRACE', 6, 'CONTINUOUS', '斜撐', ['brace', 'braceseat', 'bracebase', 'bracet', 'braceadj', 'bracebb', 'braceaxis', 'bracetube', 'bracethread', 'seat90', 'seat90pin', 'seat90hole']],
     ['FW-PLATFORM', 2, 'CONTINUOUS', '施工平台', ['plat', 'platb', 'platboard', 'platseat', 'coupler']],
     ['FW-CORNER', 6, 'CONTINUOUS', '矩形連接器／斜拉桿座', ['conn', 'corner', 'cornerrod', 'seat', 'diagseat']],
     ['FW-CLIP', 4, 'CONTINUOUS', 'Top Beam Clip（上頂樑夾具）', ['tbclip']],

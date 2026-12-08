@@ -498,10 +498,10 @@
     const HP = M.HEX_PIN, Va = HP.Va;
     if (m.brace && m.brace.check && m.brace.cap) {
       const b = m.brace, P = Math.max(b.check.P, b.lower && b.lower.check ? b.lower.check.P : 0);
-      const nTop = b.wall ? 1 : M.BRACE_PARTS.topPins, nBot = M.BRACE_PARTS.basePins;
-      const rt = P / (nTop * Va), rb = P / (nBot * Va);
-      m.pinChk = { P, nTop, nBot, Va, dia: HP.dia, Fy: HP.Fy, rt, rb, ratio: Math.max(rt, rb) };
-      items.push({ key: 'bracePin', label: '斜撐插銷', ratio: m.pinChk.ratio, status: st(m.pinChk.ratio), ctrl: '剪力' });
+      // 各接點 1 支、雙剪（同行動版 a9c47fa）：柱＝斜撐座扁方管插入蜂巢鋼縫（兩片 C 夾住）、斜撐–斜撐座二片鐵、斜撐–底座耳板；牆＝上端插入直立蜂巢鋼縫、下端底座耳板；串聯受力相同
+      const Vd = 2 * Va, joints = b.wall ? '上端（插入直立蜂巢鋼縫）、下端（底座耳板）' : '斜撐座–蜂巢鋼、斜撐–斜撐座、斜撐–底座耳板';
+      m.pinChk = { P, Va, Vd, dia: HP.dia, Fy: HP.Fy, joints, ratio: P / Vd };
+      items.push({ key: 'bracePin', label: '斜撐插銷', ratio: m.pinChk.ratio, status: st(m.pinChk.ratio), ctrl: '雙剪' });
     }
     if (m.plat && m.plat.n) {
       const PF = M.PLATFORM, q = Math.max(0, +m.inp.platLive || 0), bw = PF.arm, sTr = m.plat.trib;
