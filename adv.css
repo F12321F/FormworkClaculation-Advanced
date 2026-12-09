@@ -242,6 +242,8 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .fig { width: 100%; display: block; margin: 0 auto; }
 .fig.big { max-height: 205mm; }
 .fig.mid { max-height: 120mm; }
+.fig.full { max-height: 232mm; height: 232mm; }
+.figpage { display: flex; flex-direction: column; justify-content: center; }
 .cap { font-size: 9.5pt; color: #333; }
 .concl { font-size: 11pt; padding: 6px 8px; border: 1.5px solid #333; }
 .concl.ok { border-color: #15803d; } .concl.warn { border-color: #b45309; } .concl.ng { border-color: #b91c1c; }
@@ -328,12 +330,27 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 @media print {
   body.dwgprinting #viewBook, body.dwgprinting #viewDesign, body.dwgprinting .topbar, body.dwgprinting .manual-bar { display: none !important; }
   body.dwgprinting .dwgprint { display: block !important; }
-  .dpage { box-sizing: border-box; padding: 10mm 12mm; display: flex; flex-direction: column; break-after: page; page-break-after: always; overflow: hidden; }
+  .dpage { break-after: page; page-break-after: always; }
   .dpage:last-child { break-after: auto; page-break-after: auto; }
-  .dpage.land { page: dland; width: 297mm; height: 209.8mm; }
-  .dpage.port { page: dport; width: 210mm; height: 296.8mm; }
-  .dph { display: flex; justify-content: space-between; font-size: 10pt; border-bottom: 1px solid #1e3a8a; padding-bottom: 2mm; margin-bottom: 3mm; }
-  .dpb { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-  .dpb svg { width: 100%; height: 100%; }
-  .dpf { text-align: center; font-size: 9pt; color: #555; padding-top: 2mm; }
+  .dpage.land { page: dland; }
+  .dpage.port { page: dport; }
+  #pvModal { display: none !important; }
 }
+.dpage { box-sizing: border-box; padding: 10mm 12mm; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
+.dpage.land { width: 297mm; height: 209.8mm; }
+.dpage.port { width: 210mm; height: 296.8mm; }
+.dph { display: flex; justify-content: space-between; font-size: 10pt; border-bottom: 1px solid #1e3a8a; padding-bottom: 2mm; margin-bottom: 3mm; color: #111; }
+.dpb { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.dpb svg { width: 100%; height: 100%; }
+.dpf { text-align: center; font-size: 9pt; color: #555; padding-top: 2mm; }
+/* PDF 預覽（可縮放） */
+#pvModal { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: rgba(0, 0, 0, .65); }
+#pvModal[hidden] { display: none; }
+.pv-bar { display: flex; align-items: center; gap: .4rem; padding: .5rem .6rem; background: var(--card, #fff); flex-wrap: wrap; }
+.pv-bar button { min-width: 2.4rem; padding: .35rem .6rem; }
+.pv-bar .pv-sp { flex: 1; }
+#pvPct { min-width: 3.2rem; text-align: center; font-variant-numeric: tabular-nums; }
+.pv-hint { font-size: .8rem; color: #e5e7eb; padding: .2rem .7rem; }
+#pvScroll { flex: 1; overflow: auto; background: #9ca3af; -webkit-overflow-scrolling: touch; }
+#pvBody { display: flex; flex-direction: column; align-items: center; gap: 6mm; padding: 6mm 4mm 12mm; width: max-content; min-width: 100%; box-sizing: border-box; }
+#pvBody > * { box-shadow: 0 2px 10px rgba(0,0,0,.35); margin: 0 !important; flex: none; }

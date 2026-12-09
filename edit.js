@@ -18,7 +18,8 @@
     const orientName = m.orient === 'vertical' ? '直放' : '橫放';
     const shortName = (s) => s.name.replace(/（.*）/, '');
     const secPieces = L.sec.pieces.map((l) => (m.secondary.lengths ? `TB${l}` : Math.round(l))).join('+');
-    const priPieces = L.pri.pieces.map((l) => (m.primary.lengths ? `BB${l}` : Math.round(l))).join('+');
+    const pj = (pcs) => pcs.map((l) => (m.primary.lengths ? `BB${l}` : Math.round(l))).join('+');
+    const priPieces = L.corner ? `${pj(L.corner.beams[0].pieces)}（X）、${pj(L.corner.beams[2].pieces)}（Y）` : pj(L.pri.pieces);
     return {
       ply: [`${thkName} t=${t}`, `${m.size.w}×${m.size.l}（${orientName}）`],
       sec: [`次墊條 ${shortName(m.secondary)}`, `間距 ≤ ${Math.round(L.s1act)}`, `長 ${secPieces}`],
@@ -26,7 +27,7 @@
       tie: [m.tieOpt ? `螺桿${m.tieOpt.code} Ø${m.tieOpt.dia}` : '繫桿', `長${L.oneSide ? '' : '約'} ${Math.ceil(L.tieLen / 50) * 50}`],
       nut: m.tieOpt && m.tieOpt.plate ? [`盤帽 ${m.tieOpt.plate.code}`, `${m.tieOpt.thread} Ø${m.tieOpt.dia}`] : ['盤帽／螺帽'],
       cornerRod: L.corner ? [`角隅斜拉螺桿${m.tieOpt ? ` ${m.tieOpt.code} Ø${m.tieOpt.dia}` : '（五分）'}`, `長約 ${L.corner.rodLen} 以上`] : null,
-      joint: L.joints && L.joints.length ? [`單元續接螺桿${m.tieOpt ? ` ${m.tieOpt.code}` : ''}`, '長度不拘'] : null,
+      joint: L.joints && L.joints.length ? [`單元續接螺桿${m.tieOpt ? ` ${m.tieOpt.code}` : ''}`, `長約 ${Math.max(...Object.keys(L.quantities.jointRods || { 0: 0 }).map(Number))} 以上`] : null,
       base: ['斜撐底座 200×161×10t'],
       seat: ['90° 蜂巢鋼斜撐座'],
       // 配置圖標註只留規格、長度、間距（同行動版 41ee83a）

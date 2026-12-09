@@ -429,15 +429,13 @@
     pages.push(ah);
     // 附錄 配置圖
     const fv = L.faces[0], nb = !opt.brace;
-    let dh = AP('配置圖', true);
+    // 每張配置圖各佔一頁，置中放大
+    const apTitle = AP('配置圖', true);
     figN = 0; const afig = () => `附${CN(apx)}-${++figN}`;
-    dh += `<div class="figwrap">${figSvg(E.plan(m, { hits: false, noBrace: nb }), 'drawing mid', wmText)}<div class="cap">圖 ${afig()}　${elName}平面配置圖</div></div>`;
-    dh += `<div class="figwrap">${figSvg(E.elevation(m, fv.key, { hits: false, noBrace: nb }), 'drawing big', wmText)}<div class="cap">圖 ${afig()}　${elName}立面配置圖${m.isWall ? '' : `（${esc(fv.label)}${Math.abs(L.faces[0].width - L.faces[1].width) < 1 ? '，四面相同' : ''}）`}</div></div>`;
-    if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) {
-      dh += `<div class="figwrap">${figSvg(E.elevation(m, L.faces[1].key, { hits: false, noBrace: nb }), 'drawing big', wmText)}<div class="cap">圖 ${afig()}　柱模立面配置圖（${esc(L.faces[1].label)}）</div></div>`;
-    }
-    dh += `<div class="figwrap">${figSvg(E.section(m, { noBrace: nb }), 'drawing big', wmText)}<div class="cap">圖 ${afig()}　${m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）'}</div></div>`;
-    pages.push(dh);
+    const figs = [[E.plan(m, { hits: false, noBrace: nb }), `${elName}平面配置圖`], [E.elevation(m, fv.key, { hits: false, noBrace: nb }), `${elName}立面配置圖${m.isWall ? '' : `（${esc(fv.label)}${Math.abs(L.faces[0].width - L.faces[1].width) < 1 ? '，四面相同' : ''}）`}`]];
+    if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) figs.push([E.elevation(m, L.faces[1].key, { hits: false, noBrace: nb }), `柱模立面配置圖（${esc(L.faces[1].label)}）`]);
+    figs.push([E.section(m, { noBrace: nb }), m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）']);
+    figs.forEach(([o, cap], k) => pages.push((k ? rhHtml : apTitle) + `<div class="figwrap figpage">${figSvg(o, 'drawing full', wmText)}<div class="cap">圖 ${afig()}　${cap}</div></div>`));
 
     pages[1] = `<h1 class="tc">— 目　錄 —</h1><ol class="toc">${toc.map((x) => `<li><span class="tl">${x}</span><span class="dots"></span><span class="pn"></span></li>`).join('')}</ol>`;
     return pages;

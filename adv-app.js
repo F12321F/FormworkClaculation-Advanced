@@ -758,10 +758,8 @@
     document.body.classList.add('printing');
     setTimeout(() => window.print(), 50);
   }
-  // 配置圖 PDF（與計算書分開）：平面、立面、斷面各一頁 A4，依圖面比例自動直／橫向，圖面內容置中
-  function printDrawings() {
-    commitFocus();
-    if (!model || !model.ok) return;
+  // 配置圖 PDF（與計算書分開）：平面、立面、斷面各一頁 A4，依圖面比例自動直／橫向，圖面內容置中放大至滿版
+  function dwgPagesHtml() {
     const m = model, L = m.L, P = readProject(), rid = reportId();
     const wmText = `SUCOOT 實固股份有限公司${P.name ? ' · ' + P.name : ''}`;
     const el = m.isWall ? '牆模' : '柱模';
@@ -769,23 +767,60 @@
     if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) views.push({ t: `${el}立面配置圖（${L.faces[1].label}）`, o: E.elevation(m, L.faces[1].key, { hits: false }) });
     views.push({ t: m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）', o: E.section(m) });
     const head = `${esc(P.name || '')}${P.item ? '　' + esc(P.item) : ''}`;
-    $('dwgPrint').innerHTML = views.map((v, i) => {
+    return views.map((v, i) => {
       const [, , w, h] = v.o.vb, land = w / h > 1.15;
       return `<div class="dpage ${land ? 'land' : 'port'}"><div class="dph"><span>${head}</span><span>${esc(v.t)}</span></div>
         <div class="dpb"><svg viewBox="${v.o.vb.join(' ')}" class="drawing" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${WM.wrap(v.o.svg, v.o.vb, wmText)}</svg></div>
         <div class="dpf">${rid ? `報告編號 ${esc(rid)}　` : ''}圖 ${i + 1} / ${views.length}</div></div>`;
     }).join('');
+  }
+  function printDrawings() {
+    commitFocus();
+    if (!model || !model.ok) return;
+    $('dwgPrint').innerHTML = dwgPagesHtml();
     $('dwgPrint').hidden = false;
     document.body.classList.add('dwgprinting');
     setTimeout(() => window.print(), 50);
   }
-  $('btnDwgPdf').addEventListener('click', printDrawings);
+  // PDF 預覽（同行動版：可縮放；輸出前先預覽）
+  let pvZoom = 1, pvKind = null;
+  const pvSet = (z) => { pvZoom = Math.min(4, Math.max(0.2, z)); $('pvBody').style.zoom = pvZoom; $('pvPct').textContent = `${Math.round(pvZoom * 100)}%`; };
+  const pvFit = () => { $('pvBody').style.zoom = 1; const w = Math.max(...Array.from($('pvBody').children).map((c) => c.offsetWidth), 1) + 32; pvSet(Math.min(1.5, $('pvScroll').clientWidth / w)); };
+  function openPreview(kind) {
+    commitFocus();
+    if (!model || !model.ok) return;
+    pvKind = kind;
+    if (kind === 'dwg') { $('pvTitle').textContent = '配置圖 PDF 預覽'; $('pvBody').innerHTML = dwgPagesHtml(); }
+    else {
+      $('pvTitle').textContent = '計算書 PDF 預覽';
+      renderBook();
+      $('pvBody').innerHTML = '';
+      Array.from($('book').children).forEach((s) => $('pvBody').appendChild(s.cloneNode(true)));
+    }
+    $('pvModal').hidden = false; document.body.style.overflow = 'hidden';
+    requestAnimationFrame(pvFit);
+  }
+  const closePreview = () => { $('pvModal').hidden = true; document.body.style.overflow = ''; $('pvBody').innerHTML = ''; };
+  $('btnDwgPdf').addEventListener('click', () => openPreview('dwg'));
+  $('pvIn').addEventListener('click', () => pvSet(pvZoom * 1.25));
+  $('pvOut').addEventListener('click', () => pvSet(pvZoom / 1.25));
+  $('pvFit').addEventListener('click', pvFit);
+  $('pvClose').addEventListener('click', closePreview);
+  $('pvPrint').addEventListener('click', () => { const k = pvKind; closePreview(); if (k === 'dwg') printDrawings(); else printPdf(); });
+  { // 雙指縮放、Ctrl＋滾輪
+    const sc = $('pvScroll'); let d0 = 0, z0 = 1;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = pvZoom; } }, { passive: true });
+    sc.addEventListener('touchmove', (e) => { if (e.touches.length === 2 && d0) { e.preventDefault(); pvSet(z0 * dist(e.touches) / d0); } }, { passive: false });
+    sc.addEventListener('touchend', () => { d0 = 0; });
+    sc.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); pvSet(pvZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
+  }
   window.addEventListener('afterprint', () => {
     if (document.body.classList.contains('dwgprinting')) { document.body.classList.remove('dwgprinting'); $('dwgPrint').hidden = true; $('dwgPrint').innerHTML = ''; return; }
     document.body.classList.remove('printing'); if (prevView === 'design') showView('design');
   });
-  $('btnPdf').addEventListener('click', printPdf);
-  $('btnPdf2').addEventListener('click', printPdf);
+  $('btnPdf').addEventListener('click', () => openPreview('book'));
+  $('btnPdf2').addEventListener('click', () => openPreview('book'));
   $('btnXlsx').addEventListener('click', () => {
     commitFocus();
     if (!model || !model.ok) return;

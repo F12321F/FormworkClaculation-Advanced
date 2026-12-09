@@ -215,6 +215,10 @@
     <section class="center">
       <div class="summary" id="summary"></div>
       <div class="dwg-edit"><button type="button" id="dUndo" title="復原（Ctrl+Z）">↶ 復原</button><button type="button" id="dRedo" title="重做（Ctrl+Y／Ctrl+Shift+Z）">↷ 重做</button><span id="dEditMsg" class="hint"></span></div>
+      <div class="drawbox planbox">
+        <div class="dhead"><h3>平面圖</h3><div class="ztools" id="planTools"></div></div>
+        <div class="zoombox short"><svg id="plan" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
+      </div>
       <div class="draw-grid">
         <div class="drawbox">
           <div class="dhead"><h3>立面圖 <select id="faceSel" title="檢視之模板面"></select></h3><div class="ztools" id="elevTools"></div></div>
@@ -224,10 +228,6 @@
           <div class="dhead"><h3>斷面圖</h3><div class="ztools" id="sectTools"></div></div>
           <div class="zoombox"><svg id="sect" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
         </div>
-      </div>
-      <div class="drawbox planbox">
-        <div class="dhead"><h3>平面圖</h3><div class="ztools" id="planTools"></div></div>
-        <div class="zoombox short"><svg id="plan" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
       </div>
       <p class="hint">點選圖上構件即可修改：<b>主墊條</b>可上下拖曳調整高度、增減層數；<b>斜撐</b>可點選改接其他層主墊條；<b>次墊條</b>可拖曳上段調整搭接位置、修改分段長度或位置；點選合板、繫桿可更換構件。點兩下圖面空白處啟用縮放。</p>
 
@@ -259,6 +259,21 @@
     <div id="book"></div>
   </main>
 
+  <div id="pvModal" hidden>
+    <div class="pv-bar">
+      <strong id="pvTitle">PDF 預覽</strong>
+      <button type="button" id="pvOut" title="縮小">－</button>
+      <span id="pvPct">100%</span>
+      <button type="button" id="pvIn" title="放大">＋</button>
+      <button type="button" id="pvFit">適寬</button>
+      <span class="pv-sp"></span>
+      <button type="button" id="pvPrint" class="pri-btn">輸出 PDF</button>
+      <button type="button" id="pvClose">關閉</button>
+    </div>
+    <div class="pv-hint">雙指縮放、Ctrl＋滾輪或按 ＋／－ 檢視；分頁以實際列印為準。</div>
+    <div id="pvScroll"><div id="pvBody"></div></div>
+  </div>
+  <div id="dwgPrint" class="dwgprint" hidden></div>
   <script src="core/calc.js"></script>
   <script src="core/materials.js"></script>
   <script src="core/design.js"></script>
@@ -273,6 +288,5 @@
   <script src="export-xlsx.js"></script>
   <script src="cad-dxf.js"></script>
   <script src="adv-app.js"></script>
-  <div id="dwgPrint" class="dwgprint" hidden></div>
 </body>
 </html>
