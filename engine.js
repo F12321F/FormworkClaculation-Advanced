@@ -25,7 +25,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 50, braceP0: 0, platLive: 2.45, braceWind: 0.75, braceFy: 247, braceE: 2100000, braceTieP: false, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platFaces: 4, platRail: 2400, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -624,22 +624,11 @@
     const all = zs.map((z, i) => { const h = pre + z - base; return { i, z, h, ...geo(h) }; });
     const inR = (c, ty) => { const [lo, hi] = range(ty); return c.len >= lo && c.len <= hi && angOk(c.a); };
     all.forEach((c) => { c.adj = inR(c, 'adj'); c.bb = inR(c, 'bb'); });
-    // 使用者指定施工平台 2 層以上時平台優先：預設斜撐上端若擋到平台（平台層數因此變少），由高往低找平台層數最多之較低上端（同行動版 815d343）
-    const pc = platCfg(m), platFree = pc.nLv > 1 && pc.lvSel !== 'auto' ? platLevels(m, null).zs.length : 0;
-    let lowered = null;
     const pick = (ty) => {
       const cand = all.filter((c) => inR(c, ty));
       if (!cand.length) return null;
       const ok = cand.find((c) => c.z >= zTarget - 1);
-      const top = ok || cand[cand.length - 1];
-      const n0 = platFree ? platLevels(m, top).zs.length : 0;
-      if (platFree && n0 < platFree) {
-        let alt = null, nA = n0;
-        cand.filter((c) => c.z < top.z).reverse().forEach((c) => { const k = platLevels(m, c).zs.length; if (k > nA) { nA = k; alt = c; } });
-        if (alt) { lowered = { from: top.z, to: alt.z }; return { top: alt, reach: true }; }
-      }
-      lowered = null;
-      return { top, reach: !!ok };
+      return { top: ok || cand[cand.length - 1], reach: !!ok };
     };
     let type = inp.braceType || 'auto', sel = null, manual = false;
     if (ov && ov.braceZ != null) {
@@ -718,7 +707,6 @@
       const lo = opts.find((b) => b.cap && b.check.ratio <= 1) || opts[opts.length - 1];
       if (lo) { out.check = chk1(out, lo.Hb2); out.lower = lo; out.perRow = 2; out.autoRow = rowSel === 'auto'; } else out.lowerMissing = true;
     }
-    if (lowered && out.z === lowered.to) out.lowered = lowered;
     return out;
   }
 
@@ -729,7 +717,7 @@
   /** 施工平台層數設定（同行動版 815d343）：nLv、層距上下限 */
   function platCfg(m) {
     const inp = m.inp, lvSel = String(inp.platLv ?? 'auto');
-    const nLv = lvSel === 'auto' ? (m.isWall ? 1 : 0) : parseInt(lvSel, 10) || 0;
+    const nLv = !m.isWall ? 0 : lvSel === 'auto' ? 1 : parseInt(lvSel, 10) || 0; // 柱模不提供施工平台（同行動版 36ba5d0）
     const gMin = Math.max(1000, +inp.platGapMin || 1800), gMax = Math.max(gMin, +inp.platGapMax || 2400);
     return { lvSel, nLv, gMin, gMax };
   }
@@ -772,16 +760,15 @@
     const { zs, warn } = platLevels(m, brace);
     const gaps = zs.slice(1).map((z, k) => zs[k] - z);
     const sides = m.isWall && !L.oneSide ? (+inp.platSides === 2 ? 2 : 1) : 1;
-    const faces = m.isWall ? 0 : [4, 2, 1].includes(+inp.platFaces) ? +inp.platFaces : 4;
-    const perLv = m.isWall ? L.priX.length * sides : faces * PF.colPerFace;
+    const faces = 0, perLv = L.priX.length * sides; // 施工平台只提供牆模
     // 每段（牆：每單元每側；柱：每面）：立桿 = 托架數（每支托架 1 支，至少 2 支）、扶手 ×2、萬向活扣 = 立桿 × 扶手數、踏板 ×3
-    const uList = m.isWall ? (L.units || [{ w: Math.round(L.Bf || inp.B * 1000), n: L.priX.length }]) : [];
+    const uList = L.units || [{ w: Math.round(L.Bf || inp.B * 1000), n: L.priX.length }];
     // 系統模：扶手、踏板以單元配置（每單元每側；柱每面），依單元寬選制式長度（同行動版）
-    const segLens = m.isWall ? uList.flatMap((u) => Array(sides).fill(u.w)) : Array(faces).fill(+inp.platRail || 2400);
-    const segPosts = m.isWall ? uList.flatMap((u) => Array(sides).fill(Math.max(PF.post.n, u.n || 0))) : Array(faces).fill(Math.max(PF.post.n, PF.colPerFace));
+    const segLens = uList.flatMap((u) => Array(sides).fill(u.w));
+    const segPosts = uList.flatMap((u) => Array(sides).fill(Math.max(PF.post.n, u.n || 0)));
     const postsLv = segPosts.reduce((a, b) => a + b, 0);
     const pMin = Math.min(...segPosts), pMax = Math.max(...segPosts), postTx = pMin === pMax ? `${pMin}` : `${pMin}～${pMax}`;
-    const trib = Math.max(...segLens.map((l, i) => l / (m.isWall ? Math.max(1, (uList[Math.floor(i / sides)] || {}).n || 1) : PF.colPerFace)));
+    const trib = Math.max(...segLens.map((l, i) => l / Math.max(1, (uList[Math.floor(i / sides)] || {}).n || 1)));
     return { trib, z: zs, gaps, warn, sides, faces, perLv, n: perLv * zs.length, wall: m.isWall, arm: PF.arm, x: m.isWall ? L.priX : null, nLv, segLens, segs: segLens.length * zs.length, posts: postsLv * zs.length, postTx, swivelTx: pMin === pMax ? `${pMin * PF.rail.n}` : `${postTx}×${PF.rail.n}` };
   }
 
@@ -861,7 +848,6 @@
       else {
         out.push({ key: 'brace', group: '斜撐', book: false, label: `${b.typeName}長度`, status: b.valid ? 'ok' : 'ng',
           detail: `${b.wall ? `${b.sides === 2 ? '雙側' : '單側'}，${L.units ? '每單元 2 排（單元兩端蜂巢鋼）' : `每側 ${b.nSide} 處`}，每排 ${b.perRow} 支，共 ${b.n * b.perRow} 支；${b.perRow === 2 ? '上支' : ''}上端以插銷接直立蜂巢鋼 Ø21 孔，距底 ${Math.round(b.z)}` : `${b.faces === 4 ? '四面' : '相鄰兩面'}每面 ${b.per} 支共 ${b.n} 支，上端第 ${b.level + 1} 層主墊條（距底 ${Math.round(b.z)}）`}，水平距 ${Math.round(b.d)} mm${b.dFix ? '（指定）' : ''}、夾角 ${b.ang}°，長 ${(b.len / 1000).toFixed(2)} m → ${b.valid ? b.label : `超出適用範圍 ${(b.minL / 1000).toFixed(2)}～${(b.maxL / 1000).toFixed(2)} m（夾角 30°～80°）`}${b.type === 'bb' && b.adjLen ? `；調整器各伸長約 ${Math.round(b.adjLen)} mm` : ''}` });
-        if (b.lowered) out.push({ key: 'braceLowered', group: '斜撐', book: false, label: '斜撐上端（平台優先）', status: 'warn', detail: `施工平台指定 ${platCfg(m).nLv} 層：斜撐上端由距底 ${Math.round(b.lowered.from)} 降至 ${Math.round(b.lowered.to)}（約 ${Math.round(b.lowered.to / L.H * 100)}% 模板高），避免斜撐穿過平台；斜撐軸力已依新位置檢核` });
         if (b.swapFrom) out.push({ key: 'braceSwap', group: '斜撐', book: false, label: '斜撐型式（自動）', status: 'ok', detail: `可調斜撐桿檢核 ${Math.round(b.swapFrom * 100)}% 不過，改用蜂巢鋼斜撐` });
         if (b.lower) out.push({ key: 'braceLower', group: '斜撐', book: false, label: '每排第 2 支（下支）', status: b.lower.valid ? 'ok' : 'ng',
           detail: `${b.autoRow ? '1 支檢核 NG，自動改每排 2 支；' : ''}下支上端距底 ${Math.round(b.lower.z)}，長 ${(b.lower.len / 1000).toFixed(2)} m、夾角 ${b.lower.ang}° → ${b.lower.label}；兩支水平力 H = F·arm/(h₁+h₂) = ${b.lower.Hb2.toFixed(2)} kN` });
@@ -1040,8 +1026,7 @@
     if (pl && pl.n) {
       const PF = M.PLATFORM, nz = pl.z.length, lvTx = `${nz} 層（距底 ${pl.z.map(Math.round).join('、')}）`;
       items.push({ key: 'plat', name: PF.name, spec: PF.spec, qty: pl.n, unit: '支', note: `${lvTx} × 每層 ${pl.perLv} 支${pl.wall ? '，鎖直立蜂巢鋼小孔' : '，接水平蜂巢鋼'}` });
-      if (!pl.wall) items.push({ key: 'platSeat', name: `${PF.colSeat}（施工平台）`, spec: '扁方管 80×40×Ø21 + 二片鐵中間距 50 mm×Ø21 孔<br><span class="bom-red">110×90×9t</span>', qty: pl.n, unit: '組', note: '每支平台 1 組' });
-      { const pp = pl.wall ? PF.pins : PF.pins + 1; items.push({ key: 'platPin', name: `${M.BRACE_PARTS.pin}（施工平台）`, spec: '六角插銷', qty: pl.n * pp, unit: '組', note: pl.wall ? `每支平台 ${pp} 組（托架–蜂巢鋼）` : `每支平台 ${pp} 組（斜撐座–蜂巢鋼 1、托架–斜撐座 1）` }); }
+      items.push({ key: 'platPin', name: `${M.BRACE_PARTS.pin}（施工平台）`, spec: '六角插銷', qty: pl.n * PF.pins, unit: '組', note: `每支平台 ${PF.pins} 組（托架–蜂巢鋼）` });
       const segTx = pl.wall ? '每單元每側每層' : '每面每層';
       items.push({ key: 'platPost', name: '鋼管（施工平台立桿）', spec: `${PF.post.spec} L${PF.post.len}`, qty: pl.posts, unit: '支', note: `${segTx} ${pl.postTx} 支（每支托架 1 支）` });
       const railC = {}, plankC = {}, sideTx = pl.wall ? '每單元每側每層' : '每面每層';

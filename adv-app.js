@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceHt: num('braceHt') || 50, braceP0: num('braceP0') || 0, platLive: Number.isFinite(num('platLive')) ? num('platLive') : 2.45, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 247, braceE: num('braceE') || 2100000, braceTieP: $('braceTieP').checked,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, platGapMin: num('platGapMin') || 1800, platGapMax: num('platGapMax') || 2400, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platGapMin: num('platGapMin') || 1800, platGapMax: num('platGapMax') || 2400, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -89,7 +89,7 @@
     $('tieModeRow').hidden = isWall;
     $('plyCustomRow').hidden = inp.plyBasis !== 'custom'; $('plyGradeRow').hidden = $('plyTermRow').hidden = inp.plyBasis !== 'code';
     const one = isWall && inp.wallType === 1; $('oneSideSet').hidden = !one;
-    $('platSideRow').hidden = !isWall || one; $('platFaceRow').hidden = isWall; $('platRailRow').hidden = isWall;
+    $('platSideRow').hidden = !isWall || one; $('platSet').hidden = !isWall; // 施工平台只提供牆模
     $('unitSet').hidden = !isWall; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
     $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall || one; $('braceSpRow').hidden = !isWall;
@@ -124,7 +124,7 @@
     const PF = M.PLATFORM;
     $('platInfo').innerHTML = !pl ? '不設施工平台。' : pl.z.length ? `${PF.name}：${pl.z.length} 層，距底 ${pl.z.map(Math.round).join('、')}${pl.gaps.length ? `（層距 ${pl.gaps.map((g) => (g / 1000).toFixed(2)).join('、')} m，自動）` : ''}；${pl.wall
       ? `每層每支直立蜂巢鋼 1 支${pl.sides === 2 ? '（雙側）' : '（單側）'}，以六角頭插銷 ×${PF.pins} 鎖蜂巢鋼小孔（避開螺桿、緊結、斜撐）`
-      : `每層 ${pl.faces} 面 × ${PF.colPerFace} 支，接水平蜂巢鋼，以 90° 蜂巢鋼斜撐座＋六角插銷 ×${PF.pins} 固定（同斜撐上端）`}，共 ${pl.n} 支。`
+      : ''}，共 ${pl.n} 支。`
       + `每${pl.wall ? '單元每側' : '面'}每層另配立桿 L${PF.post.len} ×${pl.postTx}（每支托架 1 支）、扶手 ×${PF.rail.n}、萬向活扣 ×${pl.swivelTx}、踏板 ${PF.plank.w} 寬 ×${PF.plank.n}（扶手 L${PF.rail.lens.join('／')}、踏板長 ${PF.plank.lens.join('／')} ${pl.wall ? `依單元寬 ${[...new Set(pl.segLens)].join('／')} 配置` : `依每面 ${pl.segLens[0]}（手動）配置`}）。` : '⚠ 找不到可設置施工平台之高度。';
     const ui = model.unitInfo;
     M.WALL_UNITS.forEach((u) => { $(`uo${u.w}`).hidden = !(ui && ui.arr.list.includes(u.w)); });
