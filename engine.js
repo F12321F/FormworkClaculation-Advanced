@@ -508,19 +508,20 @@
       items.push({ key: 'brace', label: m.brace.lower ? '斜撐（上支）' : '斜撐', ratio: k.ratio, status: st(k.ratio), ctrl: '軸壓', book: false });
       if (m.brace.lower && m.brace.lower.cap) items.push({ key: 'braceLower', label: '斜撐（下支）', ratio: m.brace.lower.check.ratio, status: st(m.brace.lower.check.ratio), ctrl: '軸壓', book: false });
     }
-    // 六角頭插銷（Ø19.5 S45C，單剪 0.4Fy·A）：斜撐上端 2 支（牆 1）、下端 1 支承受斜撐軸力；施工平台托架 2 支（同行動版，列入計算書）
+    // 六角頭插銷（Ø19.5 10B33 10.9 級，單剪 0.4Fy·A；另檢核蜂巢鋼 C 腹板孔承壓，同行動版 69e1a34）：斜撐上端 2 支（牆 1）、下端 1 支承受斜撐軸力；施工平台托架 2 支（同行動版，列入計算書）
     m.pinChk = null; m.platChk = null;
     const HP = M.HEX_PIN, Va = HP.Va;
     if (m.brace && m.brace.check && m.brace.cap) {
       const b = m.brace, P = Math.max(b.check.P, b.lower && b.lower.check ? b.lower.check.P : 0);
       // 各接點 1 支、雙剪（同行動版 a9c47fa）：柱＝斜撐座扁方管插入蜂巢鋼縫（兩片 C 夾住）、斜撐–斜撐座二片鐵、斜撐–底座耳板；牆＝上端插入直立蜂巢鋼縫、下端底座耳板；串聯受力相同
       const Vd = 2 * Va, joints = b.wall ? '上端（插入直立蜂巢鋼縫）、下端（底座耳板）' : '斜撐座–蜂巢鋼、斜撐–斜撐座、斜撐–底座耳板';
-      m.pinChk = { P, Va, Vd, dia: HP.dia, Fy: HP.Fy, joints, ratio: P / Vd };
-      items.push({ key: 'bracePin', label: '斜撐插銷', ratio: m.pinChk.ratio, status: st(m.pinChk.ratio), ctrl: '雙剪' });
+      const Rb = HP.Rb, r1 = P / Vd, r2 = P / Rb;
+      m.pinChk = { P, Va, Vd, Rb, Fu: HP.bb.Fu, tw: HP.bb.tw, mat: HP.mat, dia: HP.dia, Fy: HP.Fy, joints, r1, r2, ratio: Math.max(r1, r2) };
+      items.push({ key: 'bracePin', label: '斜撐插銷', ratio: m.pinChk.ratio, status: st(m.pinChk.ratio), ctrl: r1 >= r2 ? '雙剪' : '承壓' });
     }
     // 施工平台（同行動版 dd83e89，公司圖塊新式施工平台）：托架 □80×40×4t 懸臂 Lc = 673（M = wL²/2、V = wL、δ ≤ L/180）；
     // 插銷 ×1 雙剪，力偶由插銷與擋塊下緣承壓構成（力臂 = 托架高/2）：F = √(V² + (M/a)²)，另檢核蜂巢鋼腹板 3.2t 承壓 2×1.2Fu·d·t
-    m.platBkChk = null;
+    m.platBkChk = null; m.platRailChk = null; m.platPlankChk = null;
     if (m.plat && m.plat.n) {
       const PF = M.PLATFORM, K = PF.bracket, q = Math.max(0, +m.inp.platLive || 0), sTr = m.plat.trib;
       const w = q * sTr / 1e3, Lc = K.Lc, V = w * Lc / 1e3, Mq = w * Lc * Lc / 2 / 1e6;
@@ -532,10 +533,22 @@
       m.platBkChk = { q, s: sTr, w, Lc, V, Mq, Pr, hr, Mr, M: Mo, H, B, t, I, Sx, Aw, fb, Fb, fv, Fv, dl, da, rb, rv, rd: rdl, ratio: rA, Fy: K.Fy, deflRatio: K.deflRatio };
       items.push({ key: 'platBk', label: '施工平台托架', ratio: rA, status: st(rA), ctrl: rA === rb ? '彎矩' : rA === rv ? '剪力' : '撓度' });
       const arm = H / 2, Hp = Mo * 1e3 / arm, F = Math.hypot(V, Hp), Vd = 2 * Va;
-      const Fu = 490, tw = 3.2, Rb = 2 * 1.2 * Fu * HP.dia * tw / 1e3;
+      const { Fu, tw } = HP.bb, Rb = HP.Rb;
       const r1 = F / Vd, r2 = F / Rb;
-      m.platChk = { q, s: sTr, V, M: Mo, arm, Hp, F, n: PF.pins, Va, Vd, Fu, tw, Rb, dia: HP.dia, Fy: HP.Fy, r1, r2, ratio: Math.max(r1, r2) };
+      m.platChk = { q, s: sTr, V, M: Mo, arm, Hp, F, n: PF.pins, Va, Vd, Fu, tw, Rb, mat: HP.mat, dia: HP.dia, Fy: HP.Fy, r1, r2, ratio: Math.max(r1, r2) };
       items.push({ key: 'platPinChk', label: '施工平台插銷', ratio: m.platChk.ratio, status: st(m.platChk.ratio), ctrl: r1 >= r2 ? '雙剪' : '承壓' });
+      // 護欄桿柱（同行動版 69e1a34）：75 kgf 作用於桿柱頂 90 cm，懸臂；fb = M/Z ≤ 0.6Fy、τ = 2V/A ≤ 0.4Fy
+      { const Pp = PF.post, Do = Pp.D, Di = Do - 2 * Pp.t, A = Math.PI / 4 * (Do ** 2 - Di ** 2), I = Math.PI / 64 * (Do ** 4 - Di ** 4), Z = I / (Do / 2);
+        const Mp = Pr * 1e3 * hr, fb = Mp / Z, Fb = 0.6 * Pp.Fy, fv = 2 * Pr * 1e3 / A, Fv = 0.4 * Pp.Fy, dl = Pr * 1e3 * hr ** 3 / (3 * Pp.E * I);
+        const rb2 = fb / Fb, rv2 = fv / Fv, rp = Math.max(rb2, rv2);
+        m.platRailChk = { spec: Pp.spec, Fy: Pp.Fy, Pr, hr, A, I, Z, M: Mp / 1e6, fb, Fb, fv, Fv, dl, rb: rb2, rv: rv2, ratio: rp };
+        items.push({ key: 'platRail', label: '護欄桿柱', ratio: rp, status: st(rp), ctrl: '彎矩' }); }
+      // 踏板：215×1.2t 簡支於相鄰托架間，w = q × 0.215；M = wL²/8、δ = 5wL⁴/384EI ≤ 6 mm（公司計算書 Zb 2.5 cm³、I 8.69 cm⁴）
+      { const PK = PF.plank, Lp = sTr, wp = q * PK.w / 1e3;
+        const Mk = wp * Lp ** 2 / 8, fb = Mk / PK.Z, Fb = 0.6 * PK.Fy, dl = 5 * wp * Lp ** 4 / (384 * PK.E * PK.I);
+        const rk1 = fb / Fb, rk2 = dl / PK.deflAbs, rk = Math.max(rk1, rk2);
+        m.platPlankChk = { w: PK.w, t: PK.t, L: Lp, wp, M: Mk / 1e6, Z: PK.Z, I: PK.I, E: PK.E, fb, Fb, dl, da: PK.deflAbs, rb: rk1, rd: rk2, ratio: rk, Fy: PK.Fy, q };
+        items.push({ key: 'platPlank', label: '踏板', ratio: rk, status: st(rk), ctrl: rk1 >= rk2 ? '彎矩' : '撓度' }); }
     }
     // 單面牆模：螺桿內端焊牆內鋼筋之焊接強度（進階版專屬，僅 App 顯示，不列入計算書）
     m.weld = null; m.emb = null;

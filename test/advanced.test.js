@@ -82,7 +82,7 @@ assert.ok(w.ok && w.overall !== 'ng');
 
 // 牆模：上頂樑橫放、蜂巢鋼直立；手動修改後重新檢核
 const w0 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
-assert.ok(w0.L.wall && w0.items.every((x) => x.status === 'ok') && w0.res.members.some((x) => x.key === 'priCantilever'));
+assert.ok(w0.L.wall && w0.items.filter((x) => x.key !== 'platRail').every((x) => x.status === 'ok') && w0.res.members.some((x) => x.key === 'priCantilever'));
 assert.ok(w0.rules.filter((r) => r.group !== '斜撐' && r.group !== '牆模單元').every((r) => r.status === 'ok'));
 // 牆高 ≥ 6 m 單側斜撐 → 警示；雙側 → 支數加倍、無警示
 assert.strictEqual(w0.rules.find((r) => r.key === 'braceSides').status, 'warn');
@@ -235,12 +235,13 @@ console.log('joint rod tests passed');
   assert.ok(h.L.corner.chanLen % 500 === 0 && h.L.corner.chanLen >= h.L.priZ[h.L.priZ.length - 1] - h.L.priZ[0] + 200); }
 // 斜撐指定設計軸力 P0、六角頭插銷、施工平台插銷（行動版 4b2f197）
 { const M2 = require('../core/materials.js');
-  assert.ok(Math.abs(M2.HEX_PIN.Va - 41.0) < 0.1);
+  assert.ok(Math.abs(M2.HEX_PIN.Va - 107.5) < 0.1 && Math.abs(M2.HEX_PIN.Rb - 73.4) < 0.1); // 10B33 10.9 級；蜂巢鋼腹板承壓
   const b0 = A.solve(A.DEFAULTS), b1 = A.solve({ ...A.DEFAULTS, braceP0: 62 });
   assert.ok(b1.brace.check.P === Math.max(b1.brace.check.Pw, 62) && b1.pinChk.P >= 62 && b1.pinChk.ratio > b0.pinChk.ratio);
-  assert.ok(Math.abs(b1.pinChk.ratio - b1.pinChk.P / (2 * M2.HEX_PIN.Va)) < 1e-9 && b1.items.some((x) => x.key === 'bracePin' && x.book !== false)); // 雙剪
+  assert.ok(Math.abs(b1.pinChk.ratio - Math.max(b1.pinChk.P / (2 * M2.HEX_PIN.Va), b1.pinChk.P / M2.HEX_PIN.Rb)) < 1e-9 && b1.items.some((x) => x.key === 'bracePin' && x.book !== false)); // 雙剪
   const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
-  assert.ok(w.platChk && w.platChk.q === 2.45 && w.platChk.ratio === Math.max(w.platChk.r1, w.platChk.r2) && w.items.some((x) => x.key === 'platPinChk')); }
+  assert.ok(w.platChk && w.platChk.q === 2.45 && w.platChk.ratio === Math.max(w.platChk.r1, w.platChk.r2) && w.items.some((x) => x.key === 'platPinChk'));
+  assert.ok(w.platRailChk && Math.abs(w.platRailChk.ratio - 0.918) < 0.01 && w.platPlankChk && w.platPlankChk.ratio > 0); } // 護欄桿柱約 92%（公司計算書 1388/1512）
 console.log('L-type hybrid / pin tests passed');
 console.log('L-type column tests passed');
 // Top Beam Clip（上頂樑夾具）：柱模、牆模每交點 2 組

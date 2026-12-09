@@ -95,9 +95,10 @@
     return [
       { key: 'brace', label: '斜撐（AISC 軸壓）', def: false, avail: !!(m.brace && m.brace.check && m.brace.cap) },
       { key: 'bracePin', label: '斜撐插銷', def: false, avail: !!m.pinChk },
-      { key: 'plat', label: '施工平台（托架＋插銷）', def: true, avail: !!m.platBkChk },
-      { key: 'platRail', label: '施工平台護欄桿柱 Ø48.6×3.2t（75 kgf@90 cm）', def: false, avail: false, todo: '待確認後補' },
-      { key: 'platPlank', label: '施工平台踏板 215×2400（跨 1.83 m）', def: false, avail: false, todo: '待確認後補' },
+      { key: 'platBk', group: '施工平台', label: '托架', def: true, avail: !!m.platBkChk },
+      { key: 'platPin', group: '施工平台', label: '插銷', def: true, avail: !!m.platChk },
+      { key: 'platRail', group: '施工平台', label: `護欄桿柱 ${M.PLATFORM.post.spec}`, def: true, avail: !!m.platRailChk },
+      { key: 'platPlank', group: '施工平台', label: `踏板 ${M.PLATFORM.plank.w}×${M.PLATFORM.plank.t}t`, def: true, avail: !!m.platPlankChk },
       { key: 'hexPin', label: '六角插銷（容許剪力）', def: true, avail: !!(m.pinChk || m.platChk || hasPipe) },
       { key: 'corner', label: 'L 型角隅／矩形連接器', def: true, avail: !!(m.cornerChk || m.hybChk) },
       { key: 'channel', label: '槽鋼', def: true, avail: hasChan },
@@ -107,7 +108,7 @@
     ];
   }
   // 使用率項目所屬勾選項（未列者為固定必出）
-  const OPT_OF = { brace: 'brace', braceLower: 'brace', bracePin: 'bracePin', platBk: 'plat', platPinChk: 'plat', rectConn: 'corner', priAxial: 'corner', shortPri: 'corner', cornerRodT: 'corner' };
+  const OPT_OF = { brace: 'brace', braceLower: 'brace', bracePin: 'bracePin', platBk: 'platBk', platPinChk: 'platPin', platRail: 'platRail', platPlank: 'platPlank', rectConn: 'corner', priAxial: 'corner', shortPri: 'corner', cornerRodT: 'corner' };
 
   function build(m, P, bom, sel) {
     const inp = m.inp, r = m.r, L = m.L, res = m.res;
@@ -156,7 +157,7 @@
       <li>木構造建築物設計及施工技術規範 第四章 §4.6 結構用合板（內政部國土管理署）。</li>
       <li>鋼構造建築物鋼結構設計技術規範（容許應力設計法）${opt.brace ? '；AISC ASD-89（斜撐軸壓）' : ''}。</li>
       <li>實固股份有限公司「系統模板」型錄（2022）：上頂樑 TopBeam、蜂巢鋼 BaseBeam 之斷面性質及容許彎矩、容許剪力。</li>
-      <li>實固螺桿（牙條）BS-84 珠牙、TR-81 鋼筋牙及盤帽安全荷重。</li>${opt.plat ? '<li>營造安全衛生設施標準 第 20 條（護欄）。</li>' : ''}</ol>`;
+      <li>實固螺桿（牙條）BS-84 珠牙、TR-81 鋼筋牙及盤帽安全荷重。</li>${opt.platBk || opt.platRail ? '<li>營造安全衛生設施標準 第 20 條（護欄）。</li>' : ''}</ol>`;
 
     // ---- 二、設計範圍及模板性質 ----
     pg += H2('設計範圍及模板性質') + H3('設計範圍') + `<table class="t"><tr><th style="width:32%">項目</th><th>內容</th></tr>
@@ -283,28 +284,35 @@
         + one(b, k, b.lower ? '（上支）' : '') + (b.lower && b.lower.cap ? one(b.lower, b.lower.check, '（下支）') : '');
     }
     if (opt.hexPin) {
-      oh += oH2(`六角插銷（Ø${HP.dia} S45C）`);
+      oh += oH2(`六角插銷（Ø${HP.dia} ${HP.mat}）`);
       const use = [m.pinChk ? '斜撐上、下端' : '', m.platChk ? '施工平台托架' : '', L.units && (L.pipeZ || []).length ? '蜂巢鋼緊結' : ''].filter(Boolean).join('、');
-      oh += `<p>插銷 F<sub>y</sub> = ${n2(HP.Fy, 1)} MPa（3,500 kgf/cm²），單剪容許 V<sub>a</sub> = 0.4 F<sub>y</sub> · π/4 · d² = 0.4 × ${n2(HP.Fy, 1)} × π/4 × ${HP.dia}² ÷ 1000 = <b>${n2(HP.Va, 2)} kN／支</b>（${n2(HP.Va * 1000 / KGF, 0)} kgf）；二片板夾住時為雙剪 2V<sub>a</sub> = ${n2(2 * HP.Va, 2)} kN。本案使用位置：${use || '-'}。</p>`;
+      oh += `<p>插銷材質 ${HP.mat}（ISO 898-1），F<sub>y</sub> = ${n2(HP.Fy, 0)} MPa（≈ ${n2(HP.Fy / KGF * 10, 0)} kgf/cm²），單剪容許 V<sub>a</sub> = 0.4 F<sub>y</sub> · π/4 · d² = 0.4 × ${n2(HP.Fy, 0)} × π/4 × ${HP.dia}² ÷ 1000 = <b>${n2(HP.Va, 2)} kN／支</b>（${n2(HP.Va * 1000 / KGF, 0)} kgf）；二片板夾住時為雙剪 2V<sub>a</sub> = ${n2(2 * HP.Va, 2)} kN。插銷穿蜂巢鋼小孔時，另檢核蜂巢鋼 C 腹板（${HP.bb.tw}t、F<sub>u</sub> = ${HP.bb.Fu} MPa）孔承壓 R<sub>b</sub> = 2 × 1.2F<sub>u</sub>·d·t = 2 × 1.2 × ${HP.bb.Fu} × ${HP.dia} × ${HP.bb.tw} ÷ 1000 = <b>${n2(HP.Rb, 1)} kN</b>，取雙剪與承壓之小者為容許值（通常由承壓控制）。本案使用位置：${use || '-'}。</p>`;
     }
     if (opt.bracePin) {
       const k = m.pinChk, b = m.brace, kk = b.check;
       oh += oH2('斜撐插銷');
       oh += `<div class="eq">設計軸力 P = ${kk.P0 || kk.PT ? `max(H<sub>b</sub>/cosθ = ${n2(kk.Pw, 2)}${kk.P0 ? `, P<sub>0</sub> = ${n2(kk.P0, 1)}` : ''}${kk.PT ? `, T<sub>max</sub> = ${n2(kk.PT, 1)}` : ''})` : 'H<sub>b</sub>/cosθ'} = <b>${n2(k.P, 2)} kN</b>（${esc(b.label)}，θ = ${b.ang}°）<br>`
-        + `各接點 1 支插銷、雙剪（接點：${k.joints}；二片板夾住，串聯受力相同）：容許 2 V<sub>a</sub> = 2 × ${n2(k.Va, 2)} = ${n2(k.Vd, 2)} kN ⇒ P / (2 V<sub>a</sub>) = ${n2(k.P, 2)} / ${n2(k.Vd, 2)} = ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
+        + `各接點 1 支插銷、雙剪（接點：${k.joints}；二片板夾住，串聯受力相同）：插銷雙剪 2 V<sub>a</sub> = 2 × ${n2(k.Va, 2)} = ${n2(k.Vd, 2)} kN ⇒ ${n2(k.r1, 3)}；蜂巢鋼腹板承壓 R<sub>b</sub> = 2 × 1.2 × ${k.Fu} × ${k.dia} × ${k.tw} ÷ 1000 = ${n2(k.Rb, 1)} kN ⇒ ${n2(k.r2, 3)}；取大者 ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
     }
-    if (opt.plat) {
+    if (opt.platBk || opt.platPin || opt.platRail || opt.platPlank) {
       const b = m.platBkChk, p = m.platChk, PF = M.PLATFORM, pl = m.plat;
-      oh += oH2('施工平台（托架＋插銷）');
+      oh += oH2('施工平台');
       oh += `<p>${PF.name}：${PF.spec}；${pl.wall ? `每層每支直立蜂巢鋼 1 支托架${pl.sides === 2 ? '（雙側）' : ''}` : `每層 ${pl.faces} 面 × ${PF.colPerFace} 支，接水平蜂巢鋼（90° 蜂巢鋼斜撐座）`}，共 ${pl.z.length} 層、${pl.n} 支；托架內端 ${PF.bracket.tongue} 舌板插入蜂巢鋼 50 縫，以六角插銷 ×${PF.pins} 固定，舌板後擋塊 ${PF.bracket.stopL}×${PF.bracket.stopW} 貼蜂巢鋼翼面承壓。</p>`;
-      oh += `<div class="eq"><b>托架</b>（□${b.H}×${b.B}×${b.t}t，F<sub>y</sub> = ${b.Fy} MPa）：活載重 q = ${n2(b.q, 2)} kN/m²（含踏板、人員、機具），托架負擔長 s = ${n2(b.s, 0)} mm，w = q · s = <b>${n2(b.w, 2)} kN/m</b>；懸臂 L = ${b.Lc} mm（擋塊面至托架端，保守全長均布）<br>`
+      if (opt.platBk) oh += H3(`托架（□${b.H}×${b.B}×${b.t}t）`) + `<div class="eq"><b>托架</b>（□${b.H}×${b.B}×${b.t}t，F<sub>y</sub> = ${b.Fy} MPa）：活載重 q = ${n2(b.q, 2)} kN/m²（含踏板、人員、機具），托架負擔長 s = ${n2(b.s, 0)} mm，w = q · s = <b>${n2(b.w, 2)} kN/m</b>；懸臂 L = ${b.Lc} mm（擋塊面至托架端，保守全長均布）<br>`
         + `護欄立桿荷重 P<sub>r</sub> = 75 kgf = ${n2(b.Pr, 3)} kN 作用於立桿頂 h = ${b.hr} mm（營造安全衛生設施標準第 20 條），保守全數疊加：P<sub>r</sub>·h = ${n2(b.Mr, 3)} kN·m<br>`
         + `M = w·L²/2 + P<sub>r</sub>·h = ${n2(b.Mq, 3)} + ${n2(b.Mr, 3)} = ${n2(b.M, 3)} kN·m，f<sub>b</sub> = M/S = ${n2(b.fb, 1)} MPa（S = ${n2(b.Sx / 1e3, 1)}×10³ mm³）≦ 0.6F<sub>y</sub> = ${n2(b.Fb, 0)} MPa ⇒ ${n2(b.rb, 3)}<br>`
         + `V = w·L = ${n2(b.V, 2)} kN，f<sub>v</sub> = V/A<sub>w</sub> = ${n2(b.fv, 1)} MPa（A<sub>w</sub> = ${n2(b.Aw, 0)} mm²）≦ 0.4F<sub>y</sub> = ${n2(b.Fv, 0)} MPa ⇒ ${n2(b.rv, 3)}<br>`
         + `δ = wL⁴/8EI = ${n2(b.dl, 2)} mm（I = ${n2(b.I / 1e4, 1)}×10⁴ mm⁴）≦ L/${b.deflRatio} = ${n2(b.da, 2)} mm ⇒ ${n2(b.rd, 3)}；取大者 ${n2(b.ratio, 3)}　${ST[A.statusOf(b.ratio, m.warn)]}</div>`;
-      oh += `<div class="eq"><b>托架插銷</b>（每托架 ${p.n} 支，舌板插入蜂巢鋼縫由兩側夾住，雙剪）：力偶由插銷與擋塊下緣承壓構成，力臂 a = 托架高/2 = ${p.arm} mm<br>`
+      if (opt.platPin) oh += H3('托架插銷') + `<div class="eq"><b>托架插銷</b>（每托架 ${p.n} 支，舌板插入蜂巢鋼縫由兩側夾住，雙剪）：力偶由插銷與擋塊下緣承壓構成，力臂 a = 托架高/2 = ${p.arm} mm<br>`
         + `H = M/a = ${n2(p.Hp, 2)} kN，F = √(V² + H²) = √(${n2(p.V, 2)}² + ${n2(p.Hp, 2)}²) = <b>${n2(p.F, 2)} kN</b><br>`
         + `插銷雙剪 2V<sub>a</sub> = ${n2(p.Vd, 2)} kN ⇒ ${n2(p.r1, 3)}；蜂巢鋼腹板承壓 2 × 1.2F<sub>u</sub>·d·t = 2 × 1.2 × ${p.Fu} × ${p.dia} × ${p.tw} ÷ 1000 = ${n2(p.Rb, 1)} kN ⇒ ${n2(p.r2, 3)}；取大者 ${n2(p.ratio, 3)}　${ST[A.statusOf(p.ratio, m.warn)]}</div>`;
+      const rl = m.platRailChk, pk = m.platPlankChk;
+      if (opt.platRail) oh += H3(`護欄桿柱（${rl.spec}）`) + `<div class="eq">護欄水平荷重 P = 75 kgf = ${n2(rl.Pr, 3)} kN 作用於桿柱頂 h = ${rl.hr} mm（營造安全衛生設施標準第 20 條），桿柱以懸臂檢核（F<sub>y</sub> = ${rl.Fy} MPa）<br>`
+        + `Z = ${n2(rl.Z / 1e3, 2)} cm³、A = ${n2(rl.A / 100, 2)} cm²；M = P·h = ${n2(rl.M, 3)} kN·m，f<sub>b</sub> = M/Z = ${n2(rl.fb, 1)} MPa ≦ 0.6F<sub>y</sub> = ${n2(rl.Fb, 1)} MPa ⇒ ${n2(rl.rb, 3)}<br>`
+        + `τ = 2V/A = ${n2(rl.fv, 2)} MPa ≦ 0.4F<sub>y</sub> = ${n2(rl.Fv, 1)} MPa ⇒ ${n2(rl.rv, 3)}；頂端撓度 PL³/3EI = ${n2(rl.dl, 1)} mm（參考）；取大者 ${n2(rl.ratio, 3)}　${ST[A.statusOf(rl.ratio, m.warn)]}</div>`;
+      if (opt.platPlank) oh += H3(`踏板（${pk.w}×${pk.t}t）`) + `<div class="eq">踏板簡支於相鄰托架間，L = 托架間距 ${n2(pk.L, 0)} mm；每片寬 ${pk.w} mm 負擔 w = q × ${pk.w} = ${n2(pk.q, 2)} × ${pk.w} ÷ 1000 = <b>${n2(pk.wp, 3)} kN/m</b><br>`
+        + `斷面（公司計算書）Z<sub>b</sub> = ${n2(pk.Z / 1e3, 2)} cm³、I = ${n2(pk.I / 1e4, 2)} cm⁴；M = wL²/8 = ${n2(pk.M, 3)} kN·m，f<sub>b</sub> = M/Z<sub>b</sub> = ${n2(pk.fb, 1)} MPa ≦ 0.6F<sub>y</sub> = ${n2(pk.Fb, 1)} MPa ⇒ ${n2(pk.rb, 3)}<br>`
+        + `δ = 5wL⁴/384EI = ${n2(pk.dl, 2)} mm ≦ ${pk.da} mm ⇒ ${n2(pk.rd, 3)}；取大者 ${n2(pk.ratio, 3)}　${ST[A.statusOf(pk.ratio, m.warn)]}</div>`;
     }
     const WP = M.WALL_UNIT_PARTS;
     if (opt.channel) {
@@ -391,7 +399,7 @@
     ah += AP('容許撓度量（墊條）') + `<table class="t"><tr><th>項目</th><th>本案採用</th><th>說明</th></tr>
       <tr><td>次墊條、主墊條（跨間）</td><td>${[m.deflSteel.ratio > 0 ? `δ ≦ L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `δ ≦ ${m.deflSteel.abs} mm` : ''].filter(Boolean).join('，且 ') || '-'}</td><td class="l sm">L 為構件跨距。</td></tr>
       <tr><td>端部懸臂</td><td>δ ≦ 2a/${m.deflSteel.ratio || 360}</td><td class="l sm">懸臂長 a 以 2a 視為等效跨距。</td></tr>
-      ${opt.plat ? `<tr><td>施工平台托架（懸臂）</td><td>δ ≦ L/${M.PLATFORM.bracket.deflRatio}</td><td class="l sm">L 為托架懸臂長。</td></tr>` : ''}</table>`;
+      ${opt.platBk ? `<tr><td>施工平台托架（懸臂）</td><td>δ ≦ L/${M.PLATFORM.bracket.deflRatio}</td><td class="l sm">L 為托架懸臂長。</td></tr>` : ''}${opt.platPlank ? `<tr><td>施工平台踏板（簡支）</td><td>δ ≦ ${M.PLATFORM.plank.deflAbs} mm</td><td class="l sm">同公司計算書。</td></tr>` : ''}</table>`;
     ah += AP('ACI 347R-14 新拌混凝土側壓力') + `<table class="t"><tr><th>適用條件</th><th>側壓力 C<sub>max</sub> (kPa)</th></tr>
       <tr><td>柱（平面尺寸皆 ≦ 2 m），任何澆置速率</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 785R ÷ (T + 17.8)】</td></tr>
       <tr><td>牆，R &lt; 2.1 m/h 且 h ≦ 4.2 m</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 785R ÷ (T + 17.8)】</td></tr>

@@ -231,7 +231,7 @@
     }
     if (m.pinChk) {
       const k = m.pinChk;
-      h += `<tr><td>斜撐插銷<br><small>六角頭插銷 Ø${k.dia} S45C，各接點 1 支雙剪</small></td><td>P / (2·V<sub>a</sub>)<br><small>V<sub>a</sub> = 0.4F<sub>y</sub>·A = 0.4 × ${fmt(k.Fy, 1)} × π/4 × ${k.dia}² = ${fmt(k.Va, 1)} kN（單剪），雙剪 ${fmt(k.Vd, 1)} kN</small></td><td colspan="5">P = ${fmt(k.P, 2)} kN${bk && bk.check.P0 ? `（含指定設計軸力 P<sub>0</sub> = ${fmt(bk.check.P0, 1)} kN）` : ''} / ${fmt(k.Vd, 1)} kN　${pct(k.ratio)}<br><small>接點：${k.joints}，各接點受力相同（串聯）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+      h += `<tr><td>斜撐插銷<br><small>六角頭插銷 Ø${k.dia} ${k.mat}，各接點 1 支雙剪</small></td><td>P / (2·V<sub>a</sub>)；P / R<sub>b</sub><br><small>V<sub>a</sub> = 0.4F<sub>y</sub>·A = 0.4 × ${fmt(k.Fy, 0)} × π/4 × ${k.dia}² = ${fmt(k.Va, 1)} kN（單剪），雙剪 ${fmt(k.Vd, 1)} kN；蜂巢鋼腹板承壓 R<sub>b</sub> = 2×1.2F<sub>u</sub>·d·t = ${fmt(k.Rb, 1)} kN</small></td><td colspan="5">P = ${fmt(k.P, 2)} kN${bk && bk.check.P0 ? `（含指定設計軸力 P<sub>0</sub> = ${fmt(bk.check.P0, 1)} kN）` : ''}：插銷雙剪 ${pct(k.r1)}；蜂巢鋼腹板承壓 ${pct(k.r2)}<br><small>接點：${k.joints}，各接點受力相同（串聯）；腹板 ${k.tw}t、F<sub>u</sub> = ${k.Fu} MPa，取大者</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (m.platBkChk) {
       const k = m.platBkChk;
@@ -239,7 +239,15 @@
     }
     if (m.platChk) {
       const k = m.platChk;
-      h += `<tr><td>施工平台托架插銷<br><small>六角頭插銷 Ø${k.dia} S45C ×${k.n}／托架，雙剪</small></td><td>F = √(V² + (M/a)²)<br><small>力偶由插銷與擋塊下緣承壓構成，a = 托架高/2 = ${k.arm} mm</small></td><td colspan="5">F = √(${fmt(k.V, 2)}² + ${fmt(k.Hp, 2)}²) = ${fmt(k.F, 2)} kN：插銷雙剪 2V<sub>a</sub> = ${fmt(k.Vd, 1)} kN ${pct(k.r1)}；蜂巢鋼腹板承壓 2×1.2F<sub>u</sub>·d·t = ${fmt(k.Rb, 1)} kN ${pct(k.r2)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
+      h += `<tr><td>施工平台托架插銷<br><small>六角頭插銷 Ø${k.dia} ${k.mat} ×${k.n}／托架，雙剪</small></td><td>F = √(V² + (M/a)²)<br><small>力偶由插銷與擋塊下緣承壓構成，a = 托架高/2 = ${k.arm} mm</small></td><td colspan="5">F = √(${fmt(k.V, 2)}² + ${fmt(k.Hp, 2)}²) = ${fmt(k.F, 2)} kN：插銷雙剪 2V<sub>a</sub> = ${fmt(k.Vd, 1)} kN ${pct(k.r1)}；蜂巢鋼腹板承壓 2×1.2F<sub>u</sub>·d·t = ${fmt(k.Rb, 1)} kN ${pct(k.r2)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
+    if (m.platRailChk) {
+      const k = m.platRailChk;
+      h += `<tr><td>護欄桿柱<br><small>鋼管 ${k.spec}，F<sub>y</sub> = ${k.Fy} MPa</small></td><td>M = P·h、τ = 2V/A<br><small>P = 75 kgf = ${fmt(k.Pr, 3)} kN 作用於 h = ${k.hr} mm（營造安全衛生設施標準第 20 條）</small></td><td colspan="5">M = ${fmt(k.M, 3)} kN·m：f<sub>b</sub> = M/Z = ${fmt(k.fb, 1)} / 0.6F<sub>y</sub> ${fmt(k.Fb, 1)} MPa ${pct(k.rb)}；τ = ${fmt(k.fv, 2)} / ${fmt(k.Fv, 1)} MPa ${pct(k.rv)}<br><small>Z = ${fmt(k.Z / 1e3, 2)} cm³、A = ${fmt(k.A / 100, 2)} cm²；頂端撓度 PL³/3EI = ${fmt(k.dl, 1)} mm（參考）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
+    if (m.platPlankChk) {
+      const k = m.platPlankChk;
+      h += `<tr><td>踏板<br><small>${k.w}×${k.t}t，簡支於托架間</small></td><td>M = wL²/8、δ = 5wL⁴/384EI<br><small>w = q × ${k.w} = ${fmt(k.wp, 3)} kN/m，L = 托架間距 ${fmt(k.L, 0)}；Z<sub>b</sub> = ${fmt(k.Z / 1e3, 2)} cm³、I = ${fmt(k.I / 1e4, 2)} cm⁴（公司計算書）</small></td><td colspan="5">f<sub>b</sub> = ${fmt(k.fb, 1)} / 0.6F<sub>y</sub> ${fmt(k.Fb, 1)} MPa ${pct(k.rb)}；δ = ${fmt(k.dl, 2)} / ${k.da} mm ${pct(k.rd)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (m.weld) {
       const w = m.weld;
@@ -696,7 +704,7 @@
   function renderBookOpts() {
     const sel = loadBookSel(), opts = RP.bookOptions(model);
     $('bookOptBody').innerHTML = `<div class="bo-group"><b>固定必出</b>${RP.FIXED.map((t) => `<label class="bo fixed"><input type="checkbox" checked disabled /> ${esc(t)}</label>`).join('')}</div>
-      <div class="bo-group"><b>可勾選</b>${opts.map((o) => `<label class="bo${o.avail ? '' : ' na'}"><input type="checkbox" data-bo="${o.key}" ${o.avail && (sel[o.key] != null ? sel[o.key] : o.def) ? 'checked' : ''} ${o.avail ? '' : 'disabled'} /> ${esc(o.label)}${o.avail ? '' : `<small>（${o.todo || '本案未使用'}）</small>`}</label>`).join('')}</div>`;
+      <div class="bo-group"><b>可勾選</b>${opts.map((o) => `<label class="bo${o.avail ? '' : ' na'}"><input type="checkbox" data-bo="${o.key}" ${o.avail && (sel[o.key] != null ? sel[o.key] : o.def) ? 'checked' : ''} ${o.avail ? '' : 'disabled'} /> ${o.group ? `${esc(o.group)}－` : ''}${esc(o.label)}${o.avail ? '' : `<small>（${o.todo || '本案未使用'}）</small>`}</label>`).join('')}</div>`;
   }
   $('bookOptBody').addEventListener('change', (e) => {
     const k = e.target.dataset.bo; if (!k) return;
