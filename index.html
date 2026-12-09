@@ -17,9 +17,11 @@
       <button type="button" class="tab" data-view="book" role="tab">計算書</button>
     </nav>
     <div class="actions">
-      <button type="button" id="btnUndo" title="復原上一步修改">↶ 復原</button>
+      <button type="button" id="btnUndo" title="復原上一步修改（Ctrl+Z）">↶ 復原</button>
+      <button type="button" id="btnRedo" title="重做（Ctrl+Y）">↷ 重做</button>
       <button type="button" id="btnAuto" title="清除手動修改，回到自動配置">自動配置</button>
-      <button type="button" id="btnPdf" class="pri-btn">列印 PDF</button>
+      <button type="button" id="btnDwgPdf" class="pri-btn" title="平面、立面、斷面配置圖，每圖一頁 A4，圖面置中">配置圖 PDF</button>
+      <button type="button" id="btnPdf" class="pri-btn">計算書 PDF</button>
       <button type="button" id="btnXlsx" class="pri-btn alt">匯出 Excel</button>
       <button type="button" id="btnDxf" class="pri-btn alt" title="立面、斷面、平面圖，DXF（mm，1:1），AutoCAD 可開啟">匯出 CAD</button>
     </div>
@@ -212,6 +214,7 @@
 
     <section class="center">
       <div class="summary" id="summary"></div>
+      <div class="dwg-edit"><button type="button" id="dUndo" title="復原（Ctrl+Z）">↶ 復原</button><button type="button" id="dRedo" title="重做（Ctrl+Y／Ctrl+Shift+Z）">↷ 重做</button><span id="dEditMsg" class="hint"></span></div>
       <div class="draw-grid">
         <div class="drawbox">
           <div class="dhead"><h3>立面圖 <select id="faceSel" title="檢視之模板面"></select></h3><div class="ztools" id="elevTools"></div></div>
@@ -247,7 +250,7 @@
   <main id="viewBook" class="bookview" hidden>
     <div class="booktools">
       <span>計算書預覽（A4）</span>
-      <button type="button" id="btnPdf2" class="pri-btn">列印 PDF</button>
+      <button type="button" id="btnPdf2" class="pri-btn">計算書 PDF</button>
     </div>
     <details id="bookOpts" class="bookopts" open>
       <summary>送審項目（勾選要附入計算書的章節）</summary>
@@ -270,5 +273,6 @@
   <script src="export-xlsx.js"></script>
   <script src="cad-dxf.js"></script>
   <script src="adv-app.js"></script>
+  <div id="dwgPrint" class="dwgprint" hidden></div>
 </body>
 </html>

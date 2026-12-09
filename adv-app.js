@@ -65,11 +65,16 @@
 
   // ------------------------------------------------------------ 狀態
   let ov = {};
-  let hist = [];
+  let hist = [], redo = [];
   let sel = null;
   let model = null;
   let face = 'X';
-  const snapshot = () => { hist.push(JSON.stringify(ov)); if (hist.length > 100) hist.shift(); };
+  // 復原／重做：手動修改（含刪除構件）前先存目前狀態；三張配置圖皆由同一配置產生，刪除在平面／立面／斷面同步
+  const snapshot = () => { hist.push(JSON.stringify(ov)); if (hist.length > 100) hist.shift(); redo = []; };
+  const undo = () => { if (!hist.length) return; redo.push(JSON.stringify(ov)); ov = JSON.parse(hist.pop()); sel = null; update(); editMsg('已復原'); };
+  const redoAct = () => { if (!redo.length) return; hist.push(JSON.stringify(ov)); ov = JSON.parse(redo.pop()); sel = null; update(); editMsg('已重做'); };
+  let msgT = 0;
+  const editMsg = (t) => { const e = document.getElementById('dEditMsg'); if (!e) return; e.textContent = t; clearTimeout(msgT); msgT = setTimeout(() => { e.textContent = ''; }, 4000); };
   const zElev = Z.attachZoom($('elev'), $('elevTools'));
   const zPlan = Z.attachZoom($('plan'), $('planTools'));
   const zSect = Z.attachZoom($('sect'), $('sectTools'));
@@ -165,7 +170,8 @@
     const mb = $('manualBar');
     mb.hidden = !model.manual;
     if (model.manual) mb.innerHTML = `✎ 手動配置中（已修改：${[...new Set(model.edits)].join('、')}），檢核已依修改後之配置重新計算。<button type="button" data-act="auto">回到自動配置</button>`;
-    $('btnUndo').disabled = !hist.length;
+    $('btnUndo').disabled = $('dUndo').disabled = !hist.length;
+    $('btnRedo').disabled = $('dRedo').disabled = !redo.length;
     if (!$('viewBook').hidden) renderBook();
   }
 
@@ -534,6 +540,7 @@
     snapshot();
     const v = b.dataset.v;
     ACT[b.dataset.act](v !== undefined && !isNaN(+v) ? +v : v);
+    if (/Del$/.test(b.dataset.act)) editMsg('已刪除，可按「↶ 復原」或 Ctrl+Z 還原');
   });
   $('pBody').addEventListener('change', (e) => {
     const el = e.target;
@@ -547,7 +554,21 @@
   $('pClose').addEventListener('click', () => { sel = null; render(); });
   document.body.addEventListener('click', (e) => { const b = e.target.closest('#manualBar [data-act=auto]'); if (b) ACT.auto(); });
   $('btnAuto').addEventListener('click', () => ACT.auto());
-  $('btnUndo').addEventListener('click', () => { if (!hist.length) return; ov = JSON.parse(hist.pop()); update(); });
+  $('btnUndo').addEventListener('click', undo); $('dUndo').addEventListener('click', undo);
+  $('btnRedo').addEventListener('click', redoAct); $('dRedo').addEventListener('click', redoAct);
+  // 鍵盤：Ctrl+Z 復原、Ctrl+Y／Ctrl+Shift+Z 重做；選取構件時 Delete 刪除（輸入欄位內不攔截）
+  const DEL_ACT = { wsec: 'wDel', wpri: 'wDel', wtie: 'wDel', pri: 'priDel', secline: 'lineDel' };
+  document.addEventListener('keydown', (e) => {
+    const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    if (typing || $('viewDesign').hidden) return;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redoAct(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && DEL_ACT[sel.k] && ACT[DEL_ACT[sel.k]]) {
+      e.preventDefault(); const before = JSON.stringify(ov); snapshot(); ACT[DEL_ACT[sel.k]]();
+      if (JSON.stringify(ov) === before) hist.pop(); else editMsg('已刪除，可按「↶ 復原」或 Ctrl+Z 還原');
+    }
+  });
   $('faceSel').addEventListener('change', (e) => { face = e.target.value; render(); });
   $('summary').addEventListener('click', (e) => {
     const c = e.target.closest('[data-focus]'); if (!c) return;
@@ -737,7 +758,32 @@
     document.body.classList.add('printing');
     setTimeout(() => window.print(), 50);
   }
-  window.addEventListener('afterprint', () => { document.body.classList.remove('printing'); if (prevView === 'design') showView('design'); });
+  // 配置圖 PDF（與計算書分開）：平面、立面、斷面各一頁 A4，依圖面比例自動直／橫向，圖面內容置中
+  function printDrawings() {
+    commitFocus();
+    if (!model || !model.ok) return;
+    const m = model, L = m.L, P = readProject(), rid = reportId();
+    const wmText = `SUCOOT 實固股份有限公司${P.name ? ' · ' + P.name : ''}`;
+    const el = m.isWall ? '牆模' : '柱模';
+    const views = [{ t: `${el}平面配置圖`, o: E.plan(m, { hits: false }) }, { t: `${el}立面配置圖${m.isWall ? '' : `（${L.faces[0].label}）`}`, o: E.elevation(m, L.faces[0].key, { hits: false }) }];
+    if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) views.push({ t: `${el}立面配置圖（${L.faces[1].label}）`, o: E.elevation(m, L.faces[1].key, { hits: false }) });
+    views.push({ t: m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）', o: E.section(m) });
+    const head = `${esc(P.name || '')}${P.item ? '　' + esc(P.item) : ''}`;
+    $('dwgPrint').innerHTML = views.map((v, i) => {
+      const [, , w, h] = v.o.vb, land = w / h > 1.15;
+      return `<div class="dpage ${land ? 'land' : 'port'}"><div class="dph"><span>${head}</span><span>${esc(v.t)}</span></div>
+        <div class="dpb"><svg viewBox="${v.o.vb.join(' ')}" class="drawing" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${WM.wrap(v.o.svg, v.o.vb, wmText)}</svg></div>
+        <div class="dpf">${rid ? `報告編號 ${esc(rid)}　` : ''}圖 ${i + 1} / ${views.length}</div></div>`;
+    }).join('');
+    $('dwgPrint').hidden = false;
+    document.body.classList.add('dwgprinting');
+    setTimeout(() => window.print(), 50);
+  }
+  $('btnDwgPdf').addEventListener('click', printDrawings);
+  window.addEventListener('afterprint', () => {
+    if (document.body.classList.contains('dwgprinting')) { document.body.classList.remove('dwgprinting'); $('dwgPrint').hidden = true; $('dwgPrint').innerHTML = ''; return; }
+    document.body.classList.remove('printing'); if (prevView === 'design') showView('design');
+  });
   $('btnPdf').addEventListener('click', printPdf);
   $('btnPdf2').addEventListener('click', printPdf);
   $('btnXlsx').addEventListener('click', () => {

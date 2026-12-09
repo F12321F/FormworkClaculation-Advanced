@@ -316,3 +316,24 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .field-legend .m { background: #fff; border: 1px solid #93c5fd; }
 .field-legend .a { background: #eef1f5; border: 1px dashed #b6bfcc; }
 @media print { .hdiag, .field-legend { display: none; } }
+
+/* 配置圖編輯：復原／重做 */
+.dwg-edit { display: flex; gap: .5rem; align-items: center; margin: .2rem 0 .4rem; }
+.dwg-edit button { padding: .25rem .7rem; }
+.dwg-edit .hint { margin: 0; }
+/* 配置圖 PDF（與計算書分開）：每圖一頁 A4，圖面置中 */
+.dwgprint { display: none; }
+@page dland { size: A4 landscape; margin: 0; }
+@page dport { size: A4 portrait; margin: 0; }
+@media print {
+  body.dwgprinting #viewBook, body.dwgprinting #viewDesign, body.dwgprinting .topbar, body.dwgprinting .manual-bar { display: none !important; }
+  body.dwgprinting .dwgprint { display: block !important; }
+  .dpage { box-sizing: border-box; padding: 10mm 12mm; display: flex; flex-direction: column; break-after: page; page-break-after: always; overflow: hidden; }
+  .dpage:last-child { break-after: auto; page-break-after: auto; }
+  .dpage.land { page: dland; width: 297mm; height: 209.8mm; }
+  .dpage.port { page: dport; width: 210mm; height: 296.8mm; }
+  .dph { display: flex; justify-content: space-between; font-size: 10pt; border-bottom: 1px solid #1e3a8a; padding-bottom: 2mm; margin-bottom: 3mm; }
+  .dpb { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .dpb svg { width: 100%; height: 100%; }
+  .dpf { text-align: center; font-size: 9pt; color: #555; padding-top: 2mm; }
+}
