@@ -245,10 +245,10 @@ console.log('L-type hybrid / pin tests passed');
 console.log('L-type column tests passed');
 // Top Beam Clip（上頂樑夾具）：柱模、牆模每交點 2 組
 { const c = A.solve(A.DEFAULTS), w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
-  assert.strictEqual(A.bom(c, 1).items.find((x) => x.key === 'beamClip').qty, c.L.secLines * c.L.levels * 2);
-  assert.strictEqual(A.bom(w, 1).items.find((x) => x.key === 'beamClip').qty, w.L.secZ.length * w.L.priX.length * 2 * 2);
+  assert.strictEqual(A.bom(c, 1).items.find((x) => x.key === 'beamClip').qty, 336); // 搭接段兩支上頂樑各計（行動版 41ee83a：預設柱 240→336）
+  assert.strictEqual(A.bom(w, 1).items.find((x) => x.key === 'beamClip').qty, w.L.quantities.beamClips); assert.ok(w.L.quantities.beamClips >= w.L.secZ.length * w.L.priX.length * 2 * 2);
   const o = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, wallType: 1 });
-  assert.strictEqual(A.bom(o, 1).items.find((x) => x.key === 'beamClip').qty, o.L.secZ.length * o.L.priX.length * 2); }
+  assert.strictEqual(A.bom(o, 1).items.find((x) => x.key === 'beamClip').qty, o.L.quantities.beamClips); assert.ok(o.L.quantities.beamClips >= o.L.secZ.length * o.L.priX.length * 2); }
 console.log('beam clip tests passed');
 // 斜撐優先：平台避開斜撐，斜撐上端不因平台降低；層距上限可輸入（行動版 36ba5d0）
 { const w2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 7.32, D: 0.3, platLv: '3' }), w0 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 7.32, D: 0.3 });

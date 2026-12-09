@@ -329,7 +329,7 @@
     const secCount = {}; s.pieces.forEach((l) => { secCount[l] = (secCount[l] || 0) + L.secLines; });
     const priCount = {}; L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + X.length * NS; });
     L.splices = L.splicesPerBeam * X.length * NS;
-    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: X.length * Z.length, beamClips: L.secZ.length * X.length * NS * 2 }; // Top Beam Clip（上頂樑夾具）：每交點 2 組（依目前上頂樑列數）
+    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: X.length * Z.length, beamClips: L.secZ.length * NS * clipsPerLine(L.sec, X) }; // Top Beam Clip：依目前上頂樑列數、蜂巢鋼位置，搭接段各計（同行動版 41ee83a）
     // 單元續接螺桿高度：依目前螺桿高度重新挑選（同行動版 layout：穿蜂巢鋼大孔 Ø90（距端 75 起每 150），約每 2 m 一處、至少 2 處，
     // 避開螺桿、緊結鋼管 100 mm 及加勁板／封板 45 + t/2 + 5）
     if (L.joints && L.joints.length && L.pri) {
@@ -344,6 +344,12 @@
       L.quantities.jointRods = L.joints.reduce((a, j) => { a[j.len] = (a[j.len] || 0) + L.linkZ.length * NS; return a; }, {});
     }
     return L;
+  }
+
+  /** Top Beam Clip：每支上頂樑與每支蜂巢鋼交點 2 組；搭接段內兩支上頂樑並排，各自計（同行動版 41ee83a layout.clipsPerLine） */
+  function clipsPerLine(sec, pos) {
+    const starts = sec.starts || [0];
+    return 2 * sec.pieces.reduce((n, l, i) => { const a = starts[i] ?? 0; return n + pos.filter((z) => z >= a - 1 && z <= a + l + 1).length; }, 0);
   }
 
   function derive(L, m) {
@@ -383,7 +389,7 @@
     if (L.corner && L.corner.chans && L.priZ.length) L.corner.chanLen = Math.ceil(((L.priZ[L.priZ.length - 1] - L.priZ[0]) + 200) / 500) * 500; // 四角槽鋼長依目前層位
     else L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels * L.beamsPerLevel; });
     L.splices = L.corner ? L.corner.beams.reduce((a, b) => a + b.pieces.length - 1, 0) * L.levels : L.splicesPerBeam * L.beamsPerLevel * L.levels;
-    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: L.tiesPerLevel * L.levels };
+    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: L.tiesPerLevel * L.levels, beamClips: L.corner ? 0 : L.secLines * clipsPerLine(s, z) };
     // 搭接段內之主墊條（供圖面標示）
     L.secJointZ = z.filter((zz) => s.laps.some((lp) => zz >= lp.z0 && zz <= lp.z1));
     void m;
@@ -1057,9 +1063,9 @@
       items.push({ key: 'cornerNut', name: `${nutName}（角隅斜拉）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配螺桿', qty: K.nuts * nl, unit: '個', note: '每支斜拉螺桿兩端各 1' });
     }
     // Top Beam Clip（上頂樑夾具，固定上頂樑與蜂巢鋼；使用者確認非梁夾 Beam Clip）：每交點 2 組，柱模各型式及牆模皆列
-    const clipN = L.wall ? (L.quantities.beamClips || 0) : (L.secLines || 0) * (L.levels || 0) * 2;
+    const clipN = L.quantities.beamClips || (L.secLines || 0) * (L.levels || 0) * 2;
     if (clipN) items.push({ key: 'beamClip', name: 'Top Beam Clip（上頂樑夾具）', spec: '上頂樑固定於蜂巢鋼（蜂巢鋼用）', qty: clipN, unit: '組',
-      note: L.wall ? `直立蜂巢鋼與上頂樑每交點 2 組（上頂樑 ${L.secZ.length} 列 × 蜂巢鋼 ${L.priX.length} 支${L.sides === 1 || L.oneSide ? '' : ' × 兩面'} × 2）` : `主墊條與次墊條每交點 2 組（每層 ${L.secLines} 交點 × 2）` });
+      note: L.wall ? `直立蜂巢鋼與上頂樑每交點 2 組（上頂樑 ${L.secZ.length} 列 × 蜂巢鋼 ${L.priX.length} 支${L.sides === 1 || L.oneSide ? '' : ' × 兩面'} × 2）` : (() => { const per = L.secLines ? clipN / L.secLines / 2 : 0, lapX = per - (L.levels || 0); return `每支上頂樑與蜂巢鋼交點 2 組（上頂樑 ${L.secLines} 列 ×（${L.levels} 層${lapX > 0 ? `＋搭接段並排 ${lapX} 層` : ''}）× 2）`; })() });
     // 單元續接螺桿＋盤帽（系統模相鄰單元交界，同行動版）
     if (L.quantities.jointRods) {
       const jr = L.quantities.jointRods, nJ = Object.values(jr).reduce((a, b) => a + b, 0), nutName = plate ? `盤帽 ${plate.code}` : '盤帽';
