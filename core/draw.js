@@ -161,6 +161,23 @@
     svg += Ci(xp, yc, 10.5, 'seat90hole'); // Ø21 孔（斜撐插銷）
     return { svg, pin: [xp, yc] };
   }
+  /** 斜拉桿座（公司 DXF，俯視）：座標 u 沿蜂巢鋼軸（正向遠離自由端）、v 自插銷向外，插銷為原點；T(u, v) → 圖面座標
+   *  扁方管 80×40×4t 長 60（插入蜂巢鋼中央縫，插銷距外緣 40）、底板 140.5×6t（伸出端缺口 25×45）、直立板 6t 高 89.5、
+   *  45° 斜板 6t（外面 u + v = 76，中央長孔 25×39）；螺桿垂直斜板，sh = 螺桿於長孔內偏移，盤帽壓斜板外側 */
+  const DIAG = { tube: [30, 40], base: [-110.5, 30, 40, 46], notch: 45, stand: [-71, -65, 46, 135.5], slope: [[-65.5, 141.5], [30, 46]], t: 6 };
+  function diagSeat(T, sh) {
+    const K = DIAG, q = (pts, cls) => poly(pts.map(([u, v]) => T(u, v)), cls), rc = (u0, u1, v0, v1, cls) => q([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], cls);
+    let s = rc(-K.tube[0], K.tube[0], -K.tube[1], K.tube[1], 'diagseat tube'); // 扁方管（插入縫）
+    s += rc(K.base[0] + K.notch, K.base[1], K.base[2], K.base[3], 'diagseat'); // 底板（缺口段以虛線示意）
+    s += rc(K.base[0], K.base[0] + K.notch, K.base[2], K.base[3], 'diagseat notch');
+    s += rc(K.stand[0], K.stand[1], K.stand[2], K.stand[3], 'diagseat'); // 直立板
+    const [p0, p1] = K.slope, o = K.t / Math.SQRT2;
+    s += q([p0, p1, [p1[0] - o, p1[1] - o], [p0[0] - o, p0[1] - o]], 'diagseat'); // 45° 斜板
+    const hc = [(p0[0] + p1[0]) / 2 + sh / Math.SQRT2, (p0[1] + p1[1]) / 2 - sh / Math.SQRT2]; // 螺桿穿斜板外面點
+    const R2 = (a, b0, b1, w) => q([[hc[0] + a * b0 - w, hc[1] + a * b0 + w], [hc[0] + a * b1 - w, hc[1] + a * b1 + w], [hc[0] + a * b1 + w, hc[1] + a * b1 - w], [hc[0] + a * b0 + w, hc[1] + a * b0 - w]], 'nut');
+    s += R2(1 / Math.SQRT2, 0, 22, 32 / Math.SQRT2); // 盤帽（壓斜板外面）
+    return { svg: s, end: T(hc[0] + 60 / Math.SQRT2, hc[1] + 60 / Math.SQRT2), mid: T((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2) };
+  }
   /** 上頂樑斷面 C 135×50（腹板沿深度方向，翼板貼合板與蜂巢鋼；板厚放大示意） */
   function tbSec(x, y, w, h, cls = 'sec') {
     const k = 9;
@@ -688,18 +705,14 @@
           return poly([P(0, -37.5), P(40, -37.5), P(40, -37.5 + k), P(k, -37.5 + k), P(k, 37.5 - k), P(40, 37.5 - k), P(40, 37.5), P(0, 37.5)], 'chan');
         };
         const G = K.geo;
-        const rodAt = (sg) => { // sg = -1：左上角；+1：右下角（180° 對稱）
+        const rodAt = (sg) => { // sg = -1：左上角；+1：右下角（180° 對稱）；螺桿穿兩支蜂巢鋼中央 50 縫
           const P = ([u, v]) => (sg < 0 ? [-ox + u, -oy + v] : [ox - u, oy - v]);
-          const a = P(G.a), b = P(G.b);
-          // 斜拉桿座：插入自由端，外伸至孔位（Y 向座沿 -x、X 向座沿 -y 外伸；右下角反向）
-          const ya = sg < 0 ? -oy - (K.extY || 0) : oy + (K.extY || 0), xb = sg < 0 ? -ox + (K.shortX || 0) : ox - (K.shortX || 0);
-          const fa = sg < 0 ? -ox - dp : ox + dp, fb = sg < 0 ? -oy - dp : oy + dp; // 蜂巢鋼外緣
-          s += R(Math.min(fa, a[0]) - (sg < 0 ? 30 : 0), ya - (sg < 0 ? 0 : 45), Math.abs(a[0] - fa) + 30, 45, 'diagseat');
-          s += R(xb - (sg < 0 ? 0 : 45), Math.min(fb, b[1]) - (sg < 0 ? 30 : 0), 45, Math.abs(b[1] - fb) + 30, 'diagseat');
-          const ux = b[0] - a[0], uy = b[1] - a[1], ln = Math.hypot(ux, uy), ex = ux / ln * 160, ey = uy / ln * 160;
-          s += Ln(a[0] - ex, a[1] - ey, b[0] + ex, b[1] + ey, 'rod');
-          s += Ci(a[0] - ex, a[1] - ey, 42, 'nut') + Ci(b[0] + ex, b[1] + ey, 42, 'nut');
-          return { rod: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], seat: b, a };
+          const A = P(G.A), B = P(G.B); // 兩蜂巢鋼外緣穿出點（A：Y 向；B：X 向）
+          const px = G.pinX, py = G.pinY;
+          const sX = diagSeat((u, v) => P([px[0] + u, px[1] - v]), G.shiftX || 0); // X 向座：插銷鎖第 k 個小孔
+          const sY = diagSeat((u, v) => P([py[0] - v, py[1] + u]), G.shiftY || 0); // Y 向座：插銷鎖第 j 個小孔
+          s += Ln(sX.end[0], sX.end[1], sY.end[0], sY.end[1], 'rod') + sX.svg + sY.svg;
+          return { rod: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], seat: sX.mid, a: sY.mid };
         };
         cornerPts = { tl: rodAt(-1), br: rodAt(1), conn: [ox + dp / 2, -oy - dp / 2] };
         if (K.chans) {
@@ -737,7 +750,8 @@
         const dirs = faces === 2 ? [[0, -1], [1, 0]] : [[0, -1], [1, 0], [0, 1], [-1, 0]];
         dirs.forEach(([dx, dy]) => {
           const half = dy ? B / 2 : D / 2;
-          const offs = per === 2 ? [-Math.max(200, half - 150), Math.max(200, half - 150)] : [260];
+          const eo = K ? 550 : 150; // L 型：避開自由角斜拉桿座
+          const offs = per === 2 ? [-Math.max(200, half - eo), Math.max(200, half - eo)] : [260];
           offs.forEach((o) => {
             const xe = dx * (ox + dp) + (dy ? o : 0), ye = dy * (oy + dp) + (dx ? o : 0);
             // 90° 斜撐座（俯視）：端板 100×15、二片鐵 80 長（內淨距 50、厚 9）自端板外伸，斜撐自插銷孔接出
@@ -781,7 +795,7 @@
       const lx = -(rodX) - bE - fs * 1.5, rxP = rgt + bE + fs * 4;
       const cornerItems = K ? [
         { x: cornerPts.tl.rod[0], y: cornerPts.tl.rod[1], lines: c.names.cornerRod, size: fs * 0.85 },
-        { x: cornerPts.tl.seat[0], y: cornerPts.tl.seat[1], lines: ['斜拉桿座', '扁方管 75×45×Ø21'], size: fs * 0.85 },
+        { x: cornerPts.tl.seat[0], y: cornerPts.tl.seat[1], lines: ['斜拉桿座'], size: fs * 0.85 },
         { x: cornerPts.conn[0], y: cornerPts.conn[1], lines: ['矩形連接器', '200×200'], size: fs * 0.85, side: 'R' },
         ...(K.chans ? [{ x: cornerPts.chan[0], y: cornerPts.chan[1], lines: ['槽鋼 75×40×5×7', `L${K.chanLen}`], size: fs * 0.85 }] : []),
       ] : [];
