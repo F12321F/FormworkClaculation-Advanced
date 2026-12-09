@@ -305,3 +305,14 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .bookopts .bo.fixed { color: var(--muted, #666); }
 .bookopts .bo.na { opacity: .45; }
 .bookopts .bo small { margin-left: .2rem; }
+
+/* 高度定義示意圖、欄位配色（同行動版 b1df087） */
+.hdiag { display: block; width: 100%; max-width: 360px; margin: .4rem auto; background: #fff; border: 1px solid var(--border, #ccc); border-radius: 6px; }
+#inputs input[type=number], #inputs input[type=text], #inputs input[type=date], #inputs select { background: #fff; border: 1px solid #93c5fd; }
+#inputs input.is-auto, #inputs select.is-auto, #inputs input:disabled, #inputs input[readonly] { background: #eef1f5; border: 1px dashed #b6bfcc; color: #64748b; }
+#inputs input:placeholder-shown { background: #eef1f5; border: 1px dashed #b6bfcc; }
+.field-legend { display: flex; gap: .8rem; font-size: .8rem; color: var(--muted, #64748b); margin: .2rem 0 .6rem; }
+.field-legend i { display: inline-block; width: 1.6em; height: .9em; vertical-align: middle; margin-right: .25em; border-radius: 3px; }
+.field-legend .m { background: #fff; border: 1px solid #93c5fd; }
+.field-legend .a { background: #eef1f5; border: 1px dashed #b6bfcc; }
+@media print { .hdiag, .field-legend { display: none; } }

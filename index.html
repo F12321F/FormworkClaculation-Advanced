@@ -30,6 +30,7 @@
   <!-- ======================= 設計畫面 ======================= -->
   <main id="viewDesign" class="design">
     <aside class="inputs" id="inputs">
+      <div class="field-legend"><span><i class="m"></i>可手動輸入</span><span><i class="a"></i>預設值／自動值</span></div>
       <details open>
         <summary>工程資訊（計算書封面）</summary>
         <label>工程名稱<input type="text" id="projName" placeholder="例：○○新建工程" /></label>
@@ -52,10 +53,39 @@
         </div>
         <label><span id="lbB">柱寬 B (m)</span><input type="number" id="B" value="1.3" step="0.05" min="0" data-geo /></label>
         <label><span id="lbD">柱深 D (m)</span><input type="number" id="D" value="1.3" step="0.05" min="0" data-geo /></label>
-        <label>全高度 (m)<input type="number" id="htotal" value="8.5" step="0.1" min="0" data-geo /></label>
-        <label>預澆置高度 (m)<input type="number" id="prepour" value="0.2" step="0.05" min="0" data-geo /></label>
-        <label>模板下搭預澆置段 (m)<input type="number" id="prelap" value="0" step="0.05" min="0" data-geo /></label>
-        <label>模板頂高出混凝土頂 (m)<input type="number" id="freeboard" value="0" step="0.05" min="0" data-geo /></label>
+        <label>全高度 (m)<input type="number" id="htotal" value="6.3" step="0.1" min="0" data-geo /></label>
+        <label>① 最底層預澆置高度 (m)<input type="number" id="prepour" value="0.2" step="0.05" min="0" data-geo /></label>
+        <label>② 模板下搭預澆置段 (m)<input type="number" id="prelap" value="0" step="0.05" min="0" data-geo /></label>
+        <label>③ 模板頂高出混凝土頂 (m)<input type="number" id="freeboard" value="0" step="0.05" min="0" data-geo /></label>
+        <svg class="hdiag" viewBox="0 0 320 230" role="img" aria-label="高度定義示意">
+            <defs><marker id="hdA" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+            <rect x="40" y="190" width="120" height="25" fill="#cbd5e1" stroke="#64748b"/>
+            <text x="100" y="207" text-anchor="middle" font-size="10" fill="#334155">既有樓板／基礎</text>
+            <rect x="60" y="160" width="80" height="30" fill="#94a3b8" stroke="#475569"/>
+            <text x="100" y="179" text-anchor="middle" font-size="9.5" fill="#fff">預澆置段</text>
+            <rect x="60" y="45" width="80" height="115" fill="#e2e8f0" stroke="#64748b" stroke-dasharray="3 2"/>
+            <text x="100" y="105" text-anchor="middle" font-size="10" fill="#334155">本次澆置</text>
+            <rect x="52" y="25" width="8" height="150" fill="#d4a373" stroke="#7c5a32"/>
+            <rect x="140" y="25" width="8" height="150" fill="#d4a373" stroke="#7c5a32"/>
+            <line x1="148" y1="45" x2="175" y2="45" stroke="#334155" stroke-dasharray="2 2"/>
+            <line x1="148" y1="25" x2="290" y2="25" stroke="#334155" stroke-dasharray="2 2"/>
+            <line x1="148" y1="160" x2="175" y2="160" stroke="#334155" stroke-dasharray="2 2"/>
+            <line x1="148" y1="175" x2="210" y2="175" stroke="#334155" stroke-dasharray="2 2"/>
+            <line x1="160" y1="190" x2="290" y2="190" stroke="#334155" stroke-dasharray="2 2"/>
+            <line x1="170" y1="25" x2="170" y2="45" stroke="#c2410c" stroke-width="1.5" marker-start="url(#hdA)" marker-end="url(#hdA)"/>
+            <text x="176" y="39" font-size="10" fill="#c2410c">③ 模板頂高出</text>
+            <line x1="170" y1="45" x2="170" y2="160" stroke="#334155" marker-start="url(#hdA)" marker-end="url(#hdA)"/>
+            <text x="176" y="105" font-size="10" fill="#334155">淨澆置高度 h</text>
+            <line x1="170" y1="160" x2="170" y2="190" stroke="#c2410c" stroke-width="1.5" marker-start="url(#hdA)" marker-end="url(#hdA)"/>
+            <text x="176" y="187" font-size="10" fill="#c2410c">①</text>
+            <line x1="200" y1="160" x2="200" y2="175" stroke="#c2410c" stroke-width="1.5" marker-start="url(#hdA)" marker-end="url(#hdA)"/>
+            <text x="205" y="172" font-size="10" fill="#c2410c">②</text>
+            <line x1="252" y1="25" x2="252" y2="175" stroke="#7c5a32" marker-start="url(#hdA)" marker-end="url(#hdA)"/>
+            <text x="248" y="100" font-size="10" fill="#7c5a32" transform="rotate(-90 248 100)" text-anchor="middle">模板高</text>
+            <line x1="285" y1="25" x2="285" y2="190" stroke="#334155" marker-start="url(#hdA)" marker-end="url(#hdA)"/>
+            <text x="281" y="108" font-size="10" fill="#334155" transform="rotate(-90 281 108)" text-anchor="middle">全高度</text>
+            <text x="10" y="226" font-size="9.5" fill="#c2410c">① 最底層預澆置高度　② 模板下搭預澆置段　③ 模板頂高出混凝土頂</text>
+          </svg>
         <div class="derived">淨澆置高度 h = <b id="hnet">—</b> m　模板高 = <b id="hform">—</b> m</div>
         <div class="hint">淨澆置高度 = 全高度 − 預澆置 − 模板頂高出；模板高 = 淨澆置高度 + 模板頂高出 + 下搭。例：模板 4.35 m 下搭 0.15 m、頂高出 0.20 m → 澆置 4.00 m。</div>
       </details>
@@ -146,18 +176,14 @@
       <details id="braceSet">
         <summary id="braceLegend">柱角斜撐</summary>
         <label>斜撐<select id="braceType"><option value="auto" selected>依高度自動</option><option value="none">不設</option><option value="adj">可調斜撐桿</option><option value="bb">蜂巢鋼斜撐</option></select></label>
-        <label>斜撐上端高度 ≥ 模板高 (%)<input type="number" id="braceHt" value="50" step="5" min="30" max="95" /></label>
         <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" id="braceD" value="" step="100" min="0" placeholder="依夾角" /></label>
-        <label id="braceSpRow" hidden>每排斜撐支數（每單元 2 排）<select id="braceRowN"><option value="auto" selected>自動</option><option value="1">1 支</option><option value="2">2 支</option></select></label>
+        <label id="braceSpRow" hidden>每排斜撐支數（每單元 2 排）<select id="braceRowN"><option value="1" selected>1 支</option><option value="2">2 支</option></select></label>
         <label id="braceFaceRow">撐斜撐面數<select id="braceFaces"><option value="4" selected>四面（建議）</option><option value="2">相鄰兩面（斜撐需可受拉）</option></select></label>
         <label id="bracePerRow">每面支數<select id="bracePer"><option value="auto" selected>自動（面寬 ≥ 1.0 m 或模板高 ≥ 6 m 取 2 支）</option><option value="1">1 支（面中央）</option><option value="2">2 支（靠兩側，可抗扭轉）</option></select></label>
         <label id="braceSideRow" hidden>撐斜撐側<select id="braceSides"><option value="1" selected>單側</option><option value="2">雙側</option></select></label>
         <label>斜撐與地面夾角 (°)<input type="number" id="braceAng" value="60" step="5" min="40" max="70" /></label>
-        <label>設計風壓 (kPa)<input type="number" id="braceWind" value="0.75" step="0.05" min="0" /></label>
-        <label>斜撐指定設計軸力 (kN，空白＝只算風壓)<input type="number" id="braceP0" value="" step="1" min="0" placeholder="例 62（6.3 t）" /></label>
-        <label class="inline check"><input type="checkbox" id="braceTieP" /> 設計荷重取螺桿最大拉力（保守）</label>
-        <label>斜撐鋼管／調整器 Fy (MPa，預設 247 = 2520 kgf/cm²)<input type="number" id="braceFy" value="247" step="1" min="0" /></label>
-        <label>斜撐鋼管／調整器 E (kgf/cm²)<input type="number" id="braceE" value="2100000" step="10000" min="0" /></label>
+        <label>斜撐指定設計軸力 (kN，空白＝取螺桿最大拉力)<input type="number" id="braceP0" value="" step="1" min="0" placeholder="螺桿最大拉力" /></label>
+        <div class="hint">斜撐上端高度 ≥ 模板高 50%；設計荷重取螺桿最大拉力（保守），容許軸力依 AISC-ASD89 計算；鋼管／調整器 Fy 2520 kgf/cm²、E 2.1×10⁶ kgf/cm²（固定）。</div>
         <p class="hint">可調斜撐桿 Ø60×4.0t：1.0～2.5 m；Ø76×4.5t：2.5～4.5 m。蜂巢鋼斜撐：蜂巢鋼 1～3 支＋兩端調整器（285～450 mm）。上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1。斜撐僅供垂直度調整，只於 App 檢核及數量表／Excel 顯示，不列入計算書。</p>
       </details>
       <details id="platSet">

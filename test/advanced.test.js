@@ -71,7 +71,7 @@ assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
 const md = A.solve({ ...A.DEFAULTS, braceD: 800 });
 assert.ok(Math.abs(md.brace.len - Math.hypot(md.brace.h, 800)) < 1e-6 && md.brace.d === 800);
 assert.ok(md.brace.ang > 75 && md.rules.some((r) => r.key === 'braceAng' && r.status === 'warn'));
-assert.ok(Math.abs(md.brace.check.P - md.brace.check.Hb / Math.cos(md.brace.angRad)) < 1e-9);
+assert.ok(Math.abs(md.brace.check.P - md.res.tie.force) < 1e-9); // 設計荷重取螺桿最大拉力（行動版 b1df087）
 
 // 報告編號格式
 assert.ok(/^SC-\d{8}-[0-9A-Z]{7}$/.test(A.reportId({ inp: A.DEFAULTS })));
@@ -153,7 +153,7 @@ assert.strictEqual(A.solve({ ...A.DEFAULTS, nutType: 'WN-94' }).tieOpt.plate.cod
 // 牆斜撐：每單元 2 排（單元兩端蜂巢鋼）；指定每排 2 支 → 下支、上下水平力相同
 assert.deepStrictEqual(w0.brace.x, w0.L.units.flatMap((u) => [u.bbX[0], u.bbX[u.bbX.length - 1]]));
 const wr2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, braceRowN: '2' });
-assert.ok(wr2.brace.lower && wr2.brace.perRow === 2 && Math.abs(wr2.brace.check.Hb - wr2.brace.lower.check.Hb) < 1e-9);
+assert.ok(wr2.brace.lower && wr2.brace.perRow === 2 && wr2.brace.check.P === wr2.brace.lower.check.P);
 assert.strictEqual(A.bom(wr2, 1).items.find((x) => x.key === 'braceBase').qty, 2 * A.bom(w0, 1).items.find((x) => x.key === 'braceBase').qty);
 // 槽鋼自動取 ≤ 單元寬之制式長；底端槽鋼加倍；斜拉每相鄰兩層 1 支
 assert.ok(w0.L.units.every((u) => u.segs[0].chan <= u.w));
@@ -236,7 +236,7 @@ console.log('joint rod tests passed');
 { const M2 = require('../core/materials.js');
   assert.ok(Math.abs(M2.HEX_PIN.Va - 107.5) < 0.1 && Math.abs(M2.HEX_PIN.Rb - 73.4) < 0.1); // 10B33 10.9 級；蜂巢鋼腹板承壓
   const b0 = A.solve(A.DEFAULTS), b1 = A.solve({ ...A.DEFAULTS, braceP0: 62 });
-  assert.ok(b1.brace.check.P === Math.max(b1.brace.check.Pw, 62) && b1.pinChk.P >= 62 && b1.pinChk.ratio > b0.pinChk.ratio);
+  assert.ok(b1.brace.check.P === Math.max(b1.res.tie.force, 62) && b1.pinChk.P >= 62 && b1.pinChk.ratio > b0.pinChk.ratio);
   assert.ok(Math.abs(b1.pinChk.ratio - Math.max(b1.pinChk.P / (2 * M2.HEX_PIN.Va), b1.pinChk.P / M2.HEX_PIN.Rb)) < 1e-9 && b1.items.some((x) => x.key === 'bracePin' && x.book !== false)); // 雙剪
   const w = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3 });
   assert.ok(w.platChk && w.platChk.q === 2.45 && w.platChk.ratio === Math.max(w.platChk.r1, w.platChk.r2) && w.items.some((x) => x.key === 'platPinChk'));

@@ -30,7 +30,7 @@
       ['主墊條配置', m.pDist ? `依實際側壓分佈（上限 ${m.s2cap} mm）` : '全高 Pmax'],
       ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.corner ? (L.tieMode === 'inside' ? 'L 型（角隅斜拉＋補穿柱螺桿）' : 'L 型（角隅斜拉，螺桿不穿柱）') : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
       [m.isWall ? '牆模斜撐' : '柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}${m.isWall ? '（單側）' : ''}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端${m.isWall ? `距底 ${Math.round(m.brace.z)}` : `第 ${m.brace.level + 1} 層`}（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
-      ['斜撐設計風壓 (kPa) / Fy (MPa) / E (kgf/cm²)', m.brace ? `${inp.braceWind} / ${inp.braceFy} / ${inp.braceE}${inp.braceTieP ? '；設計荷重取螺桿最大拉力' : ''}` : ''],
+      ['斜撐設計荷重', m.brace ? `螺桿最大拉力${inp.braceP0 ? `與指定 P0 ${inp.braceP0} kN 取大者` : ''}；鋼管／調整器 Fy 247 MPa、E 2.1×10⁶ kgf/cm²（固定）` : ''],
       ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，${m.plyBasisTx} Fb ${m.allow.FbKgf}／Fv ${m.allow.FvKgf}／E ${m.allow.EKgf} kgf/cm²${m.plyBasis === 'code' ? `，等級 ${inp.plyGrade}` : ''}`],
       ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],
       ['次墊條間距 s1 (mm，實際最大)', rd(L.s1act, 0)], ['主墊條間距 s2 (mm，實際最大)', rd(L.s2act, 0)], ['繫桿間距 s3 (mm)', rd(L.s3act, 0)],
@@ -50,9 +50,9 @@
       '', '', '', '', '', '', '', t.capacity ? rd(t.ratio * 100, 1) : '', t.capacity ? ST[A.statusOf(t.ratio, m.warn)] : '未檢核']);
     if (m.cornerChk) { const k = m.cornerChk; chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = ½·p·h·b', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]); if (k.rT != null) chk.push(['主墊條 軸拉＋彎矩', m.primary.name, '', `Ta = 0.6FyA = ${rd(k.Ta, 1)} kN`, '', '', rd(k.rN, 3), rd(k.rb, 3), 'N/Ta、M/Ma', '', '', '', '', '', '', '', '', rd(k.rT * 100, 1), ST[A.statusOf(k.rT, m.warn)]]); }
     const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
-    if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `風壓 ${bk.check.wind} kPa，Hb = ${rd(bk.check.Hb, 2)} kN`, rd(bk.len, 0), '',
+    if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `P = ${bk.check.P0 ? 'max(Tmax, P0)' : 'Tmax'}；Tmax ${rd(bk.check.PT, 2)} kN`, rd(bk.len, 0), '',
       rd(bk.check.P, 2), rd(bk.check.Pa, 2), 'kN', rd(bk.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(bk.check.ratio * 100, 1), ST[A.statusOf(bk.check.ratio, m.warn)]]);
-    if (bk && bk.lower && bk.lower.cap) { const lo = bk.lower; chk.push(['斜撐軸壓（下支，不列入計算書）', lo.label, `L = ${Math.round(lo.len)}、θ = ${lo.ang}°`, `Hb = ${rd(lo.check.Hb, 2)} kN`, rd(lo.len, 0), '', rd(lo.check.P, 2), rd(lo.check.Pa, 2), 'kN', rd(lo.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(lo.check.ratio * 100, 1), ST[A.statusOf(lo.check.ratio, m.warn)]]); }
+    if (bk && bk.lower && bk.lower.cap) { const lo = bk.lower; chk.push(['斜撐軸壓（下支，不列入計算書）', lo.label, `L = ${Math.round(lo.len)}、θ = ${lo.ang}°`, `P = ${lo.check.P0 ? 'max(Tmax, P0)' : 'Tmax'}`, rd(lo.len, 0), '', rd(lo.check.P, 2), rd(lo.check.Pa, 2), 'kN', rd(lo.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(lo.check.ratio * 100, 1), ST[A.statusOf(lo.check.ratio, m.warn)]]); }
     if (m.hybChk) { const k = m.hybChk; chk.push(['短邊主墊條（L 型）', m.primary.name, '簡支', k.label, rd(k.Ls, 0), rd(k.wS, 3), rd(k.sb.bend.act, 3), rd(k.sb.bend.allow, 3), k.sb.bend.unit, rd(k.sb.rb * 100, 1), rd(k.sb.shear.act, 4), rd(k.sb.shear.allow, 4), k.sb.shear.unit, rd(k.sb.rv * 100, 1), rd(k.sb.delta, 3), rd(k.sb.deltaAllow, 2), rd(k.sb.rd * 100, 1), rd(k.rS * 100, 1), ST[A.statusOf(k.rS, m.warn)]]);
       if (k.rT != null) chk.push(['角隅斜拉螺桿', 'T = √(RL²+RS²)', '', `RL ${rd(k.RL, 2)}、RS ${rd(k.RS, 2)} kN`, '', '', rd(k.T, 2), rd(k.cap, 2), 'kN', rd(k.rT * 100, 1), '', '', '', '', '', '', '', rd(k.rT * 100, 1), ST[A.statusOf(k.rT, m.warn)]]);
       chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = max(RL, RS)', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]);

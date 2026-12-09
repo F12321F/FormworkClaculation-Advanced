@@ -277,10 +277,9 @@
       const one = (bb, kk, tag) => `<div class="eq"><b>${esc(bb.label)}${tag}</b>，L = ${n2(bb.len, 0)} mm、θ = ${bb.ang}°<br>`
         + `容許軸力依 AISC 計算（ASD-89 E2，P<sub>a</sub> = F<sub>a</sub>·A）：${bb.cap.parts.map((q) => `${q.name}：KL/r = ${n2(q.KLr, 0)}，F<sub>a</sub> = ${n2(q.Fa, 1)} MPa，P<sub>a</sub> = ${n2(q.Pa, 1)} kN`).join('；')}，取小者 P<sub>a</sub> = ${n2(kk.Pa, 1)} kN<br>`
         + `P / P<sub>a</sub> = ${n2(kk.P, 2)} / ${n2(kk.Pa, 1)} = ${n2(kk.ratio, 3)}　${ST[A.statusOf(kk.ratio, m.warn)]}</div>`;
-      oh += `<p>斜撐上端 ${b.wall ? `距底 ${n2(b.z, 0)} mm` : `第 ${b.level + 1} 層主墊條`}，共 ${b.n} 支${b.perRow === 2 ? '（每排上、下 2 支）' : ''}。鋼管／調整器 F<sub>y</sub> = ${k.Fy} MPa、E = ${n2(k.E / M.KGF / 1e6, 2)}×10⁶ kgf/cm²；蜂巢鋼依型錄。</p>`
-        + `<div class="eq"><b>設計荷重</b>：風壓 ${n2(k.wind, 2)} kPa × 負擔寬 ${n2(k.bw, 0)} mm × 模板高 ${n2(L.H, 0)} mm，合力 F = ${n2(k.Fh, 2)} kN 作用於距地 ${n2(k.arm, 0)} mm；斜撐水平分力 H<sub>b</sub> = ${n2(k.Hb, 2)} kN，H<sub>b</sub>/cosθ = ${n2(k.Pw, 2)} kN`
-        + `${k.P0 ? `；指定設計軸力 P<sub>0</sub> = ${n2(k.P0, 1)} kN（${n2(k.P0 / KGF, 2)} t）` : ''}${k.PT ? `；螺桿最大拉力 T<sub>max</sub> = ${n2(k.PT, 1)} kN（保守）` : ''}<br>`
-        + `P = ${k.P0 || k.PT ? `max(H<sub>b</sub>/cosθ${k.P0 ? ', P<sub>0</sub>' : ''}${k.PT ? ', T<sub>max</sub>' : ''})` : 'H<sub>b</sub>/cosθ'} = <b>${n2(k.P, 2)} kN</b>（${n2(k.P / KGF, 2)} t）</div>`
+      oh += `<p>斜撐上端 ${b.wall ? `距底 ${n2(b.z, 0)} mm` : `第 ${b.level + 1} 層主墊條`}，共 ${b.n} 支${b.perRow === 2 ? '（每排上、下 2 支）' : ''}。斜撐上端高度 ≥ 模板高 50%。鋼管／調整器 F<sub>y</sub> = ${k.Fy} MPa（2,520 kgf/cm²）、E = ${n2(k.E / M.KGF / 1e6, 2)}×10⁶ kgf/cm²（固定）；蜂巢鋼依型錄。</p>`
+        + `<div class="eq"><b>設計荷重取螺桿最大拉力</b>（保守，同公司計算書）：T<sub>max</sub> = ${n2(k.PT, 2)} kN（${n2(k.PT / KGF, 2)} t）${k.P0 ? `；指定設計軸力 P<sub>0</sub> = ${n2(k.P0, 1)} kN（${n2(k.P0 / KGF, 2)} t）` : ''}<br>`
+        + `P = ${k.P0 ? 'max(T<sub>max</sub>, P<sub>0</sub>)' : 'T<sub>max</sub>'} = <b>${n2(k.P, 2)} kN</b>（${n2(k.P / KGF, 2)} t）</div>`
         + one(b, k, b.lower ? '（上支）' : '') + (b.lower && b.lower.cap ? one(b.lower, b.lower.check, '（下支）') : '');
     }
     if (opt.hexPin) {
@@ -291,7 +290,7 @@
     if (opt.bracePin) {
       const k = m.pinChk, b = m.brace, kk = b.check;
       oh += oH2('斜撐插銷');
-      oh += `<div class="eq">設計軸力 P = ${kk.P0 || kk.PT ? `max(H<sub>b</sub>/cosθ = ${n2(kk.Pw, 2)}${kk.P0 ? `, P<sub>0</sub> = ${n2(kk.P0, 1)}` : ''}${kk.PT ? `, T<sub>max</sub> = ${n2(kk.PT, 1)}` : ''})` : 'H<sub>b</sub>/cosθ'} = <b>${n2(k.P, 2)} kN</b>（${esc(b.label)}，θ = ${b.ang}°）<br>`
+      oh += `<div class="eq">設計軸力 P = ${kk.P0 ? `max(T<sub>max</sub> = ${n2(kk.PT, 1)}, P<sub>0</sub> = ${n2(kk.P0, 1)})` : `T<sub>max</sub>（螺桿最大拉力）`} = <b>${n2(k.P, 2)} kN</b>（${esc(b.label)}，θ = ${b.ang}°）<br>`
         + `各接點 1 支插銷、雙剪（接點：${k.joints}；二片板夾住，串聯受力相同）：插銷雙剪 2 V<sub>a</sub> = 2 × ${n2(k.Va, 2)} = ${n2(k.Vd, 2)} kN ⇒ ${n2(k.r1, 3)}；蜂巢鋼腹板承壓 R<sub>b</sub> = 2 × 1.2 × ${k.Fu} × ${k.dia} × ${k.tw} ÷ 1000 = ${n2(k.Rb, 1)} kN ⇒ ${n2(k.r2, 3)}；取大者 ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
     }
     if (opt.platBk || opt.platPin || opt.platRail || opt.platPlank) {
