@@ -255,7 +255,7 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 @media print {
   @page { size: A4 portrait; margin: 0; }
   body { background: #fff; }
-  .topbar, .manual-bar, #viewDesign, .booktools, .wm-page { display: none !important; }
+  .topbar, .manual-bar, #viewDesign, .booktools, .bookopts, .wm-page { display: none !important; }
   #viewBook { display: block !important; padding: 0; }
   #book { width: auto; }
   .a4 { box-shadow: none; margin: 0; width: 210mm; height: 296.8mm; break-after: page; page-break-after: always; }
@@ -295,3 +295,13 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .drawing .plat.platbk { fill: #ede9fe; stroke-width: 1.5; }
 .drawing .plat.platstop { fill: #c4b5fd; stroke-width: 1.5; }
 .drawing .tbin { fill: #dbeafe; stroke: none; }
+
+/* 計算書送審項目 */
+.bookopts { max-width: 210mm; margin: 0 auto .8rem; border: 1px solid var(--border, #ccc); border-radius: 8px; padding: .4rem .8rem; background: var(--card, #fff); }
+.bookopts summary { cursor: pointer; font-weight: 600; }
+.bookopts .bo-group { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin: .4rem 0; align-items: center; }
+.bookopts .bo-group > b { flex-basis: 100%; font-size: .85rem; color: var(--muted, #666); }
+.bookopts .bo { display: inline-flex; gap: .3rem; align-items: center; font-size: .9rem; }
+.bookopts .bo.fixed { color: var(--muted, #666); }
+.bookopts .bo.na { opacity: .45; }
+.bookopts .bo small { margin-left: .2rem; }

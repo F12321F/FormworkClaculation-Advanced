@@ -689,13 +689,28 @@
   }
 
   // ------------------------------------------------------------ 計算書、列印、Excel
+  // 計算書送審項目：固定必出不可取消；可勾選項目本案未用到者灰掉；勾選狀態記在 localStorage
+  const BOOK_KEY = 'fwAdv.bookOpts';
+  const loadBookSel = () => { try { return JSON.parse(localStorage.getItem(BOOK_KEY) || '{}') || {}; } catch (e) { return {}; } };
+  const saveBookSel = (o) => { try { localStorage.setItem(BOOK_KEY, JSON.stringify(o)); } catch (e) { /* 無痕或停用儲存 */ } };
+  function renderBookOpts() {
+    const sel = loadBookSel(), opts = RP.bookOptions(model);
+    $('bookOptBody').innerHTML = `<div class="bo-group"><b>固定必出</b>${RP.FIXED.map((t) => `<label class="bo fixed"><input type="checkbox" checked disabled /> ${esc(t)}</label>`).join('')}</div>
+      <div class="bo-group"><b>可勾選</b>${opts.map((o) => `<label class="bo${o.avail ? '' : ' na'}"><input type="checkbox" data-bo="${o.key}" ${o.avail && (sel[o.key] != null ? sel[o.key] : o.def) ? 'checked' : ''} ${o.avail ? '' : 'disabled'} /> ${esc(o.label)}${o.avail ? '' : `<small>（${o.todo || '本案未使用'}）</small>`}</label>`).join('')}</div>`;
+  }
+  $('bookOptBody').addEventListener('change', (e) => {
+    const k = e.target.dataset.bo; if (!k) return;
+    const sel = loadBookSel(); sel[k] = e.target.checked; saveBookSel(sel);
+    renderBook();
+  });
   function renderBook() {
     const proj = readProject();
     proj.reportId = reportId();
     const b = A.bom(model, proj.qty);
     const book = $('book');
+    renderBookOpts();
     book.innerHTML = '';
-    RP.render(book, RP.build(model, proj, b), proj.reportId);
+    RP.render(book, RP.build(model, proj, b, loadBookSel()), proj.reportId);
   }
   function showView(v) {
     commitFocus();
