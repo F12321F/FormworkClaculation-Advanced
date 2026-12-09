@@ -97,7 +97,7 @@ assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 2440]);
 assert.ok(w0.plat && w0.plat.z.length === 1 && w0.plat.n === w0.L.priX.length);
 assert.strictEqual(m.plat, null);
 { const c2 = A.solve({ ...A.DEFAULTS, platLv: '2' }); { const it2 = A.bom(c2, 1).items, q = (k) => (it2.find((x) => x.key === k) || {}).qty; assert.ok(c2.plat.z.length === 1 && c2.plat.warn.some((w) => /只能設 1 層/.test(w)) && c2.rules.some((r) => r.key === 'plat0' && r.status === 'warn')); // 預設柱：第 2 層與斜撐衝突或層距不足（同行動版 36e94ce）
-  assert.ok(c2.plat.n === 8 && q("platSeat") === 8 && q("platPin") === 8 && q("platPost") === 8 && q("platRail-2400") === 8 && q("platPlank-2420") === 12 && q("platSwivel") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-2400")); } }
+  assert.ok(c2.plat.n === 8 && q("platSeat") === 8 && q("platPin") === 16 && q("platPost") === 8 && q("platRail-2400") === 8 && q("platPlank-2420") === 12 && q("platSwivel") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-2400")); } }
 assert.deepStrictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.44+1.22' }).L.unitList, [2440, 2440, 1220]);
 assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.5' }).rules.some((r) => r.key === 'unitbad'));
 // 可調斜撐桿最長 4.5 m（Push Pull AB5）
@@ -251,3 +251,9 @@ console.log('L-type column tests passed');
   const o = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, wallType: 1 });
   assert.strictEqual(A.bom(o, 1).items.find((x) => x.key === 'beamClip').qty, o.L.secZ.length * o.L.priX.length * 2); }
 console.log('beam clip tests passed');
+// 施工平台指定多層時平台優先：自動降低斜撐上端；層距上限可輸入（行動版 815d343）
+{ const w2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 7.32, D: 0.3, platLv: '3' });
+  assert.ok(w2.plat.z.length === 3 && w2.brace.lowered && w2.brace.z === w2.brace.lowered.to && w2.brace.z < w2.brace.lowered.from && w2.rules.some((r) => r.key === 'braceLowered'));
+  const c1 = A.solve({ ...A.DEFAULTS, platLv: '2' }), c3 = A.solve({ ...A.DEFAULTS, platLv: '2', platGapMax: 3000 });
+  assert.ok(c1.plat.z.length === 1 && /主墊條層/.test(c1.plat.warn.join()) && c3.plat.z.length === 2); }
+console.log('platform priority tests passed');
