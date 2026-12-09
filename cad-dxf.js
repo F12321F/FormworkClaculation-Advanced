@@ -10,7 +10,7 @@
   // SVG class → 圖層（ASCII 名稱，AutoCAD 相容）與顏色（ACI）、線型
   const LAYERS = [
     ['FW-PLY', 30, 'CONTINUOUS', '合板', ['ply', 'plyt']],
-    ['FW-TOPBEAM', 4, 'CONTINUOUS', '次墊條／上頂樑', ['sec']],
+    ['FW-TOPBEAM', 4, 'CONTINUOUS', '次墊條／上頂樑', ['sec', 'tbs', 'tbring', 'tbhole']],
     ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice', 'bbslot', 'bbplate', 'bbring', 'bbhole']],
     ['FW-TIE', 1, 'CONTINUOUS', '螺桿', ['tie', 'rod']],
     ['FW-NUT', 1, 'CONTINUOUS', '盤帽', ['nut']],
