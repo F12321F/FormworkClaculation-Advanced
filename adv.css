@@ -291,3 +291,4 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .drawing .sec.tbs { fill: var(--sec); fill-opacity: 1; stroke: #1e40af; }
 .drawing .tbring { fill: none; stroke: #1e3a8a; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .drawing .tbhole { fill: #fff; fill-opacity: .9; stroke: #1e3a8a; vector-effect: non-scaling-stroke; }
+.drawing .tbslot { stroke: #1e3a8a; stroke-width: 1; vector-effect: non-scaling-stroke; }
