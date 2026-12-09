@@ -21,10 +21,10 @@
   const DEFAULTS = {
     element: 'column', B: 1.3, D: 1.3, htotal: 8.5, prepour: 0.2, prelap: 0, freeboard: 0,
     rate: 2.0, temp: 25, density: 2400, chemistry: 'plain', hydro: false, factor: 1.0,
-    plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'C', plyTerm: 'short',
+    plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'C', plyTerm: 'short', plyBasis: 'default', plyFb: 140, plyFv: 12, plyE: 70000,
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
-    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 50, braceP0: 0, platLive: 2.45, braceWind: 0.75, braceFy: 235, braceD: 0, braceSp: 2400,
+    pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceHt: 50, braceP0: 0, platLive: 2.45, braceWind: 0.75, braceFy: 247, braceE: 2100000, braceTieP: false, braceD: 0, braceSp: 2400,
     s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platFaces: 4, platRail: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: 'auto', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
@@ -69,7 +69,12 @@
     const orient = inp.plyOrient;
     // 跨距方向：柱（次墊條直立）合板水平跨；牆（上頂樑橫放）合板垂直跨。跨距與面板長邊（纖維）垂直時為弱向（同行動版）
     const dir = (orient === 'vertical') !== isWall ? '90' : '0';
-    const allow = M.plywoodAllowable(t, inp.plyGrade, dir, inp.plyTerm);
+    // 合板容許值依據（同行動版 dd83e89）：預設 Fb 140／Fv 12／E 70,000 kgf/cm²；木構造規範（等級、長短期）；自訂
+    const plyBasis = ['code', 'custom'].includes(inp.plyBasis) ? inp.plyBasis : 'default', PD = M.PLYWOOD_DEFAULT;
+    const allow = plyBasis === 'code' ? M.plywoodAllowable(t, inp.plyGrade, dir, inp.plyTerm)
+      : plyBasis === 'custom' ? M.plywoodAllowableKgf(+inp.plyFb || PD.Fb, +inp.plyFv || PD.Fv, +inp.plyE || PD.E)
+        : M.plywoodAllowableKgf(PD.Fb, PD.Fv, PD.E);
+    const plyBasisTx = plyBasis === 'code' ? `木構造規範 ${inp.plyTerm === 'long' ? '長期' : '短期'}` : plyBasis === 'custom' ? '自訂' : '預設';
     const plywood = M.plywoodSection(t, allow);
     const secOpt = M.SECONDARY_OPTIONS.find((o) => o.key === inp.secType) || M.SECONDARY_OPTIONS[3];
     const priOpt = M.PRIMARY_OPTIONS.find((o) => o.key === inp.priType) || M.PRIMARY_OPTIONS[4];
@@ -236,7 +241,7 @@
     } else runPass();
     return {
       ok: true, limAt: base.limAt || null, s3in, inp, isWall, inside, corner, cornerTxt, h, free, lap, hForm: h + free + lap, r, factor, pd, q, pz, pDist, variable, s2cap, coef, coefPri, deflPly, deflSteel, warn, steel,
-      tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plywood, secOpt, priOpt, secThk, secondary, primary, size,
+      tieOpt, tieCap, tieShare, tieW, t, orient, dir, allow, plyBasis, plyBasisTx, plywood, secOpt, priOpt, secThk, secondary, primary, size,
       s1max, s2max, aMax: aBot, aBot, aTop, lim, base, L, unitInfo,
     };
   }
@@ -452,9 +457,19 @@
 
     // 使用率項目
     const st = (x) => statusOf(x, m.warn);
-    const items = res.members.map((mb) => ({
+    // 蜂巢鋼有續接（同行動版 dd83e89）：主墊條本體以全斷面容許值（26.8 kN·m／90.9 kN）列一行，另列「續接點」一行以繫接點容許值（13.0 kN·m／90 kN）檢核
+    const BBd = M.SUCOOT.BaseBeam;
+    m.memRows = [];
+    res.members.forEach((mb) => {
+      if (!(mb.sec && mb.sec.joint)) { m.memRows.push(mb); return; }
+      const bend = { ...mb.bend, allow: BBd.Mallow / 1e6 }, shear = { ...mb.shear, allow: BBd.Vallow / 1e3 };
+      const rb = bend.act / bend.allow, rv = shear.act / shear.allow;
+      m.memRows.push({ ...mb, sec: { ...mb.sec, name: mb.sec.name.replace('（含續接點）', '') }, bend, shear, rb, rv, ratio: Math.max(rb, rv, mb.rd), body: true });
+      m.memRows.push({ ...mb, key: `${mb.key}Splice`, label: `${mb.label}續接點`, tribLabel: '繫接點 4 組 5/8" A325，保守取最大 M、V', sec: { ...mb.sec, name: `${BBd.name.split(' ')[0]} 續接點` }, ratio: Math.max(mb.rb, mb.rv), splice: true });
+    });
+    const items = m.memRows.map((mb) => ({
       key: mb.key, label: mb.label, ratio: mb.ratio, status: st(mb.ratio),
-      ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
+      ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ...(mb.splice ? [] : [['撓度', mb.rd]])].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
     }));
     m.cornerOnly = !!(L.corner && L.tieMode !== 'inside');
     m.tieName = m.cornerOnly ? '角隅斜拉螺桿' : '繫桿';
@@ -503,12 +518,22 @@
       m.pinChk = { P, Va, Vd, dia: HP.dia, Fy: HP.Fy, joints, ratio: P / Vd };
       items.push({ key: 'bracePin', label: '斜撐插銷', ratio: m.pinChk.ratio, status: st(m.pinChk.ratio), ctrl: '雙剪' });
     }
+    // 施工平台（同行動版 dd83e89，公司圖塊新式施工平台）：托架 □80×40×4t 懸臂 Lc = 673（M = wL²/2、V = wL、δ ≤ L/180）；
+    // 插銷 ×1 雙剪，力偶由插銷與擋塊下緣承壓構成（力臂 = 托架高/2）：F = √(V² + (M/a)²)，另檢核蜂巢鋼腹板 3.2t 承壓 2×1.2Fu·d·t
+    m.platBkChk = null;
     if (m.plat && m.plat.n) {
-      const PF = M.PLATFORM, q = Math.max(0, +m.inp.platLive || 0), bw = PF.arm, sTr = m.plat.trib;
-      const V = q * bw * sTr / 1e6, e = bw / 2, d = 150, F = Math.hypot(V * e / d, V / PF.pins);
-      const r1 = V / (PF.pins * Va), r2 = F / Va;
-      m.platChk = { q, bw, s: sTr, V, e, d, F, n: PF.pins, Va, dia: HP.dia, Fy: HP.Fy, r1, r2, ratio: Math.max(r1, r2) };
-      items.push({ key: 'platPinChk', label: '施工平台插銷', ratio: m.platChk.ratio, status: st(m.platChk.ratio), ctrl: r2 >= r1 ? '偏心剪力' : '直剪' });
+      const PF = M.PLATFORM, K = PF.bracket, q = Math.max(0, +m.inp.platLive || 0), sTr = m.plat.trib;
+      const w = q * sTr / 1e3, Lc = K.Lc, V = w * Lc / 1e3, Mo = w * Lc * Lc / 2 / 1e6;
+      const { H, B, t } = K, I = (B * H ** 3 - (B - 2 * t) * (H - 2 * t) ** 3) / 12, Sx = I / (H / 2), Aw = 2 * t * (H - 2 * t);
+      const fb = Mo * 1e6 / Sx, Fb = 0.6 * K.Fy, fv = V * 1e3 / Aw, Fv = 0.4 * K.Fy, dl = w * Lc ** 4 / (8 * K.E * I), da = Lc / K.deflRatio;
+      const rb = fb / Fb, rv = fv / Fv, rdl = dl / da, rA = Math.max(rb, rv, rdl);
+      m.platBkChk = { q, s: sTr, w, Lc, V, M: Mo, H, B, t, I, Sx, Aw, fb, Fb, fv, Fv, dl, da, rb, rv, rd: rdl, ratio: rA, Fy: K.Fy, deflRatio: K.deflRatio };
+      items.push({ key: 'platBk', label: '施工平台托架', ratio: rA, status: st(rA), ctrl: rA === rb ? '彎矩' : rA === rv ? '剪力' : '撓度' });
+      const arm = H / 2, Hp = Mo * 1e3 / arm, F = Math.hypot(V, Hp), Vd = 2 * Va;
+      const Fu = 490, tw = 3.2, Rb = 2 * 1.2 * Fu * HP.dia * tw / 1e3;
+      const r1 = F / Vd, r2 = F / Rb;
+      m.platChk = { q, s: sTr, V, M: Mo, arm, Hp, F, n: PF.pins, Va, Vd, Fu, tw, Rb, dia: HP.dia, Fy: HP.Fy, r1, r2, ratio: Math.max(r1, r2) };
+      items.push({ key: 'platPinChk', label: '施工平台插銷', ratio: m.platChk.ratio, status: st(m.platChk.ratio), ctrl: r1 >= r2 ? '雙剪' : '承壓' });
     }
     // 單面牆模：螺桿內端焊牆內鋼筋之焊接強度（進階版專屬，僅 App 顯示，不列入計算書）
     m.weld = null; m.emb = null;
@@ -605,7 +630,7 @@
     if (!sel) return out;
     const top = sel.top;
     Object.assign(out, { z: top.z, h: top.h, len: top.len, d: top.d, level: top.i, valid: inR(top, type), angRad: top.a, ang: Math.round(top.a * 180 / Math.PI) });
-    const wind = Math.max(0, inp.braceWind ?? 0.75), Fy = inp.braceFy || 235;
+    const wind = Math.max(0, inp.braceWind ?? 0.75), Fy = inp.braceFy || 247, Es = (+inp.braceE || 2.1e6) * M.KGF; // 鋼管／調整器：預設 Fy 2520 kgf/cm²、E 2.1×10⁶ kgf/cm²（同行動版 dd83e89）
     // 依上端位置與型式組成斜撐（蜂巢鋼 1～3 支＋調整器，或可調斜撐桿）
     const build = (c, ty) => {
       const b = { type: ty, z: c.z, h: c.h, len: c.len, d: c.d, level: c.i, angRad: c.a, ang: Math.round(c.a * 180 / Math.PI), valid: inR(c, ty) };
@@ -619,12 +644,12 @@
           const best = fit.reduce((a2, q) => { const sa = sum(a2), sq = sum(q);
             return (q.length < a2.length || (q.length === a2.length && Math.abs(len - sq - mid) < Math.abs(len - sa - mid))) ? q : a2; });
           b.bbPieces = best; b.bbLen = sum(best); b.adjLen = (len - b.bbLen) / 2;
-          b.cap = D.braceCapacity({ type: 'bb', L: len, bb: M.SUCOOT.BaseBeam, adj: AD, adjLen: b.adjLen, Fy });
+          b.cap = D.braceCapacity({ type: 'bb', L: len, bb: M.SUCOOT.BaseBeam, adj: AD, adjLen: b.adjLen, Fy, E: Es });
           b.label = `蜂巢鋼斜撐 ${best.map((l) => 'BB' + l).join('+')}＋調整器×2`;
         } else b.valid = false;
       } else {
         b.model = M.BRACES.find((x) => c.len >= x.min && c.len <= x.max) || null;
-        if (b.model) { b.cap = D.braceCapacity({ type: 'adj', L: c.len, model: b.model, Fy }); b.label = `可調斜撐桿 ${b.model.tube}`; } else b.valid = false;
+        if (b.model) { b.cap = D.braceCapacity({ type: 'adj', L: c.len, model: b.model, Fy, E: Es }); b.label = `可調斜撐桿 ${b.model.tube}`; } else b.valid = false;
       }
       if (!b.label) b.label = `${ty === 'bb' ? '蜂巢鋼斜撐' : '可調斜撐桿'}（超出適用長度）`;
       return b;
@@ -636,8 +661,9 @@
       : (Math.max(inp.B, inp.D) * 1000 + 2 * m.t) / per;
     const Fh = wind * bw * L.H / 1e6, arm = pre + L.H / 2;
     // 設計軸力：風壓換算值與指定設計軸力 P0 取大者（同行動版 4b2f197）
-    const P0 = Math.max(0, +inp.braceP0 || 0);
-    const chk1 = (b, Hb) => { const Pw = Hb / Math.cos(b.angRad), P = Math.max(Pw, P0); return { P, Pw, P0, Fh, Hb, wind, bw, arm, Fy, Pa: b.cap ? b.cap.Pa : 0, ratio: b.cap && b.cap.Pa > 0 ? P / b.cap.Pa : Infinity }; };
+    // 另可勾選「設計荷重取螺桿最大拉力（保守）」：P = max(風壓換算, P0, T_max)（同行動版 dd83e89）
+    const P0 = Math.max(0, +inp.braceP0 || 0), PT = inp.braceTieP && m.res && m.res.tie ? m.res.tie.force || 0 : 0;
+    const chk1 = (b, Hb) => { const Pw = Hb / Math.cos(b.angRad), P = Math.max(Pw, P0, PT); return { P, Pw, P0, PT, E: Es, Fh, Hb, wind, bw, arm, Fy, Pa: b.cap ? b.cap.Pa : 0, ratio: b.cap && b.cap.Pa > 0 ? P / b.cap.Pa : Infinity }; };
     out.check = chk1(out, Fh * arm / (top.h + base));
     out.perRow = 1;
     // 自動型式：可調斜撐桿檢核不過（> 100%）改用蜂巢鋼斜撐

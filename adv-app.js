@@ -41,12 +41,12 @@
       element: elementType(), B: num('B'), D: num('D'), htotal: num('htotal'), prepour: num('prepour') || 0, prelap: num('prelap') || 0, freeboard: num('freeboard') || 0,
       rate: num('rate'), temp: num('temp'), density: num('density'), chemistry: $('chemistry').value, hydro: $('hydro').checked,
       factor: num('factor') || 1, plySize: $('plySize').value, plyThk: +$('plyThk').value, plyOrient: $('plyOrient').value,
-      plyGrade: $('plyGrade').value, plyTerm: $('plyTerm').value, secType: $('secType').value, secThk: num('secThk'),
+      plyGrade: $('plyGrade').value, plyTerm: $('plyTerm').value, plyBasis: $('plyBasis').value, plyFb: num('plyFb') || 0, plyFv: num('plyFv') || 0, plyE: num('plyE') || 0, secType: $('secType').value, secThk: num('secThk'),
       s1auto: $('s1auto').checked, s1: num('s1'), priType: $('priType').value, s2auto: $('s2auto').checked,
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
-      braceHt: num('braceHt') || 50, braceP0: num('braceP0') || 0, platLive: Number.isFinite(num('platLive')) ? num('platLive') : 2.45, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 235,
+      braceHt: num('braceHt') || 50, braceP0: num('braceP0') || 0, platLive: Number.isFinite(num('platLive')) ? num('platLive') : 2.45, braceD: num('braceD') > 0 ? num('braceD') : 0,  braceWind: Number.isFinite(num('braceWind')) ? num('braceWind') : 0.75, braceFy: num('braceFy') || 247, braceE: num('braceE') || 2100000, braceTieP: $('braceTieP').checked,
       s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platFaces: +$('platFaces').value, platRail: +$('platRail').value, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, chanBottom: $('chanBottom').value === '1', braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
@@ -87,6 +87,7 @@
     $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
     $('tieModeRow').hidden = isWall;
+    $('plyCustomRow').hidden = inp.plyBasis !== 'custom'; $('plyGradeRow').hidden = $('plyTermRow').hidden = inp.plyBasis !== 'code';
     const one = isWall && inp.wallType === 1; $('oneSideSet').hidden = !one;
     $('platSideRow').hidden = !isWall || one; $('platFaceRow').hidden = isWall; $('platRailRow').hidden = isWall;
     $('unitSet').hidden = !isWall; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
@@ -101,6 +102,7 @@
     { const fr = Math.max(0, inp.freeboard), lp = Math.min(inp.prepour, Math.max(0, inp.prelap)), hn = inp.htotal - inp.prepour - fr; $('hnet').textContent = fmt(hn, 2); $('hform').textContent = fmt(hn + fr + lp, 2); }
     document.querySelectorAll('.wp').forEach((e) => { e.textContent = Math.round(Math.min(100, Math.max(50, inp.warnPct))); });
     model = A.solve(inp, ov);
+    if (model && model.allow) $('plyAllow').innerHTML = plyAllowTxt(model);
     if (model && model.base && model.base.tieLenAuto) { $('tieLenIn').placeholder = `自動 ${model.base.tieLenAuto}`; $('tieLenHint').textContent = model.base.tieLenManual ? `（自動建議 ${model.base.tieLenAuto} mm）` : `目前自動取 ${model.base.tieLenAuto} mm（依牆厚，伸入牆內至牆厚 − 保護層 50）`; }
     if (!model.ok) {
       $('errors').hidden = false; $('errors').innerHTML = model.errors.map((e) => `• ${esc(e)}`).join('<br>');
@@ -191,6 +193,8 @@
         <span>繫桿${m.isWall ? '' : L.corner ? (L.tieMode === 'inside' ? 'L 型＋穿柱' : 'L 型角隅斜拉') : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.top ? `・${m.brace.label} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
   }
 
+  /** 合板容許值說明（同行動版 dd83e89） */
+  const plyAllowTxt = (m) => `跨距與面板纖維${m.dir === '90' ? '垂直（弱向）' : '平行（強向）'}；${m.plyBasisTx} F<sub>b</sub> = ${m.allow.FbKgf} kgf/cm² = ${fmt(m.allow.Fb)} MPa，F<sub>v</sub> = ${m.allow.FvKgf} kgf/cm² = ${fmt(m.allow.Fv, 3)} MPa，E = ${fmt(m.allow.EKgf / 1000, 0)}×10³ kgf/cm² = ${fmt(m.allow.E, 0)} MPa；剪應力 1.5V/A`;
   const deflTxt = (mb) => [mb.defl.abs > 0 ? `≤ ${mb.defl.abs} mm` : '', mb.defl.ratio > 0 ? (mb.defl.cant ? `2a/${mb.defl.base}` : `L/${mb.defl.ratio}`) : ''].filter(Boolean).join('、');
   function renderChecks() {
     const m = model, st = (r) => A.statusOf(r, m.warn);
@@ -198,8 +202,8 @@
     const pct = (r) => `<span class="pct ${st(r)}">${fmt(r * 100, 0)}%</span>`;
     const cell = (x, r) => `${fmt(x.act, dp(x))} / ${fmt(x.allow, dp(x))} ${x.unit}<br>${pct(r)}`;
     let h = `<thead><tr><th>構件</th><th>斷面</th><th>L (mm)</th><th>w (N/mm)</th><th>彎曲 實際/容許</th><th>剪力 實際/容許</th><th>撓度 δ/δa (mm)</th><th>判定</th></tr></thead><tbody>`;
-    h += m.res.members.map((mb) => `<tr><td>${mb.label}<br><small>${mb.tribLabel}，${mb.supportLabel}</small></td><td>${mb.sec.name}</td><td>${fmt(mb.L, 0)}</td><td>${fmt(mb.w, 2)}</td>
-      <td>${cell(mb.bend, mb.rb)}</td><td>${cell(mb.shear, mb.rv)}</td><td>${fmt(mb.delta, 2)} / ${fmt(mb.deltaAllow, 2)}<small>（${deflTxt(mb)}）</small><br>${pct(mb.rd)}</td><td>${TAG[st(mb.ratio)]}</td></tr>`).join('');
+    h += m.memRows.map((mb) => `<tr><td>${mb.label}<br><small>${mb.tribLabel}，${mb.supportLabel}</small></td><td>${mb.sec.name}</td><td>${fmt(mb.L, 0)}</td><td>${fmt(mb.w, 2)}</td>
+      <td>${cell(mb.bend, mb.rb)}</td><td>${cell(mb.shear, mb.rv)}</td><td>${mb.splice ? '<small>同上</small>' : `${fmt(mb.delta, 2)} / ${fmt(mb.deltaAllow, 2)}<small>（${deflTxt(mb)}）</small><br>${pct(mb.rd)}`}</td><td>${TAG[st(mb.ratio)]}</td></tr>`).join('');
     const t = m.res.tie;
     h += `<tr><td>${m.tieName}${t.label ? `<br><small>${t.label}</small>` : ''}</td><td>${m.tieOpt ? esc(m.tieOpt.label) : '自訂'}</td><td colspan="5">T = ${t.share === 1 ? '' : t.share < 0.6 ? '½·' : '(√2/2)·'}p·h·b（h = ${fmt(t.trib, 0)}、b = ${fmt(t.width, 0)} mm）= ${fmt(t.force, 2)} kN${t.capacity ? ` / 容許 ${fmt(t.capacity, 1)} kN　${pct(t.ratio)}` : '（未檢核）'}</td><td>${t.capacity ? TAG[st(t.ratio)] : '—'}</td></tr>`;
     if (m.cornerChk) {
@@ -217,8 +221,8 @@
     const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
     if (bk) {
       const k = bk.check;
-      h += `<tr><td>斜撐軸壓${bk.lower ? '（上支）' : ''}<br><small>${esc(bk.label)}，L = ${fmt(bk.len, 0)}、θ = ${bk.ang}°（不列入計算書）</small></td><td>${k.P0 ? 'P = max(H<sub>b</sub> / cosθ, P<sub>0</sub>)' : 'P = H<sub>b</sub> / cosθ'}<br><small>${k.P0 ? `P<sub>0</sub> = ${fmt(k.P0, 1)} kN；` : ''}風壓 ${fmt(k.wind, 2)} kPa × 寬 ${fmt(k.bw, 0)} × 模板高，合力 F = ${fmt(k.Fh, 2)} kN 作用於距地 ${fmt(k.arm, 0)}；H<sub>b</sub> = F·${fmt(k.arm, 0)}/${fmt(bk.h + 100, 0)} = ${fmt(k.Hb, 2)} kN</small></td>
-        <td colspan="5">P = ${fmt(k.P, 2)} kN / 容許 ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small>${bk.cap.parts.map((q) => `${q.name}：KL/r = ${fmt(q.KLr, 0)}，F<sub>a</sub> = ${fmt(q.Fa, 1)} MPa，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}（F<sub>y</sub> = ${k.Fy} MPa，AISC-ASD89，取小者）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+      h += `<tr><td>斜撐軸壓${bk.lower ? '（上支）' : ''}<br><small>${esc(bk.label)}，L = ${fmt(bk.len, 0)}、θ = ${bk.ang}°（不列入計算書）</small></td><td>${k.P0 || k.PT ? `P = max(H<sub>b</sub> / cosθ${k.P0 ? ', P<sub>0</sub>' : ''}${k.PT ? ', T<sub>max</sub>' : ''})` : 'P = H<sub>b</sub> / cosθ'}<br><small><b>設計荷重</b>：風壓 ${fmt(k.wind, 2)} kPa × 寬 ${fmt(k.bw, 0)} × 模板高，合力 F = ${fmt(k.Fh, 2)} kN 作用於距地 ${fmt(k.arm, 0)}；H<sub>b</sub> = F·${fmt(k.arm, 0)}/${fmt(bk.h + 100, 0)} = ${fmt(k.Hb, 2)} kN，H<sub>b</sub>/cosθ = ${fmt(k.Pw, 2)} kN${k.P0 ? `；指定設計軸力 P<sub>0</sub> = ${fmt(k.P0, 1)} kN（${fmt(k.P0 / 9.80665, 2)} t）` : ''}${k.PT ? `；設計荷重取螺桿最大拉力 T<sub>max</sub> = ${fmt(k.PT, 1)} kN（${fmt(k.PT / 9.80665, 2)} t，保守）` : ''}${k.P0 || k.PT ? '，取大者' : ''}</small></td>
+        <td colspan="5">P = ${fmt(k.P, 2)} kN（${fmt(k.P / 9.80665, 2)} t）/ 容許 P<sub>a</sub> = ${fmt(k.Pa, 1)} kN　${pct(k.ratio)}<br><small><b>容許軸力依 AISC 計算</b>（ASD-89 E2，P<sub>a</sub> = F<sub>a</sub>·A）：${bk.cap.parts.map((q) => `${q.name}：KL/r = ${fmt(q.KLr, 0)}，F<sub>a</sub> = ${fmt(q.Fa, 1)} MPa，P<sub>a</sub> = ${fmt(q.Pa, 1)} kN`).join('<br>')}（鋼管／調整器 F<sub>y</sub> = ${k.Fy} MPa ≈ ${fmt(Math.round(k.Fy / M.KGF / 10) * 10, 0)} kgf/cm²、E = ${fmt(k.E / M.KGF / 1e6, 2)}×10⁶ kgf/cm²，取小者）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (bk && bk.lower && bk.lower.cap) {
       const lo = bk.lower, k = lo.check;
@@ -229,9 +233,13 @@
       const k = m.pinChk;
       h += `<tr><td>斜撐插銷<br><small>六角頭插銷 Ø${k.dia} S45C，各接點 1 支雙剪</small></td><td>P / (2·V<sub>a</sub>)<br><small>V<sub>a</sub> = 0.4F<sub>y</sub>·A = 0.4 × ${fmt(k.Fy, 1)} × π/4 × ${k.dia}² = ${fmt(k.Va, 1)} kN（單剪），雙剪 ${fmt(k.Vd, 1)} kN</small></td><td colspan="5">P = ${fmt(k.P, 2)} kN${bk && bk.check.P0 ? `（含指定設計軸力 P<sub>0</sub> = ${fmt(bk.check.P0, 1)} kN）` : ''} / ${fmt(k.Vd, 1)} kN　${pct(k.ratio)}<br><small>接點：${k.joints}，各接點受力相同（串聯）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
+    if (m.platBkChk) {
+      const k = m.platBkChk;
+      h += `<tr><td>施工平台托架<br><small>□${k.H}×${k.B}×${k.t}t 懸臂（公司圖塊），F<sub>y</sub> = ${k.Fy} MPa</small></td><td>M = w·L²/2、V = w·L<br><small>w = q·s = ${fmt(k.q, 2)} kPa × ${fmt(k.s, 0)} = ${fmt(k.w, 2)} kN/m；L = ${k.Lc}（擋塊面至托架端，保守全長均布）</small></td><td colspan="5">M = ${fmt(k.M, 3)} kN·m：f<sub>b</sub> = ${fmt(k.fb, 1)} / 0.6F<sub>y</sub> ${fmt(k.Fb, 0)} MPa ${pct(k.rb)}；V = ${fmt(k.V, 2)} kN：f<sub>v</sub> = ${fmt(k.fv, 1)} / 0.4F<sub>y</sub> ${fmt(k.Fv, 0)} MPa ${pct(k.rv)}<br>δ = wL⁴/8EI = ${fmt(k.dl, 2)} / L/${k.deflRatio} = ${fmt(k.da, 2)} mm ${pct(k.rd)}<small>（S = ${fmt(k.Sx / 1e3, 1)}×10³ mm³、I = ${fmt(k.I / 1e4, 1)}×10⁴ mm⁴、A<sub>w</sub> = ${fmt(k.Aw, 0)} mm²）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+    }
     if (m.platChk) {
       const k = m.platChk;
-      h += `<tr><td>施工平台托架插銷<br><small>六角頭插銷 Ø${k.dia} S45C ×${k.n}／托架</small></td><td>V = q·b·s；F = √((V·e/d)² + (V/n)²)<br><small>q = ${fmt(k.q, 2)} kPa、b = ${k.bw}、s = ${fmt(k.s, 0)}、e = ${k.e}、d = ${k.d} mm</small></td><td colspan="5">V = ${fmt(k.V, 2)} kN：直剪 V/(n·V<sub>a</sub>) ${pct(k.r1)}；含偏心力偶 F = ${fmt(k.F, 2)} kN / V<sub>a</sub> ${fmt(k.Va, 1)} kN ${pct(k.r2)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
+      h += `<tr><td>施工平台托架插銷<br><small>六角頭插銷 Ø${k.dia} S45C ×${k.n}／托架，雙剪</small></td><td>F = √(V² + (M/a)²)<br><small>力偶由插銷與擋塊下緣承壓構成，a = 托架高/2 = ${k.arm} mm</small></td><td colspan="5">F = √(${fmt(k.V, 2)}² + ${fmt(k.Hp, 2)}²) = ${fmt(k.F, 2)} kN：插銷雙剪 2V<sub>a</sub> = ${fmt(k.Vd, 1)} kN ${pct(k.r1)}；蜂巢鋼腹板承壓 2×1.2F<sub>u</sub>·d·t = ${fmt(k.Rb, 1)} kN ${pct(k.r2)}</td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (m.weld) {
       const w = m.weld;
@@ -374,7 +382,8 @@
     const secTypeSel = `<label>次墊條斷面<select data-field="secType">${opt(M.SECONDARY_OPTIONS.map((o) => [o.key, o.label]), inp.secType)}</select></label>`
       + (m.secOpt.tube ? `<label>管厚<select data-field="secThk">${opt(M.TUBE_THICKNESS[m.secOpt.tube].map((t) => [t, t.toFixed(1) + ' mm']), m.secThk)}</select></label>` : '');
     const priTypeSel = `<label>主墊條斷面（全部層）<select data-field="priType">${opt(M.PRIMARY_OPTIONS.map((o) => [o.key, o.label]), inp.priType)}</select></label>`;
-    const itemRow = (k) => { const it = m.items.find((x) => x.key === k); return it ? `<div class="pstat">${it.label}使用率 <b class="pct ${it.status}">${fmt(it.ratio * 100, 0)}%</b> ${TAG[it.status]}<small>（${it.ctrl}控制）</small></div>` : ''; };
+    const itemRow1 = (k) => { const it = m.items.find((x) => x.key === k); return it ? `<div class="pstat">${it.label}使用率 <b class="pct ${it.status}">${fmt(it.ratio * 100, 0)}%</b> ${TAG[it.status]}<small>（${it.ctrl}控制）</small></div>` : ''; };
+    const itemRow = (k) => itemRow1(k) + (k === 'primary' ? itemRow1('primarySplice') : '');
     if (!sel && L.wall) {
       h += `<p class="hint">牆模：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列。點選立面圖上的構件修改：上頂樑列可上下拖曳（分段可左右拖曳調整搭接）、直立蜂巢鋼可左右拖曳、螺桿可上下拖曳。</p>`;
       h += `<h4>螺桿高度（每支蜂巢鋼 ${L.levels} 支）</h4><table class="ptable"><thead><tr><th>#</th><th>距底 z</th><th>下方間距</th><th>負擔高</th><th>p (kPa)</th><th>拉力使用率</th></tr></thead><tbody>${
@@ -462,7 +471,9 @@
       h += `<label>尺寸<select data-field="plySize">${opt(M.PLYWOOD_SIZES.map((s) => [s.key, s.label]), inp.plySize)}</select></label>
         <label>厚度<select data-field="plyThk">${opt(M.PLYWOOD_THICKNESS.map((t) => [t, t + ' mm']), inp.plyThk)}</select></label>
         <label>擺放<select data-field="plyOrient">${opt([['vertical', '直放'], ['horizontal', '橫放']], inp.plyOrient)}</select></label>
-        <label>等級<select data-field="plyGrade">${opt([['A', 'A'], ['B', 'B'], ['C', 'C']], inp.plyGrade)}</select></label>
+        <label>容許值依據<select data-field="plyBasis">${opt([['default', '預設（Fb 140、Fv 12、E 70,000）'], ['code', '木構造規範'], ['custom', '自訂']], inp.plyBasis)}</select></label>
+        ${inp.plyBasis === 'code' ? `<label>等級<select data-field="plyGrade">${opt([['A', 'A'], ['B', 'B'], ['C', 'C']], inp.plyGrade)}</select></label>` : ''}
+        <p class="hint">${plyAllowTxt(m)}</p>
         <p class="hint">更換尺寸、厚度或方向會改變面板分割，手動修改之配置將重設為自動配置。</p>${itemRow('plywood')}`;
     } else if (sel.k === 'tie') {
       title = '繫桿';
@@ -532,7 +543,8 @@
   $('faceSel').addEventListener('change', (e) => { face = e.target.value; render(); });
   $('summary').addEventListener('click', (e) => {
     const c = e.target.closest('[data-focus]'); if (!c) return;
-    const k = c.dataset.focus;
+    let k = c.dataset.focus;
+    if (k === 'primarySplice') k = 'primary';
     if (k === 'primary' || k === 'tie') sel = { k: k === 'tie' ? 'tie' : 'pritype' };
     else if (k === 'plywood') sel = { k: 'ply' };
     else if (model.L.wall) sel = k === 'primary' || k === 'priCantilever' ? { k: 'wpri', i: 0 } : { k: 'wsec', i: 1, p: 0 };

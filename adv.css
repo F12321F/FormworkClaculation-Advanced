@@ -114,7 +114,7 @@ label.chk input { width: auto !important; }
 .zbtn { width: 1.9rem; height: 1.9rem; padding: 0; }
 
 svg text { fill: var(--fg); font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
-.drawing .ply { fill: var(--ply); stroke: var(--ply-s); stroke-width: 6; vector-effect: non-scaling-stroke; }
+.drawing .ply { fill: var(--ply); stroke: var(--ply-s); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .drawing .sec { fill: var(--sec); fill-opacity: .85; stroke: var(--sec); vector-effect: non-scaling-stroke; }
 .drawing .sec.alt { fill: #60a5fa; stroke: #2563eb; }
 .drawing .pri { fill: var(--pri); fill-opacity: .85; stroke: #374151; stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -292,3 +292,6 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .drawing .tbring { fill: none; stroke: #1e3a8a; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .drawing .tbhole { fill: #fff; fill-opacity: .9; stroke: #1e3a8a; vector-effect: non-scaling-stroke; }
 .drawing .tbslot { stroke: #1e3a8a; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.drawing .plat.platbk { fill: #ede9fe; stroke-width: 1.5; }
+.drawing .plat.platstop { fill: #c4b5fd; stroke-width: 1.5; }
+.drawing .tbin { fill: #dbeafe; stroke: none; }

@@ -97,7 +97,7 @@ assert.deepStrictEqual(w0.L.unitList, [2440, 2440, 2440]);
 assert.ok(w0.plat && w0.plat.z.length === 1 && w0.plat.n === w0.L.priX.length);
 assert.strictEqual(m.plat, null);
 { const c2 = A.solve({ ...A.DEFAULTS, platLv: '2' }); { const it2 = A.bom(c2, 1).items, q = (k) => (it2.find((x) => x.key === k) || {}).qty; assert.ok(c2.plat.z.length === 1 && c2.plat.warn.some((w) => /只能設 1 層/.test(w)) && c2.rules.some((r) => r.key === 'plat0' && r.status === 'warn')); // 預設柱：第 2 層與斜撐衝突或層距不足（同行動版 36e94ce）
-  assert.ok(c2.plat.n === 8 && q("platSeat") === 8 && q("platPin") === 16 && q("platPost") === 8 && q("platRail-2400") === 8 && q("platPlank-2420") === 12 && q("platSwivel") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-2400")); } }
+  assert.ok(c2.plat.n === 8 && q("platSeat") === 8 && q("platPin") === 8 && q("platPost") === 8 && q("platRail-2400") === 8 && q("platPlank-2420") === 12 && q("platSwivel") === 16); const c3 = A.solve({ ...A.DEFAULTS, platLv: "1", platFaces: 2, platRail: 1500 }); assert.ok(c3.plat.n === 4 && A.bom(c3, 1).items.some((x) => x.key === "platRail-2400")); } }
 assert.deepStrictEqual(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.44+1.22' }).L.unitList, [2440, 2440, 1220]);
 assert.ok(A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, unitList: '2.44+2.5' }).rules.some((r) => r.key === 'unitbad'));
 // 可調斜撐桿最長 4.5 m（Push Pull AB5）

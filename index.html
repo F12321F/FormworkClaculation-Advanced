@@ -73,8 +73,15 @@
         <label>尺寸 (mm)<select id="plySize" data-geo></select></label>
         <label>厚度<select id="plyThk" data-geo></select></label>
         <label>擺放方向<select id="plyOrient" data-geo><option value="vertical">直放（長邊垂直）</option><option value="horizontal">橫放（長邊水平）</option></select></label>
-        <label>等級（CNS 11671 1 級）<select id="plyGrade"><option>A</option><option>B</option><option selected>C</option></select></label>
-        <label>容許應力<select id="plyTerm"><option value="short">短期（長期 × 2）</option><option value="long">長期</option></select></label>
+        <label>容許值依據<select id="plyBasis"><option value="default" selected>預設（Fb 140、Fv 12、E 70,000 kgf/cm²）</option><option value="code">木構造規範（依等級、長短期）</option><option value="custom">合板容許值自訂</option></select></label>
+        <div id="plyCustomRow" hidden>
+          <label>Fb (kgf/cm²)<input type="number" id="plyFb" value="140" step="1" min="1" /></label>
+          <label>Fv (kgf/cm²)<input type="number" id="plyFv" value="12" step="0.5" min="0.1" /></label>
+          <label>E (kgf/cm²)<input type="number" id="plyE" value="70000" step="1000" min="1000" /></label>
+        </div>
+        <label id="plyGradeRow" hidden>等級（CNS 11671 1 級）<select id="plyGrade"><option>A</option><option>B</option><option selected>C</option></select></label>
+        <label id="plyTermRow" hidden>容許應力<select id="plyTerm"><option value="short">短期（長期 × 2）</option><option value="long">長期</option></select></label>
+        <div id="plyAllow" class="hint"></div>
       </details>
       <details>
         <summary>墊條與繫桿</summary>
@@ -148,7 +155,9 @@
         <label>斜撐與地面夾角 (°)<input type="number" id="braceAng" value="60" step="5" min="40" max="70" /></label>
         <label>設計風壓 (kPa)<input type="number" id="braceWind" value="0.75" step="0.05" min="0" /></label>
         <label>斜撐指定設計軸力 (kN，空白＝只算風壓)<input type="number" id="braceP0" value="" step="1" min="0" placeholder="例 62（6.3 t）" /></label>
-        <label>斜撐鋼管／調整器 Fy (MPa)<input type="number" id="braceFy" value="235" step="5" min="0" /></label>
+        <label class="inline check"><input type="checkbox" id="braceTieP" /> 設計荷重取螺桿最大拉力（保守）</label>
+        <label>斜撐鋼管／調整器 Fy (MPa，預設 247 = 2520 kgf/cm²)<input type="number" id="braceFy" value="247" step="1" min="0" /></label>
+        <label>斜撐鋼管／調整器 E (kgf/cm²)<input type="number" id="braceE" value="2100000" step="10000" min="0" /></label>
         <p class="hint">可調斜撐桿 Ø60×4.0t：1.0～2.5 m；Ø76×4.5t：2.5～4.5 m。蜂巢鋼斜撐：蜂巢鋼 1～3 支＋兩端調整器（285～450 mm）。上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1。斜撐僅供垂直度調整，只於 App 檢核及數量表／Excel 顯示，不列入計算書。</p>
       </details>
       <details id="platSet">

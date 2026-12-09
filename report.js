@@ -73,20 +73,36 @@
   }
 
   // ---------------------------------------------------------------- 計算書內容
+  /** 蜂巢鋼有續接：本體全斷面＋續接點兩行檢核（同行動版 dd83e89） */
+  function spliceHtml(m) {
+    const b = (m.memRows || []).find((x) => x.body), sp = (m.memRows || []).find((x) => x.splice);
+    if (!b || !sp) return '';
+    return `<div class="eq">蜂巢鋼有續接，上列以續接點（繫接點）容許值檢核（保守取最大 M、V；配置間距由續接點控制）。<br>`
+      + `主墊條本體（全斷面）：M / Ma = ${n2(b.bend.act, 3)} / ${n2(b.bend.allow, 1)} = ${n2(b.rb, 3)}；V / Va = ${n2(b.shear.act, 2)} / ${n2(b.shear.allow, 1)} = ${n2(b.rv, 3)}；撓度 ${n2(b.rd, 3)} ⇒ ${n2(b.ratio, 3)}　${ST[A.statusOf(b.ratio, m.warn)]}<br>`
+      + `續接點：M / 13.0 = ${n2(sp.rb, 3)}；V / 90 = ${n2(sp.rv, 3)} ⇒ ${n2(sp.ratio, 3)}　${ST[A.statusOf(sp.ratio, m.warn)]}</div>`;
+  }
+
   /** 六角頭插銷檢核（斜撐、施工平台；同行動版 4b2f197） */
   function pinHtml(m, no) {
     const k = m.pinChk, p = m.platChk;
     if (!k && !p) return '';
-    let h = `<h3>&lt;5-${no}&gt; 六角頭插銷（Ø${(k || p).dia} S45C）</h3><p>插銷 F<sub>y</sub> = ${n2((k || p).Fy, 1)} MPa（3,500 kgf/cm²），單剪容許 V<sub>a</sub> = 0.4 F<sub>y</sub> · π/4 · d² = 0.4 × ${n2((k || p).Fy, 1)} × π/4 × ${(k || p).dia}² ÷ 1000 = <b>${n2((k || p).Va, 2)} kN／支</b>。</p>`;
+    let h = `<h3>&lt;5-${no}&gt; 六角頭插銷（Ø${(k || p).dia} S45C）${p ? '及施工平台托架' : ''}</h3><p>插銷 F<sub>y</sub> = ${n2((k || p).Fy, 1)} MPa（3,500 kgf/cm²），單剪容許 V<sub>a</sub> = 0.4 F<sub>y</sub> · π/4 · d² = 0.4 × ${n2((k || p).Fy, 1)} × π/4 × ${(k || p).dia}² ÷ 1000 = <b>${n2((k || p).Va, 2)} kN／支</b>。</p>`;
     if (k) {
       const b = m.brace;
       h += `<div class="eq">斜撐插銷：設計軸力 P = ${b.check.P0 ? `max(H<sub>b</sub>/cosθ = ${n2(b.check.Pw, 2)}, 指定 P<sub>0</sub> = ${n2(b.check.P0, 1)})` : `H<sub>b</sub>/cosθ`} = <b>${n2(k.P, 2)} kN</b>（${esc(b.label)}，θ = ${b.ang}°）<br>`
         + `各接點 1 支插銷、雙剪（接點：${k.joints}；二片板夾住，串聯受力相同）：容許 2 V<sub>a</sub> = ${n2(k.Vd, 2)} kN ⇒ P / (2 V<sub>a</sub>) = ${n2(k.P, 2)} / ${n2(k.Vd, 2)} = ${n2(k.ratio, 3)}　${ST[A.statusOf(k.ratio, m.warn)]}</div>`;
     }
+    const b = m.platBkChk;
+    if (b) {
+      h += `<div class="eq">施工平台托架（公司圖塊新式施工平台，□${b.H}×${b.B}×${b.t}t，F<sub>y</sub> = ${b.Fy} MPa）：活載重 q = ${n2(b.q, 2)} kN/m²（含踏板、人員、機具），托架負擔長 s = ${n2(b.s, 0)} mm，w = q · s = <b>${n2(b.w, 2)} kN/m</b>；懸臂 L = ${b.Lc} mm（擋塊面至托架端，保守全長均布）<br>`
+        + `M = w·L²/2 = ${n2(b.M, 3)} kN·m，f<sub>b</sub> = M/S = ${n2(b.fb, 1)} MPa（S = ${n2(b.Sx / 1e3, 1)}×10³ mm³）≦ 0.6F<sub>y</sub> = ${n2(b.Fb, 0)} MPa ⇒ ${n2(b.rb, 3)}<br>`
+        + `V = w·L = ${n2(b.V, 2)} kN，f<sub>v</sub> = V/A<sub>w</sub> = ${n2(b.fv, 1)} MPa（A<sub>w</sub> = ${n2(b.Aw, 0)} mm²）≦ 0.4F<sub>y</sub> = ${n2(b.Fv, 0)} MPa ⇒ ${n2(b.rv, 3)}<br>`
+        + `δ = wL⁴/8EI = ${n2(b.dl, 2)} mm（I = ${n2(b.I / 1e4, 1)}×10⁴ mm⁴）≦ L/${b.deflRatio} = ${n2(b.da, 2)} mm ⇒ ${n2(b.rd, 3)}；取大者 ${n2(b.ratio, 3)}　${ST[A.statusOf(b.ratio, m.warn)]}</div>`;
+    }
     if (p) {
-      h += `<div class="eq">施工平台托架插銷（每托架 ${p.n} 支）：活載重 q = ${n2(p.q, 2)} kN/m²，踏板寬 b = ${p.bw} mm，托架負擔長 s = ${n2(p.s, 0)} mm<br>`
-        + `V = q · b · s = ${n2(p.q, 2)} × ${p.bw} × ${n2(p.s, 0)} ÷ 10⁶ = <b>${n2(p.V, 2)} kN</b>；直剪 V / (${p.n} × V<sub>a</sub>) = ${n2(p.r1, 3)}<br>`
-        + `偏心 e = b/2 = ${p.e} mm，插銷上下距 d = ${p.d} mm：F = √((V·e/d)² + (V/${p.n})²) = ${n2(p.F, 2)} kN，F / V<sub>a</sub> = ${n2(p.r2, 3)} ⇒ 取大者 ${n2(p.ratio, 3)}　${ST[A.statusOf(p.ratio, m.warn)]}</div>`;
+      h += `<div class="eq">施工平台托架插銷（每托架 ${p.n} 支，舌板插入蜂巢鋼縫由兩側夾住，雙剪）：力偶由插銷與擋塊下緣承壓構成，力臂 a = 托架高/2 = ${p.arm} mm<br>`
+        + `H = M/a = ${n2(p.Hp, 2)} kN，F = √(V² + H²) = √(${n2(p.V, 2)}² + ${n2(p.Hp, 2)}²) = <b>${n2(p.F, 2)} kN</b><br>`
+        + `插銷雙剪 2V<sub>a</sub> = ${n2(p.Vd, 2)} kN ⇒ ${n2(p.r1, 3)}；蜂巢鋼腹板承壓 2 × 1.2F<sub>u</sub>·d·t = 2 × 1.2 × ${p.Fu} × ${p.dia} × ${p.tw} ÷ 1000 = ${n2(p.Rb, 1)} kN ⇒ ${n2(p.r2, 3)}；取大者 ${n2(p.ratio, 3)}　${ST[A.statusOf(p.ratio, m.warn)]}</div>`;
     }
     return h;
   }
@@ -141,7 +157,7 @@
       <tr><td>混凝土密度 / 單位重 γ</td><td>${n2(inp.density, 0)} kg/m³ / ${n2(r.gamma, 2)} kN/m³</td></tr>
       <tr><td>水泥／摻料（化學係數 Cc）</td><td>${esc(chem.label)}（Cc = ${chem.cc}）${inp.hydro ? '；採全液壓' : ''}</td></tr>
       <tr><td>載重係數</td><td>${n2(m.factor, 2)}</td></tr>
-      <tr><td>面板</td><td>${m.t} mm 結構用合板 ${m.size.w}×${m.size.l}，${m.orient === 'vertical' ? '直放' : '橫放'}，CNS 11671 1 級 ${inp.plyGrade}，${inp.plyTerm === 'short' ? '短期容許應力（長期 × 2）' : '長期容許應力'}</td></tr>
+      <tr><td>面板</td><td>${m.t} mm 結構用合板 ${m.size.w}×${m.size.l}，${m.orient === 'vertical' ? '直放' : '橫放'}，${m.plyBasis === 'code' ? `CNS 11671 1 級 ${inp.plyGrade}，${inp.plyTerm === 'short' ? '短期容許應力（長期 × 2）' : '長期容許應力'}` : m.plyBasis === 'custom' ? '容許值自訂' : '容許值採預設值'}</td></tr>
       <tr><td>次墊條</td><td>${esc(m.secondary.name)}</td></tr>
       <tr><td>主墊條</td><td>${esc(m.primary.name)}${L.splicesPerBeam > 0 ? `（續接以 ${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec} 螺栓）` : ''}</td></tr>
       <tr><td>繫桿</td><td>${tie ? esc(tie.label) + `，安全荷重 ${tie.safeKgf.toLocaleString()} kgf；${tie.plate ? `盤帽 ${tie.plate.code}（${tie.thread}，底板 ${tie.plate.base}，安全荷重 ${tie.plate.safe.toLocaleString()} kgf）；容許拉力 = min(螺桿, 盤帽)` : '無對應盤帽資料（另洽）；容許拉力 = 螺桿安全荷重'}` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}</td></tr>
@@ -153,8 +169,8 @@
       <tr><td>配置方式</td><td>${bookEdits.length ? `手動修改（${bookEdits.join('、')}）` : '程式自動配置'}</td></tr></table>`
       + `<h2>三、材料性質及容許應力表</h2><table class="t"><tr><th>構件</th><th>斷面</th><th>I (cm⁴)</th><th>Z (cm³)</th><th>E (MPa)</th><th>容許值</th><th>單位重 (kg/m)</th></tr>
       ${secProps('合板（每 1 m 寬）', m.plywood)}${secProps('次墊條', m.secondary)}${secProps('主墊條', m.primary)}</table>
-      <p>合板容許應力：依木構造規範表 4.6-1～4.6-3、4.6-6，跨距與面板纖維${m.dir === '90' ? '垂直（弱向）' : '平行（強向）'}，長期 Lfb = ${n2(m.allow.FbKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²、Lfr = ${n2(m.allow.FvKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²，${inp.plyTerm === 'short' ? '短期 = 2 × 長期，' : ''}採用 Fb = ${m.allow.FbKgf} kgf/cm² = ${n2(m.allow.Fb, 2)} MPa、Fv = ${m.allow.FvKgf} kgf/cm² = ${n2(m.allow.Fv, 3)} MPa、E = ${n2(m.allow.EKgf, 0)} kgf/cm² = ${n2(m.allow.E, 0)} MPa。<br>
-      實固構件直接採用廠商公布之容許彎矩、容許剪力${m.primary.joint ? '；蜂巢鋼有續接，採繫接點容許值（Ma = 13.0 kN·m、Va = 90 kN）' : ''}。一般型鋼 Fb = 0.6Fy、Fv = 0.4Fy。</p>`);
+      <p>合板容許應力：${m.plyBasis === 'code' ? `依木構造規範表 4.6-1～4.6-3、4.6-6，跨距與面板纖維${m.dir === '90' ? '垂直（弱向）' : '平行（強向）'}，長期 Lfb = ${n2(m.allow.FbKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²、Lfr = ${n2(m.allow.FvKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²，${inp.plyTerm === 'short' ? '短期 = 2 × 長期，' : ''}` : m.plyBasis === 'custom' ? '依使用者自訂值，' : '採預設值（同公司計算書），'}採用 Fb = ${m.allow.FbKgf} kgf/cm² = ${n2(m.allow.Fb, 2)} MPa、Fv = ${m.allow.FvKgf} kgf/cm² = ${n2(m.allow.Fv, 3)} MPa、E = ${n2(m.allow.EKgf, 0)} kgf/cm² = ${n2(m.allow.E, 0)} MPa。<br>
+      合板剪應力 f<sub>v</sub> = 1.5V/A。實固構件直接採用廠商公布之容許彎矩、容許剪力${m.primary.joint ? '；蜂巢鋼有續接：主墊條本體以全斷面容許值（Ma = 26.8 kN·m、Va = 90.9 kN）檢核，另檢核續接點（繫接點容許值 Ma = 13.0 kN·m、Va = 90 kN，4 組 5/8" A325，保守取最大 M、V；配置間距以續接點控制）' : ''}。一般型鋼 Fb = 0.6Fy、Fv = 0.4Fy。</p>`);
 
     // 四、側壓力
     const Tk = n2(inp.temp + 17.8, 1);
@@ -188,7 +204,7 @@
       mh += `<h3>&lt;5-2&gt; 次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}，橫放）</h3><p>負擔寬度 = 上頂樑列距 s₁，跨距 = ${L.units ? '單元內直立蜂巢鋼間距' : '直立蜂巢鋼間距'}。</p>`
         + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '直立蜂巢鋼最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label });
       mh += `<h3>&lt;5-3&gt; 主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}，直立）</h3><p>直立蜂巢鋼以螺桿為支點，跨距 = 螺桿上下間距（${m.coefPri.label}）；負擔寬度取各支最大值（左右半距，牆端含懸臂）。</p>`
-        + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '控制之螺桿間距', p: m.cases.primary.q, loc: m.cases.primary.label });
+        + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '控制之螺桿間距', p: m.cases.primary.q, loc: m.cases.primary.label }) + spliceHtml(m);
       mh += `<table class="t sm"><tr><th>蜂巢鋼</th><th>距牆端 x (mm)</th><th>左側間距 (mm)</th><th>負擔寬度 (mm)</th><th>使用率</th><th>判定</th></tr>${
         m.priInfo.map((q) => `<tr><td>${q.i + 1}</td><td>${n2(q.x, 0)}</td><td>${n2(q.left, 0)}</td><td>${n2(q.trib, 0)}</td><td>${n2(q.ratio * 100, 1)}%</td><td>${ST[q.status]}</td></tr>`).join('')}</table>`;
       const t = res.tie;
@@ -213,7 +229,7 @@
     mh += `<h3>&lt;5-2&gt; 次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}）</h3><p>負擔寬度 = 次墊條間距 s₁，跨距 = 主墊條間距 s₂（取最大值）。</p>`
       + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '控制跨之主墊條間距', p: m.cases.secondary.q, loc: m.cases.secondary.label });
     mh += `<h3>&lt;5-3&gt; 主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}）</h3><p>${m.isWall ? '主墊條以繫桿支承，跨距 = 繫桿水平間距 s₃。' : L.tieMode === 'inside' ? `柱內繫：蜂巢鋼以穿柱螺桿為支點，跨距 = 螺桿間距 ${n2(L.s3act, 0)} mm（${m.coefPri === m.coef ? m.coef.label : '簡支梁'}）。` : '柱箍以兩端繫桿支承之單跨簡支梁檢核，跨距 = 繫桿間距（柱邊 + 2 ×（合板 + 次墊條 + 淨距））。'}負擔寬度取各層最大值（上下半跨，端層含懸臂），次墊條集中反力以均布載重近似。</p>`
-      + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '繫桿間距', p: m.cases.primary.q, loc: m.cases.primary.label });
+      + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '繫桿間距', p: m.cases.primary.q, loc: m.cases.primary.label }) + spliceHtml(m);
     mh += `<table class="t sm"><tr><th>層</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔寬度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>主墊條使用率</th><th>繫桿拉力 (kN)</th><th>判定</th></tr>${
       m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.chk.ratio * 100, 1)}%</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
     const t = res.tie;
@@ -302,7 +318,7 @@
       items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${specHtml(it.spec)}</td><td>${it.qty}</td><td>${it.total}</td><td>${it.unit}</td><td class="l sm">${esc(it.note)}</td></tr>`).join('')}</table>`);
 
     // 九、總表及結論
-    const rows = res.members.map((mb) => ({ label: mb.label, ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ['撓度', mb.rd]].reduce((a, b) => (b[1] > a[1] ? b : a)), ratio: mb.ratio }));
+    const rows = m.memRows.map((mb) => ({ label: mb.label, ctrl: [['彎矩', mb.rb], ['剪力', mb.rv], ...(mb.splice ? [] : [['撓度', mb.rd]])].reduce((a, b) => (b[1] > a[1] ? b : a)), ratio: mb.ratio }));
     const tR = res.tie;
     if (tR.capacity) rows.push({ label: '繫桿', ctrl: ['拉力', tR.ratio], ratio: tR.ratio });
     const concl = bookOverall === 'ok'

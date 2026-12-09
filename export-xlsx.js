@@ -30,8 +30,8 @@
       ['主墊條配置', m.pDist ? `依實際側壓分佈（上限 ${m.s2cap} mm）` : '全高 Pmax'],
       ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.corner ? (L.tieMode === 'inside' ? 'L 型（角隅斜拉＋補穿柱螺桿）' : 'L 型（角隅斜拉，螺桿不穿柱）') : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
       [m.isWall ? '牆模斜撐' : '柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}${m.isWall ? '（單側）' : ''}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端${m.isWall ? `距底 ${Math.round(m.brace.z)}` : `第 ${m.brace.level + 1} 層`}（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
-      ['斜撐設計風壓 (kPa) / Fy (MPa)', m.brace ? `${inp.braceWind} / ${inp.braceFy}` : ''],
-      ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，等級 ${inp.plyGrade}`],
+      ['斜撐設計風壓 (kPa) / Fy (MPa) / E (kgf/cm²)', m.brace ? `${inp.braceWind} / ${inp.braceFy} / ${inp.braceE}${inp.braceTieP ? '；設計荷重取螺桿最大拉力' : ''}` : ''],
+      ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，${m.plyBasisTx} Fb ${m.allow.FbKgf}／Fv ${m.allow.FvKgf}／E ${m.allow.EKgf} kgf/cm²${m.plyBasis === 'code' ? `，等級 ${inp.plyGrade}` : ''}`],
       ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],
       ['次墊條間距 s1 (mm，實際最大)', rd(L.s1act, 0)], ['主墊條間距 s2 (mm，實際最大)', rd(L.s2act, 0)], ['繫桿間距 s3 (mm)', rd(L.s3act, 0)],
       [L.wall ? '直立蜂巢鋼支數（每面）／螺桿每支' : '主墊條層數', L.wall ? `${L.priX.length} / ${L.levels}` : L.levels], ['配置方式', m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '自動配置'],
@@ -42,9 +42,9 @@
     // 2. 檢核表
     const chk = [['構件檢核（使用率 = 實際 ÷ 容許）'], [],
       ['構件', '斷面', '支承', '負擔／控制位置', '跨距 L (mm)', 'w (N/mm)', '彎曲 實際', '彎曲 容許', '單位', '彎曲使用率 (%)', '剪力 實際', '剪力 容許', '單位', '剪力使用率 (%)', 'δ (mm)', 'δa (mm)', '撓度使用率 (%)', '最大使用率 (%)', '判定']];
-    res.members.forEach((mb) => chk.push([mb.label, mb.sec.name, mb.supportLabel, mb.tribLabel, rd(mb.L, 0), rd(mb.w, 3),
+    m.memRows.forEach((mb) => chk.push([mb.label, mb.sec.name, mb.supportLabel, mb.tribLabel, rd(mb.L, 0), rd(mb.w, 3),
       rd(mb.bend.act, 3), rd(mb.bend.allow, 3), mb.bend.unit, rd(mb.rb * 100, 1), rd(mb.shear.act, 4), rd(mb.shear.allow, 4), mb.shear.unit, rd(mb.rv * 100, 1),
-      rd(mb.delta, 3), rd(mb.deltaAllow, 2), rd(mb.rd * 100, 1), rd(mb.ratio * 100, 1), ST[A.statusOf(mb.ratio, m.warn)]]));
+      mb.splice ? '' : rd(mb.delta, 3), mb.splice ? '' : rd(mb.deltaAllow, 2), mb.splice ? '' : rd(mb.rd * 100, 1), rd(mb.ratio * 100, 1), ST[A.statusOf(mb.ratio, m.warn)]]));
     const t = res.tie;
     chk.push([m.tieName || '繫桿', m.tieOpt ? m.tieOpt.label : '自訂', '', t.label || '', '', '', rd(t.force, 2), t.capacity ? rd(t.capacity, 2) : '', 'kN', t.capacity ? rd(t.ratio * 100, 1) : '',
       '', '', '', '', '', '', '', t.capacity ? rd(t.ratio * 100, 1) : '', t.capacity ? ST[A.statusOf(t.ratio, m.warn)] : '未檢核']);
@@ -58,7 +58,8 @@
       chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = max(RL, RS)', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]);
       if (k.rAx != null) chk.push(['主墊條 軸拉＋彎矩', m.primary.name, '', `Ta = ${rd(k.Ta, 1)} kN`, '', '', '', '', '', '', '', '', '', '', '', '', '', rd(k.rAx * 100, 1), ST[A.statusOf(k.rAx, m.warn)]]); }
     if (m.pinChk) { const k = m.pinChk; chk.push(['斜撐插銷（六角頭 Ø19.5 S45C）', '各接點 1 支雙剪', '', `Va = ${rd(k.Va, 1)} kN（單剪）×2；${k.joints}`, '', '', rd(k.P, 2), rd(k.Vd, 2), 'kN', rd(k.ratio * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
-    if (m.platChk) { const k = m.platChk; chk.push(['施工平台托架插銷', `每托架 ${k.n} 支`, '', `q ${k.q} kPa × b ${k.bw} × s ${rd(k.s, 0)}；V ${rd(k.V, 2)} kN、F ${rd(k.F, 2)} kN`, '', '', rd(Math.max(k.V / k.n, k.F), 2), rd(k.Va, 2), 'kN', rd(k.ratio * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
+    if (m.platBkChk) { const k = m.platBkChk; chk.push(['施工平台托架', `□${k.H}×${k.B}×${k.t}t 懸臂`, '懸臂', `q ${k.q} kPa × s ${rd(k.s, 0)} = w ${rd(k.w, 2)} kN/m`, k.Lc, rd(k.w, 3), rd(k.fb, 2), rd(k.Fb, 1), 'MPa', rd(k.rb * 100, 1), rd(k.fv, 2), rd(k.Fv, 1), 'MPa', rd(k.rv * 100, 1), rd(k.dl, 3), rd(k.da, 2), rd(k.rd * 100, 1), rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
+    if (m.platChk) { const k = m.platChk; chk.push(['施工平台托架插銷', `每托架 ${k.n} 支，雙剪`, '', `F = √(V²+(M/a)²)，V ${rd(k.V, 2)}、H ${rd(k.Hp, 2)} kN；腹板承壓 ${rd(k.Rb, 1)} kN`, '', '', rd(k.F, 2), rd(k.Vd, 2), 'kN', rd(k.r1 * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
     if (m.weld) { const w = m.weld; chk.push(['螺桿焊接（單面，不列入計算書）', w.capIn > 0 ? '容許拉力（輸入）' : `角焊 ${w.nW} 道 × ${w.Lw} mm，焊腳 ${w.a} mm`, '', `0.3Fu = ${w.fv} MPa，喉深 0.707a`, '', '', rd(w.T, 2), rd(w.Ra, 2), 'kN', rd(w.ratio * 100, 1), '', '', '', '', '', '', '', rd(w.ratio * 100, 1), ST[A.statusOf(w.ratio, m.warn)]]); }
     chk.push([], ['配置規則檢核'], ['類別', '項目', '說明', '判定']);
     m.rules.forEach((x) => chk.push([x.group, x.label, x.detail, ST[x.status]]));

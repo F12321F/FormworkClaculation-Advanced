@@ -50,8 +50,8 @@
     const rootM = svg.getScreenCTM();
     if (!rootM) return ents;
     const inv = rootM.inverse();
-    // bbgap 為白色遮罩（蜂巢鋼中央縫留白），CAD 不需要
-    const skip = (el) => el.closest('defs, pattern, .wm, .hits, .marks, title, clipPath, mask, .selbox, .selline, .bbgap, .grid, .axis, .area, .hydro');
+    // bbgap 為白色遮罩（蜂巢鋼中央縫留白），CAD 不需要；tbin 為上頂樑斷面底色
+    const skip = (el) => el.closest('defs, pattern, .wm, .hits, .marks, title, clipPath, mask, .selbox, .selline, .bbgap, .tbin, .grid, .axis, .area, .hydro');
     const P = (m, x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(m); return [q.x + ox, -q.y + oy]; };
     svg.querySelectorAll('line, rect, circle, ellipse, polyline, polygon, text').forEach((el) => {
       if (skip(el)) return;
