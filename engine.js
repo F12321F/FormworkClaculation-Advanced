@@ -523,11 +523,13 @@
     m.platBkChk = null;
     if (m.plat && m.plat.n) {
       const PF = M.PLATFORM, K = PF.bracket, q = Math.max(0, +m.inp.platLive || 0), sTr = m.plat.trib;
-      const w = q * sTr / 1e3, Lc = K.Lc, V = w * Lc / 1e3, Mo = w * Lc * Lc / 2 / 1e6;
+      const w = q * sTr / 1e3, Lc = K.Lc, V = w * Lc / 1e3, Mq = w * Lc * Lc / 2 / 1e6;
+      // 護欄立桿：營造安全衛生設施標準第 20 條，75 kgf 作用於立桿頂（距座板約 90 cm），保守全數疊加為托架彎矩（同行動版 ef1d31f）
+      const Pr = 75 * 9.80665 / 1000, hr = 900, Mr = Pr * hr / 1000, Mo = Mq + Mr;
       const { H, B, t } = K, I = (B * H ** 3 - (B - 2 * t) * (H - 2 * t) ** 3) / 12, Sx = I / (H / 2), Aw = 2 * t * (H - 2 * t);
       const fb = Mo * 1e6 / Sx, Fb = 0.6 * K.Fy, fv = V * 1e3 / Aw, Fv = 0.4 * K.Fy, dl = w * Lc ** 4 / (8 * K.E * I), da = Lc / K.deflRatio;
       const rb = fb / Fb, rv = fv / Fv, rdl = dl / da, rA = Math.max(rb, rv, rdl);
-      m.platBkChk = { q, s: sTr, w, Lc, V, M: Mo, H, B, t, I, Sx, Aw, fb, Fb, fv, Fv, dl, da, rb, rv, rd: rdl, ratio: rA, Fy: K.Fy, deflRatio: K.deflRatio };
+      m.platBkChk = { q, s: sTr, w, Lc, V, Mq, Pr, hr, Mr, M: Mo, H, B, t, I, Sx, Aw, fb, Fb, fv, Fv, dl, da, rb, rv, rd: rdl, ratio: rA, Fy: K.Fy, deflRatio: K.deflRatio };
       items.push({ key: 'platBk', label: '施工平台托架', ratio: rA, status: st(rA), ctrl: rA === rb ? '彎矩' : rA === rv ? '剪力' : '撓度' });
       const arm = H / 2, Hp = Mo * 1e3 / arm, F = Math.hypot(V, Hp), Vd = 2 * Va;
       const Fu = 490, tw = 3.2, Rb = 2 * 1.2 * Fu * HP.dia * tw / 1e3;

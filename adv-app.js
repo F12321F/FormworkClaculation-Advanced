@@ -235,7 +235,7 @@
     }
     if (m.platBkChk) {
       const k = m.platBkChk;
-      h += `<tr><td>施工平台托架<br><small>□${k.H}×${k.B}×${k.t}t 懸臂（公司圖塊），F<sub>y</sub> = ${k.Fy} MPa</small></td><td>M = w·L²/2、V = w·L<br><small>w = q·s = ${fmt(k.q, 2)} kPa × ${fmt(k.s, 0)} = ${fmt(k.w, 2)} kN/m；L = ${k.Lc}（擋塊面至托架端，保守全長均布）</small></td><td colspan="5">M = ${fmt(k.M, 3)} kN·m：f<sub>b</sub> = ${fmt(k.fb, 1)} / 0.6F<sub>y</sub> ${fmt(k.Fb, 0)} MPa ${pct(k.rb)}；V = ${fmt(k.V, 2)} kN：f<sub>v</sub> = ${fmt(k.fv, 1)} / 0.4F<sub>y</sub> ${fmt(k.Fv, 0)} MPa ${pct(k.rv)}<br>δ = wL⁴/8EI = ${fmt(k.dl, 2)} / L/${k.deflRatio} = ${fmt(k.da, 2)} mm ${pct(k.rd)}<small>（S = ${fmt(k.Sx / 1e3, 1)}×10³ mm³、I = ${fmt(k.I / 1e4, 1)}×10⁴ mm⁴、A<sub>w</sub> = ${fmt(k.Aw, 0)} mm²）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
+      h += `<tr><td>施工平台托架<br><small>□${k.H}×${k.B}×${k.t}t 懸臂（公司圖塊），F<sub>y</sub> = ${k.Fy} MPa</small></td><td>M = w·L²/2 + P<sub>r</sub>·h、V = w·L<br><small>護欄 P<sub>r</sub> = 75 kgf 作用於立桿 h = ${k.hr}（營造安全衛生設施標準第 20 條）：P<sub>r</sub>·h = ${fmt(k.Mr, 3)} kN·m；w = q·s = ${fmt(k.q, 2)} kPa × ${fmt(k.s, 0)} = ${fmt(k.w, 2)} kN/m；L = ${k.Lc}（擋塊面至托架端，保守全長均布）</small></td><td colspan="5">M = ${fmt(k.Mq, 3)} + ${fmt(k.Mr, 3)} = ${fmt(k.M, 3)} kN·m：f<sub>b</sub> = ${fmt(k.fb, 1)} / 0.6F<sub>y</sub> ${fmt(k.Fb, 0)} MPa ${pct(k.rb)}；V = ${fmt(k.V, 2)} kN：f<sub>v</sub> = ${fmt(k.fv, 1)} / 0.4F<sub>y</sub> ${fmt(k.Fv, 0)} MPa ${pct(k.rv)}<br>δ = wL⁴/8EI = ${fmt(k.dl, 2)} / L/${k.deflRatio} = ${fmt(k.da, 2)} mm ${pct(k.rd)}<small>（S = ${fmt(k.Sx / 1e3, 1)}×10³ mm³、I = ${fmt(k.I / 1e4, 1)}×10⁴ mm⁴、A<sub>w</sub> = ${fmt(k.Aw, 0)} mm²）</small></td><td>${TAG[st(k.ratio)]}</td></tr>`;
     }
     if (m.platChk) {
       const k = m.platChk;

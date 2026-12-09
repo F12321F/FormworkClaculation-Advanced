@@ -95,7 +95,8 @@
     const b = m.platBkChk;
     if (b) {
       h += `<div class="eq">施工平台托架（公司圖塊新式施工平台，□${b.H}×${b.B}×${b.t}t，F<sub>y</sub> = ${b.Fy} MPa）：活載重 q = ${n2(b.q, 2)} kN/m²（含踏板、人員、機具），托架負擔長 s = ${n2(b.s, 0)} mm，w = q · s = <b>${n2(b.w, 2)} kN/m</b>；懸臂 L = ${b.Lc} mm（擋塊面至托架端，保守全長均布）<br>`
-        + `M = w·L²/2 = ${n2(b.M, 3)} kN·m，f<sub>b</sub> = M/S = ${n2(b.fb, 1)} MPa（S = ${n2(b.Sx / 1e3, 1)}×10³ mm³）≦ 0.6F<sub>y</sub> = ${n2(b.Fb, 0)} MPa ⇒ ${n2(b.rb, 3)}<br>`
+        + `護欄立桿荷重 P<sub>r</sub> = 75 kgf = ${n2(b.Pr, 3)} kN 作用於立桿頂 h = ${b.hr} mm（營造安全衛生設施標準第 20 條），保守全數疊加：P<sub>r</sub>·h = ${n2(b.Mr, 3)} kN·m<br>`
+        + `M = w·L²/2 + P<sub>r</sub>·h = ${n2(b.Mq, 3)} + ${n2(b.Mr, 3)} = ${n2(b.M, 3)} kN·m，f<sub>b</sub> = M/S = ${n2(b.fb, 1)} MPa（S = ${n2(b.Sx / 1e3, 1)}×10³ mm³）≦ 0.6F<sub>y</sub> = ${n2(b.Fb, 0)} MPa ⇒ ${n2(b.rb, 3)}<br>`
         + `V = w·L = ${n2(b.V, 2)} kN，f<sub>v</sub> = V/A<sub>w</sub> = ${n2(b.fv, 1)} MPa（A<sub>w</sub> = ${n2(b.Aw, 0)} mm²）≦ 0.4F<sub>y</sub> = ${n2(b.Fv, 0)} MPa ⇒ ${n2(b.rv, 3)}<br>`
         + `δ = wL⁴/8EI = ${n2(b.dl, 2)} mm（I = ${n2(b.I / 1e4, 1)}×10⁴ mm⁴）≦ L/${b.deflRatio} = ${n2(b.da, 2)} mm ⇒ ${n2(b.rd, 3)}；取大者 ${n2(b.ratio, 3)}　${ST[A.statusOf(b.ratio, m.warn)]}</div>`;
     }
