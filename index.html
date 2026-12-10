@@ -20,8 +20,7 @@
       <button type="button" id="btnUndo" title="復原上一步修改（Ctrl+Z）">↶ 復原</button>
       <button type="button" id="btnRedo" title="重做（Ctrl+Y）">↷ 重做</button>
       <button type="button" id="btnAuto" title="清除手動修改，回到自動配置">自動配置</button>
-      <button type="button" id="btnDwgPdf" class="pri-btn" title="平面、立面、斷面配置圖，每圖一頁 A4，圖面置中">配置圖 PDF</button>
-      <button type="button" id="btnPdf" class="pri-btn">計算書 PDF</button>
+      <button type="button" id="btnPdf" class="pri-btn" title="勾選輸出計算書、配置圖、數量表，預覽後列印成 PDF">輸出 PDF</button>
       <button type="button" id="btnXlsx" class="pri-btn alt">匯出 Excel</button>
       <button type="button" id="btnDxf" class="pri-btn alt" title="立面、斷面、平面圖，DXF（mm，1:1），AutoCAD 可開啟">匯出 CAD</button>
     </div>
@@ -250,10 +249,10 @@
   <main id="viewBook" class="bookview" hidden>
     <div class="booktools">
       <span>計算書預覽（A4）</span>
-      <button type="button" id="btnPdf2" class="pri-btn">計算書 PDF</button>
+      <button type="button" id="btnPdf2" class="pri-btn">輸出 PDF</button>
     </div>
     <details id="bookOpts" class="bookopts" open>
-      <summary>送審項目（勾選要附入計算書的章節）</summary>
+      <summary>送審項目（勾選要附入計算書的章節及附件）</summary>
       <div id="bookOptBody"></div>
     </details>
     <div id="book"></div>
@@ -261,7 +260,8 @@
 
   <div id="pvModal" hidden>
     <div class="pv-bar">
-      <strong id="pvTitle">PDF 預覽</strong>
+      <strong id="pvTitle">輸出 PDF</strong>
+      <span id="pvSel" class="pv-sel"><label><input type="checkbox" id="pvOut_book" data-out="book" /> 計算書</label><label><input type="checkbox" id="pvOut_dwg" data-out="dwg" /> 配置圖</label><label><input type="checkbox" id="pvOut_bom" data-out="bom" /> 數量表</label></span>
       <button type="button" id="pvOut" title="縮小">－</button>
       <span id="pvPct">100%</span>
       <button type="button" id="pvIn" title="放大">＋</button>

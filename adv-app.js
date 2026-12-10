@@ -725,7 +725,7 @@
   function renderBookOpts() {
     const sel = loadBookSel(), opts = RP.bookOptions(model);
     $('bookOptBody').innerHTML = `<div class="bo-group"><b>固定必出</b>${RP.FIXED.map((t) => `<label class="bo fixed"><input type="checkbox" checked disabled /> ${esc(t)}</label>`).join('')}</div>
-      <div class="bo-group"><b>可勾選</b>${opts.map((o) => `<label class="bo${o.avail ? '' : ' na'}"><input type="checkbox" data-bo="${o.key}" ${o.avail && (sel[o.key] != null ? sel[o.key] : o.def) ? 'checked' : ''} ${o.avail ? '' : 'disabled'} /> ${o.group ? `${esc(o.group)}－` : ''}${esc(o.label)}${o.avail ? '' : `<small>（${o.todo || '本案未使用'}）</small>`}</label>`).join('')}</div>`;
+      ${[['', '可勾選章節'], ['att', '附件（附錄）']].map(([sc, tt]) => `<div class="bo-group"><b>${tt}</b>${opts.filter((o) => (o.sect || '') === sc).map((o) => `<label class="bo${o.avail ? '' : ' na'}"><input type="checkbox" data-bo="${o.key}" ${o.avail && (sel[o.key] != null ? sel[o.key] : o.def) ? 'checked' : ''} ${o.avail ? '' : 'disabled'} /> ${o.group ? `${esc(o.group)}－` : ''}${esc(o.label)}${o.avail ? '' : `<small>（${o.todo || '本案未使用'}）</small>`}</label>`).join('')}</div>`).join('')}`;
   }
   $('bookOptBody').addEventListener('change', (e) => {
     const k = e.target.dataset.bo; if (!k) return;
@@ -749,13 +749,33 @@
     if (v === 'book' && model && model.ok) renderBook();
   }
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
-  let prevView = 'design';
+  // 輸出 PDF：勾選計算書／配置圖／數量表，合併為一份預覽後列印
+  const OUT_KEY = 'fwAdv.outSel';
+  const loadOut = () => { try { return Object.assign({ book: true, dwg: false, bom: false }, JSON.parse(localStorage.getItem(OUT_KEY) || '{}')); } catch (e) { return { book: true, dwg: false, bom: false }; } };
+  const saveOut = (o) => { try { localStorage.setItem(OUT_KEY, JSON.stringify(o)); } catch (e) { /* 無痕或停用儲存 */ } };
+  function bomSheets() {
+    const proj = readProject(), tmp = document.createElement('div');
+    document.body.appendChild(tmp);
+    RP.render(tmp, RP.bomPages(model, proj, A.bom(model, proj.qty), loadBookSel()), reportId(), { noCover: true });
+    const out = Array.from(tmp.children); tmp.remove();
+    return out;
+  }
+  /** 依勾選組出輸出內容（節點陣列） */
+  function outNodes() {
+    const o = loadOut(), nodes = [];
+    if (o.book) { renderBook(); Array.from($('book').children).forEach((s) => nodes.push(s.cloneNode(true))); }
+    if (o.dwg) { const t = document.createElement('div'); t.innerHTML = dwgPagesHtml(); nodes.push(...Array.from(t.children)); }
+    if (o.bom) nodes.push(...bomSheets());
+    return nodes;
+  }
   function printPdf() {
     commitFocus();
     if (!model || !model.ok) return;
-    prevView = $('viewBook').hidden ? 'design' : 'book';
-    showView('book');
-    document.body.classList.add('printing');
+    const box = $('dwgPrint'); box.innerHTML = '';
+    outNodes().forEach((n) => box.appendChild(n));
+    if (!box.children.length) return;
+    box.hidden = false;
+    document.body.classList.add('dwgprinting');
     setTimeout(() => window.print(), 50);
   }
   // 配置圖 PDF（與計算書分開）：平面、立面、斷面各一頁 A4，依圖面比例自動直／橫向，圖面內容置中放大至滿版
@@ -774,39 +794,35 @@
         <div class="dpf">${rid ? `報告編號 ${esc(rid)}　` : ''}圖 ${i + 1} / ${views.length}</div></div>`;
     }).join('');
   }
-  function printDrawings() {
-    commitFocus();
-    if (!model || !model.ok) return;
-    $('dwgPrint').innerHTML = dwgPagesHtml();
-    $('dwgPrint').hidden = false;
-    document.body.classList.add('dwgprinting');
-    setTimeout(() => window.print(), 50);
-  }
   // PDF 預覽（同行動版：可縮放；輸出前先預覽）
-  let pvZoom = 1, pvKind = null;
+  let pvZoom = 1;
   const pvSet = (z) => { pvZoom = Math.min(4, Math.max(0.2, z)); $('pvBody').style.zoom = pvZoom; $('pvPct').textContent = `${Math.round(pvZoom * 100)}%`; };
   const pvFit = () => { $('pvBody').style.zoom = 1; const w = Math.max(...Array.from($('pvBody').children).map((c) => c.offsetWidth), 1) + 32; pvSet(Math.min(1.5, $('pvScroll').clientWidth / w)); };
+  function fillPreview() {
+    const o = loadOut();
+    ['book', 'dwg', 'bom'].forEach((k) => { $('pvOut_' + k).checked = !!o[k]; });
+    $('pvBody').innerHTML = '';
+    outNodes().forEach((n) => $('pvBody').appendChild(n));
+    $('pvPrint').disabled = !$('pvBody').children.length;
+    requestAnimationFrame(pvFit);
+  }
   function openPreview(kind) {
     commitFocus();
     if (!model || !model.ok) return;
-    pvKind = kind;
-    if (kind === 'dwg') { $('pvTitle').textContent = '配置圖 PDF 預覽'; $('pvBody').innerHTML = dwgPagesHtml(); }
-    else {
-      $('pvTitle').textContent = '計算書 PDF 預覽';
-      renderBook();
-      $('pvBody').innerHTML = '';
-      Array.from($('book').children).forEach((s) => $('pvBody').appendChild(s.cloneNode(true)));
-    }
+    if (kind) { const o = loadOut(); if (kind === 'dwg') { o.dwg = true; } saveOut(o); }
     $('pvModal').hidden = false; document.body.style.overflow = 'hidden';
-    requestAnimationFrame(pvFit);
+    fillPreview();
   }
   const closePreview = () => { $('pvModal').hidden = true; document.body.style.overflow = ''; $('pvBody').innerHTML = ''; };
-  $('btnDwgPdf').addEventListener('click', () => openPreview('dwg'));
+  $('pvSel').addEventListener('change', (e) => {
+    const k = e.target.dataset.out; if (!k) return;
+    const o = loadOut(); o[k] = e.target.checked; saveOut(o); fillPreview();
+  });
   $('pvIn').addEventListener('click', () => pvSet(pvZoom * 1.25));
   $('pvOut').addEventListener('click', () => pvSet(pvZoom / 1.25));
   $('pvFit').addEventListener('click', pvFit);
   $('pvClose').addEventListener('click', closePreview);
-  $('pvPrint').addEventListener('click', () => { const k = pvKind; closePreview(); if (k === 'dwg') printDrawings(); else printPdf(); });
+  $('pvPrint').addEventListener('click', () => { closePreview(); printPdf(); });
   { // 雙指縮放、Ctrl＋滾輪
     const sc = $('pvScroll'); let d0 = 0, z0 = 1;
     const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -816,11 +832,10 @@
     sc.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); pvSet(pvZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
   }
   window.addEventListener('afterprint', () => {
-    if (document.body.classList.contains('dwgprinting')) { document.body.classList.remove('dwgprinting'); $('dwgPrint').hidden = true; $('dwgPrint').innerHTML = ''; return; }
-    document.body.classList.remove('printing'); if (prevView === 'design') showView('design');
+    if (document.body.classList.contains('dwgprinting')) { document.body.classList.remove('dwgprinting'); $('dwgPrint').hidden = true; $('dwgPrint').innerHTML = ''; }
   });
-  $('btnPdf').addEventListener('click', () => openPreview('book'));
-  $('btnPdf2').addEventListener('click', () => openPreview('book'));
+  $('btnPdf').addEventListener('click', () => openPreview());
+  $('btnPdf2').addEventListener('click', () => openPreview());
   $('btnXlsx').addEventListener('click', () => {
     commitFocus();
     if (!model || !model.ok) return;

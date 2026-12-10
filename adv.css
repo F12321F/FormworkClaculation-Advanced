@@ -371,13 +371,20 @@ ol.toc .pn { min-width: 22px; text-align: right; }
 .xlpara { text-indent: 2em; line-height: 1.7; margin: 1mm 0 2mm; font-size: 10.5pt; }
 .xlpara.sm { font-size: 9.5pt; text-indent: 0; color: #333; }
 b.hl { background: #fff3c4; padding: 0 .3em; font-weight: 600; }
-.xl-secimg { float: right; max-width: 42mm; max-height: 48mm; margin: 0 0 2mm 4mm; }
+.xlflex { display: flex; align-items: center; justify-content: space-between; gap: 4mm; }
+.xl-secimg { flex: none; margin-right: 6mm; }
 table.xl { width: 100%; border-collapse: collapse; font-size: 10pt; margin: 1mm 0; }
+table.xl { table-layout: fixed; }
 table.xl td { padding: .55mm 1.2mm; vertical-align: top; border: none; text-align: left !important; }
+table.xl td:nth-child(2) { white-space: nowrap; }
+table.xl td[colspan] { white-space: normal; }
+.xlsp { display: flex; align-items: flex-start; gap: 3mm; }
+.xlsp > table.xl { flex: 1; min-width: 0; }
+.xlsp > .xl-sec { flex: none; margin: 6mm 4mm 0 0; }
+p.xlines { line-height: 1.75; }
 table.xl td.xr { text-align: right !important; white-space: nowrap; }
 table.xl td.xh, p.xh { font-weight: 700; padding-top: 2mm; }
 table.xl td.xn { font-size: 9pt; color: #555; }
-.xl-sec { max-width: 26mm; max-height: 30mm; float: right; }
 p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .xl-diag { border: 1px solid #ccc; margin: 1.5mm 0; padding: 1mm 2mm; }
 .xl-diag .xl-tag { display: inline-block; background: #22d3ee; color: #000; font-size: 9pt; padding: 0 2mm; }
@@ -387,6 +394,12 @@ p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .xl2fig { display: flex; gap: 3mm; align-items: center; justify-content: center; flex-wrap: wrap; }
 .xl2fig .fig { width: 48%; max-height: 82mm; }
 .xl2fig .cap { flex-basis: 100%; }
-.figpage.att .attimg { display: block; max-width: 100%; max-height: 236mm; margin: 0 auto; border: 1px solid #ddd; }
-.figpage.att.first .attimg { max-height: 200mm; }
+.a4.att { padding: 5mm 6mm; }
+.a4.att .figpage.att { height: 287mm; margin: 0; justify-content: center; text-align: center; }
+.a4.att h2 { margin: 0 0 1.5mm; font-size: 12pt; }
+.figpage.att .attimg { display: block; max-width: 100%; max-height: 280mm; margin: 0 auto; object-fit: contain; }
+.figpage.att.first .attimg { max-height: 272mm; }
+.figpage.att .cap { font-size: 8pt; color: #666; margin-top: .5mm; }
 .drawing .nut.cone { opacity: .75; }
+.pv-sel { display: inline-flex; gap: .7rem; margin-left: .6rem; } .pv-sel label { display: inline-flex; gap: .25rem; align-items: center; cursor: pointer; }
+.xlflex .ind { white-space: nowrap; }
