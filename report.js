@@ -94,28 +94,43 @@
   /** 斷面圖（公司計算書附圖） */
   const secImg = (sec) => (/TopBeam/.test(sec.name) ? 'assets/book/sec-topbeam.png' : /BaseBeam/.test(sec.name) ? 'assets/book/sec-basebeam.png' : '');
 
-  /** 梁示意圖（彎矩／剪力／撓度），標示最大值；連續梁以 4 跨示意 */
-  function beamDiag(kind, ck, label) {
-    const W = 600, H = 96, y0 = 50, x0 = 20, x1 = W - 20;
-    const n = ck === 'continuous' ? 4 : 1, span = (x1 - x0) / n;
-    let path = '', sup = '';
-    const sx = (i) => x0 + i * span;
-    if (ck === 'cantilever') sup = `<path d="M${x0},${y0 - 14} V${y0 + 14}" stroke="#334155" stroke-width="3"/>`;
-    else for (let i = 0; i <= n; i++) sup += `<path d="M${sx(i)},${y0} l-6,10 h12 z" fill="#475569"/>`;
-    const amp = 30;
-    if (kind === 'M') {
-      if (ck === 'cantilever') path = `M${x0},${y0 - amp} Q${(x0 + x1) / 2},${y0 - amp * 0.25} ${x1},${y0}`;
-      else for (let i = 0; i < n; i++) { const a = sx(i), b = sx(i + 1); const ea = n > 1 && i > 0 ? -0.6 : 0, eb = n > 1 && i < n - 1 ? -0.6 : 0;
-        path += `${i ? ' L' : 'M'}${a},${y0 - ea * amp} Q${(a + b) / 2},${y0 + amp * 1.6 + (ea + eb) * amp * 0.5} ${b},${y0 - eb * amp}`; }
-    } else if (kind === 'V') {
-      if (ck === 'cantilever') path = `M${x0},${y0 - amp} L${x1},${y0}`;
-      else for (let i = 0; i < n; i++) { const a = sx(i), b = sx(i + 1); path += `${i ? ' L' : 'M'}${a},${y0} L${a},${y0 - amp * 0.8} L${b},${y0 + amp * 0.8} L${b},${y0}`; }
-    } else {
-      if (ck === 'cantilever') path = `M${x0},${y0} Q${(x0 + x1) * 0.6},${y0} ${x1},${y0 + amp}`;
-      else for (let i = 0; i < n; i++) { const a = sx(i), b = sx(i + 1); path += `${i ? ' L' : 'M'}${a},${y0} Q${(a + b) / 2},${y0 + amp * (i === 0 || i === n - 1 ? 0.9 : 0.5)} ${b},${y0}`; }
+  /**
+   * 依計算繪製剪力、彎矩、變形量圖（同 WinBeam 輸出）：連續梁以三跨等跨均布載重分析（M = wL²/10、V = 0.6wL、δ = wL⁴/145EI 與檢核係數一致），
+   * 簡支梁、懸臂梁以解析式；w (N/mm)、L (mm)、E (MPa)、I (mm⁴) → M kN·m、V kN、δ mm
+   */
+  function beamModel(ck, w, L, E, I) {
+    const pts = [], N = 48;
+    if (ck === 'cantilever') {
+      for (let k = 0; k <= N; k++) { const x = L * k / N; pts.push({ x, V: w * (L - x), M: -w * (L - x) ** 2 / 2, y: w * x * x * (6 * L * L - 4 * L * x + x * x) / (24 * E * I) }); }
+      return { pts, sup: [0], span: L, n: 1, fixed: true };
     }
+    const n = ck === 'continuous' ? 3 : 1, Ms = n === 3 ? [0, -w * L * L / 10, -w * L * L / 10, 0] : [0, 0];
+    for (let j = 0; j < n; j++) {
+      const Ml = Ms[j], Mr = Ms[j + 1], seg = [];
+      for (let k = 0; k <= N; k++) { const x = L * k / N; seg.push({ x: j * L + x, xl: x, V: (Mr - Ml) / L + w * (L / 2 - x), M: Ml * (1 - x / L) + Mr * x / L + w * x * (L - x) / 2 }); }
+      // y'' = −M/EI（下垂為正）；兩端 y = 0：先積分兩次再扣線性項
+      let th = 0, y = 0; const ys = [0];
+      for (let k = 1; k <= N; k++) { const h = L / N, m0 = seg[k - 1].M, m1 = seg[k].M; const th1 = th + (m0 + m1) / 2 * h / (E * I); y += (th + th1) / 2 * h; th = th1; ys.push(y); }
+      const yl = ys[N];
+      seg.forEach((p, k) => { p.y = -(ys[k] - yl * k / N); if (j && k === 0) return; pts.push(p); });
+    }
+    return { pts, sup: Array.from({ length: n + 1 }, (_, j) => j * L), span: L * n, n };
+  }
+  function beamPlot(kind, md, f, unit, dp) {
+    const W = 640, H = 120, x0 = 30, x1 = W - 30, ym = 60, amp = 42;
+    const val = md.pts.map((p) => (kind === 'V' ? p.V / 1e3 : kind === 'M' ? p.M / 1e6 : p.y));
+    const vmax = Math.max(...val.map(Math.abs)) || 1;
+    const sx = (x) => x0 + (x1 - x0) * x / md.span, sy = (v) => (kind === 'D' ? ym + amp * v / vmax : ym - amp * v / vmax);
+    const poly = md.pts.map((p, k) => `${sx(p.x).toFixed(1)},${sy(val[k]).toFixed(1)}`).join(' ');
     const col = kind === 'M' ? '#16a34a' : kind === 'V' ? '#2563eb' : '#db2777';
-    return `<div class="xl-diag"><div class="xl-tag">${kind === 'M' ? 'Moment' : kind === 'V' ? 'Shear' : 'Deflection'}</div><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y0}" stroke="#111" stroke-width="2"/>${sup}<path d="${path}" fill="none" stroke="${col}" stroke-width="1.6"/><text x="${W - 22}" y="14" text-anchor="end" font-size="13" fill="${col}">${label}</text></svg></div>`;
+    let sup = md.fixed ? `<path d="M${x0},${ym - 16} V${ym + 16}" stroke="#111" stroke-width="3"/>` : md.sup.map((x) => `<path d="M${sx(x)},${ym} l-6,10 h12 z" fill="#475569"/>`).join('');
+    // 標示：各極值點數值（同 WinBeam）
+    const marks = [];
+    val.forEach((v, k) => { const a = val[k - 1], b = val[k + 1]; if (a == null || b == null) { if (Math.abs(v) > vmax * 0.05) marks.push(k); return; } if ((v >= a && v >= b) || (v <= a && v <= b)) if (Math.abs(v) > vmax * 0.05) marks.push(k); });
+    const uniq = []; marks.forEach((k) => { if (!uniq.some((u) => Math.abs(md.pts[u].x - md.pts[k].x) < md.span * 0.06 && Math.abs(val[u] - val[k]) < vmax * 0.05)) uniq.push(k); });
+    const lab = uniq.slice(0, 9).map((k) => { const v = val[k], X = sx(md.pts[k].x), Y = sy(v); const up = kind === 'D' ? Y + 13 : (v >= 0 ? Y - 5 : Y + 13); return `<circle cx="${X}" cy="${Y}" r="2" fill="${col}"/><text x="${Math.min(Math.max(X, x0 + 18), x1 - 18)}" y="${up}" text-anchor="middle" font-size="11" fill="#111">${n2(v, dp)}</text>`; }).join('');
+    const base = `${sx(md.pts[0].x)},${ym} `, end = ` ${sx(md.pts[md.pts.length - 1].x)},${ym}`;
+    return `<div class="xl-diag"><div class="xl-tag">${f}</div><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><polygon points="${base}${poly}${end}" fill="${col}" fill-opacity=".12" stroke="none"/><polyline points="${poly}" fill="none" stroke="${col}" stroke-width="1.6"/><line x1="${x0}" y1="${ym}" x2="${x1}" y2="${ym}" stroke="#111" stroke-width="1.6"/>${sup}${lab}<text x="${x1}" y="12" text-anchor="end" font-size="11" fill="#555">${unit}</text></svg></div>`;
   }
 
   /**
@@ -164,17 +179,18 @@
     h += row('慣性矩 (I)', `= ${n2(Ic, 1)}`, 'cm⁴');
     h += row('彈性係數 (E)', `= ${n2(E, 0)}`, 'kg/cm²');
     h += row('容許應力 (F<sub>b</sub>)', maker ? `= M<sub>a</sub> / Z = ${n2(sec.Mallow / 1e6, 1)} kN·m / ${n2(Zc, 1)} cm³ = ${n2(FbK, 0)}${sec.joint ? '（續接點）' : ''}` : `= 0.6F<sub>y</sub> = ${n2(FbK, 0)}`, 'kg/cm²');
-    h += row(maker ? '容許剪力 (V<sub>a</sub>)' : '容許剪力 (F<sub>v</sub>)', maker ? `= ${n2(sec.Vallow / 1e3, 1)} kN = ${n2(KG(sec.Vallow), 0)} kg（實固型錄${sec.joint ? '，續接點' : ''}）` : `= 0.4F<sub>y</sub> = ${n2(KSC(sec.Fv), 0)} kg/cm²`, '');
+    h += row(maker && !sec.shearXl ? '容許剪力 (V<sub>a</sub>)' : '容許剪力 (F<sub>v</sub>)', sec.shearXl ? `= ${n2(sec.FvKgf, 0)}（f<sub>v</sub> = V / A<sub>w</sub>，同公司計算書）` : maker ? `= ${n2(sec.Vallow / 1e3, 1)} kN = ${n2(KG(sec.Vallow), 0)} kg（實固型錄${sec.joint ? '，續接點' : ''}）` : `= 0.4F<sub>y</sub> = ${n2(KSC(sec.Fv), 0)}`, maker && !sec.shearXl ? '' : 'kg/cm²');
     h += row(`${nm}間距`, `= ${n2(tribM, 3)} m = ${n2(o.trib / 10, 1)} cm${o.tribTxt ? `（${o.tribTxt}）` : ''}`);
     h += row('最大承載側壓力', `= ${n2(pk, 2)} kN/m² × ${n2(tribM, 3)} m = ${n2(mb.w, 2)} kN/m`);
     h += row(`∴ ${nm}最大支距 L<sub>2</sub>`, `= ${n2(mb.L / 1000, 3)} m = ${n2(Lcm, 1)} cm（${o.spanTxt}，${o.coef.label}）`);
     h += `</table><p class="xh">檢核${nm}強度 (strength of ${nm})：依結構分析結果，如下所示：</p>`;
-    h += beamDiag('M', ck, `M<tspan font-size="10">max</tspan> = ${n2(mb.M / 1e6, 3)} kN·m`);
+    const md = beamModel(ck, mb.w, mb.L, sec.E, sec.I);
+    h += beamPlot('M', md, 'Moment (kN-m)', 'kN·m', 3);
     h += `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
     h += row('檢核彎曲應力 (Bending Stress)', `M<sub>max</sub> = ${ct.m} wL² = ${n2(mb.M / 1e6, 3)} kN·m = ${n2(Mkgcm, 1)} kg-cm<br>f<sub>b</sub> = M / Z = ${n2(Mkgcm, 1)} / ${n2(Zc, 2)} = ${n2(Mkgcm / Zc, 1)} ${lt(mb.rb, 1)} ${n2(FbK, 0)} kg/cm²`, okTx(mb.rb, m));
-    h += `</table>` + beamDiag('V', ck, `V<tspan font-size="10">max</tspan> = ${n2(mb.V / 1e3, 2)} kN`) + `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
-    h += row('檢核剪應力 (Shear Stress)', maker ? `V<sub>max</sub> = ${ct.v} wL = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg ${lt(mb.rv, 1)} V<sub>a</sub> = ${n2(sec.Vallow / 1e3, 1)} kN` : `V<sub>max</sub> = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg；f<sub>v</sub> = V / A<sub>w</sub> = ${n2(Vkg, 1)} / ${n2(sec.Aw / 100, 2)} = ${n2(KSC(mb.shear.act), 1)} ${lt(mb.rv, 1)} ${n2(KSC(sec.Fv), 0)} kg/cm²`, okTx(mb.rv, m));
-    h += `</table>` + beamDiag('D', ck, `δ<tspan font-size="10">max</tspan> = ${n2(dcm, 3)} cm`) + `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
+    h += `</table>` + beamPlot('V', md, 'Shear (kN)', 'kN', 2) + `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
+    h += row('檢核剪應力 (Shear Stress)', maker && sec.shearXl ? `V<sub>max</sub> = ${ct.v} wL = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg<br>f<sub>v</sub> = V / A<sub>w</sub> = ${n2(Vkg, 1)} / ${n2(sec.Aw / 100, 2)} = ${n2(Vkg / (sec.Aw / 100), 1)} ${lt(mb.rv, 1)} ${n2(sec.FvKgf, 0)} kg/cm²` : maker ? `V<sub>max</sub> = ${ct.v} wL = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg ${lt(mb.rv, 1)} V<sub>a</sub> = ${n2(sec.Vallow / 1e3, 1)} kN` : `V<sub>max</sub> = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg；f<sub>v</sub> = V / A<sub>w</sub> = ${n2(Vkg, 1)} / ${n2(sec.Aw / 100, 2)} = ${n2(KSC(mb.shear.act), 1)} ${lt(mb.rv, 1)} ${n2(KSC(sec.Fv), 0)} kg/cm²`, okTx(mb.rv, m));
+    h += `</table>` + beamPlot('D', md, 'Deflection (mm)', 'mm', 3) + `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
     h += row('檢核撓曲 (Deflection)', `δ<sub>max</sub> = ${ct.d} wL⁴ / EI = ${n2(dcm, 4)} cm ${lt(mb.rd, 1)} ${n2(dacm, 3)} cm${dlTx ? `（${dlTx}）` : ''}`, okTx(mb.rd, m));
     h += `</table><p class="xc">∴取 ${nm} 支距 ${n2(mb.L / 1000, 3)} m（最大使用率 ${n2(mb.ratio * 100, 1)}%，容許最大跨距 ${n2(mb.Lmax, 0)} mm，${mb.Lctrl}控制）　${okTx(mb.ratio, m)}</p>`;
     return h;
@@ -275,7 +291,7 @@
       const maker = !!sec.Mallow, img = secImg(sec), Ek = n2(sec.E * 100 / KGF, 0);
       const Fb = maker ? n2(KSC(sec.Mallow / sec.Z), 0) : n2(KSC(sec.Fb), 0);
       return `<div class="xlprop">${img ? `<img src="${img}" class="xl-secimg" alt="">` : ''}(${no}) ${kind}型式：${xlName(sec)}${sec.Fy ? `（F<sub>y</sub> = ${n2(sec.Fy * 100 / KGF, 0)} kgf/cm²）` : ''}<br>
-        <span class="ind">1. 性　質：E = ${Ek} kg/cm²，I = ${n2(sec.I / 1e4, 1)} cm⁴，F<sub>b</sub> = ${Fb} kg/cm²，${maker ? `M<sub>a</sub> = ${n2(sec.Mallow / 1e6, 1)} kN·m，V<sub>a</sub> = ${n2(sec.Vallow / 1e3, 1)} kN` : `F<sub>v</sub> = ${n2(KSC(sec.Fv), 0)} kg/cm²`}。</span><br>
+        <span class="ind">1. 性　質：E = ${Ek} kg/cm²，I = ${n2(sec.I / 1e4, 1)} cm⁴，F<sub>b</sub> = ${Fb} kg/cm²，${sec.shearXl ? `F<sub>v</sub> = ${n2(sec.FvKgf, 0)} kg/cm²，M<sub>a</sub> = ${n2(sec.Mallow / 1e6, 1)} kN·m` : maker ? `M<sub>a</sub> = ${n2(sec.Mallow / 1e6, 1)} kN·m，V<sub>a</sub> = ${n2(sec.Vallow / 1e3, 1)} kN` : `F<sub>v</sub> = ${n2(KSC(sec.Fv), 0)} kg/cm²`}。</span><br>
         <span class="ind">2. 尺　寸：<b class="hl">${esc(sec.name.replace(/（.*）/, '').replace(/^[^ ]+ /, ''))}</b></span><br>
         <span class="ind">3. Z<sub>x</sub> = ${n2(sec.Z / 1e3, 1)} cm³${sec.Aw ? `，A<sub>w</sub> = ${n2(sec.Aw / 100, 2)} cm²` : ''}${img ? '；斷面尺寸如右圖。' : '。'}</span></div>`;
     };
@@ -483,7 +499,8 @@
     apx = 2; toc.push('附錄一~二、容許撓度量');
     apxPages(rhHtml + '<h2>附錄一~二、容許撓度量</h2>', ATT.defl, `<p class="xlpara sm">本案採用：合板 ${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；次墊條、主墊條 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}；端部懸臂 2a/${m.deflSteel.ratio || 360}${opt.platBk ? `；施工平台托架 L/${M.PLATFORM.bracket.deflRatio}` : ''}${opt.platPlank ? `；踏板 ${M.PLATFORM.plank.deflAbs} mm` : ''}。</p>`);
     // 附錄三、ACI347R-14
-    pages.push(AP('美國混凝土協會 ACI347R-14', true) + `<p class="xlpara"><b>ACI 347R-14　Guide to Formwork for Concrete</b>（§4.2.2 新拌混凝土側壓力）摘要：</p><table class="t"><tr><th>適用條件</th><th>側壓力 C<sub>max</sub> (kPa)</th></tr>
+    apxPages(AP('美國混凝土協會 ACI347R-14', true), [1, 2, 3, 4, 5, 6].map((i) => [`aci-${i}`, `ACI 347R-14 Guide to Formwork for Concrete　Chapter 4 Design（${i}/6）`]), '<p class="xlpara sm">側壓力公式摘要見本附錄末頁。</p>');
+    pages.push(rhHtml + `<p class="xlpara"><b>ACI 347R-14　Guide to Formwork for Concrete</b>（§4.2.2 新拌混凝土側壓力）摘要：</p><table class="t"><tr><th>適用條件</th><th>側壓力 C<sub>max</sub> (kPa)</th></tr>
       <tr><td>柱（平面尺寸皆 ≦ 2 m），任何澆置速率</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 785R ÷ (T + 17.8)】</td></tr>
       <tr><td>牆，R &lt; 2.1 m/h 且 h ≦ 4.2 m</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 785R ÷ (T + 17.8)】</td></tr>
       <tr><td>牆，R &lt; 2.1 m/h 且 h &gt; 4.2 m；或 2.1 ≦ R ≦ 4.5 m/h</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 1156 ÷ (T + 17.8) + 244R ÷ (T + 17.8)】</td></tr>
@@ -577,9 +594,12 @@
       const tmp = document.createElement('div'); tmp.innerHTML = html;
       tmp.querySelectorAll('table.t').forEach(alignTable);
       rh = tmp.querySelector(':scope > .rh');
-      start.push(sheets.length);
+      const s0 = sheets.length;
+      start.push(s0);
       newSheet(false);
       Array.from(tmp.childNodes).forEach(place);
+      // 附件原件頁不加浮水印
+      if (/figpage att/.test(html)) sheets.slice(s0).forEach((sh) => { const w = sh.querySelector('.wm-sheet'); if (w) w.remove(); sh.classList.add('nowm'); });
     });
     // 頁碼（封面、目錄不編）
     const n0 = start[2] != null ? start[2] : 0, total = sheets.length - n0;

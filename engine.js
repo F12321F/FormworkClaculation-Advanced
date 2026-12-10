@@ -17,6 +17,19 @@
   const RANK = { ok: 0, warn: 1, ng: 2 };
   const worst = (list) => list.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'ok');
 
+  /**
+   * 剪力檢核比照公司計算書（進階版）：實固 Top Beam、Base Beam 以 f_v = V / A_w ≦ F_v（F_v = 1440 kgf/cm²）檢核，
+   * A_w：Top Beam 5.63 cm²、Base Beam 14.2 cm²（公司計算書）；續接點仍採繫接點容許剪力 90 kN
+   */
+  const XL_SHEAR = { Fv: 1440, Aw: { TopBeam: 563, BaseBeam: 1420 } };
+  function xlShear(sec) {
+    if (!sec || !sec.maker || sec.joint) return sec;
+    const key = /TopBeam/.test(sec.name) ? 'TopBeam' : /BaseBeam/.test(sec.name) ? 'BaseBeam' : null;
+    if (!key) return sec;
+    const Fv = XL_SHEAR.Fv * M.KGF, Aw = XL_SHEAR.Aw[key]; // MPa、mm²
+    return Object.assign(sec, { Aw, Fv, FvKgf: XL_SHEAR.Fv, VallowCat: sec.Vallow, Vallow: Fv * Aw, shearXl: true });
+  }
+
   /** 預設輸入（與行動版相同） */
   const DEFAULTS = {
     element: 'column', B: 1.3, D: 1.3, htotal: 6.3, prepour: 0.2, prelap: 0, freeboard: 0,
@@ -79,8 +92,8 @@
     const secOpt = M.SECONDARY_OPTIONS.find((o) => o.key === inp.secType) || M.SECONDARY_OPTIONS[3];
     const priOpt = M.PRIMARY_OPTIONS.find((o) => o.key === inp.priType) || M.PRIMARY_OPTIONS[4];
     const secThk = secOpt.tube ? (M.TUBE_THICKNESS[secOpt.tube].includes(+inp.secThk) ? +inp.secThk : (secOpt.tube === 50 ? 2.3 : 3.2)) : null;
-    const secondary = M.steelSection(secOpt, { steel, thickness: secThk });
-    let primary = M.steelSection(priOpt, { steel });
+    const secondary = xlShear(M.steelSection(secOpt, { steel, thickness: secThk }));
+    let primary = xlShear(M.steelSection(priOpt, { steel }));
     const size = M.PLYWOOD_SIZES.find((s) => s.key === inp.plySize) || M.PLYWOOD_SIZES[0];
 
     let s1max = inp.s1auto ? floor10(D.maxSpan(plywood, (q * plywood.b) / warn, coef, deflPly)) : inp.s1;
@@ -468,7 +481,7 @@
     m.memRows = [];
     res.members.forEach((mb) => {
       if (!(mb.sec && mb.sec.joint)) { m.memRows.push(mb); return; }
-      const bend = { ...mb.bend, allow: BBd.Mallow / 1e6 }, shear = { ...mb.shear, allow: BBd.Vallow / 1e3 };
+      const bend = { ...mb.bend, allow: BBd.Mallow / 1e6 }, shear = { ...mb.shear, allow: XL_SHEAR.Fv * M.KGF * XL_SHEAR.Aw.BaseBeam / 1e3 }; // 本體剪力比照公司計算書 V/Aw ≦ 1440 kgf/cm²
       const rb = bend.act / bend.allow, rv = shear.act / shear.allow;
       m.memRows.push({ ...mb, sec: { ...mb.sec, name: mb.sec.name.replace('（含續接點）', '') }, bend, shear, rb, rv, ratio: Math.max(rb, rv, mb.rd), body: true });
       m.memRows.push({ ...mb, key: `${mb.key}Splice`, label: `${mb.label}續接點`, tribLabel: '繫接點 4 組 5/8" A325，保守取最大 M、V', sec: { ...mb.sec, name: `${BBd.name.split(' ')[0]} 續接點` }, ratio: Math.max(mb.rb, mb.rv), splice: true });
