@@ -389,3 +389,4 @@ p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .xl2fig .cap { flex-basis: 100%; }
 .figpage.att .attimg { display: block; max-width: 100%; max-height: 236mm; margin: 0 auto; border: 1px solid #ddd; }
 .figpage.att.first .attimg { max-height: 200mm; }
+.drawing .nut.cone { opacity: .75; }
