@@ -82,6 +82,112 @@
       + `續接點：M / 13.0 = ${n2(sp.rb, 3)}；V / 90 = ${n2(sp.rv, 3)} ⇒ ${n2(sp.ratio, 3)}　${ST[A.statusOf(sp.ratio, m.warn)]}</div>`;
   }
 
+  // ---------------------------------------------------------------- 公司 Excel 計算書格式（kgf-cm 表示，計算結果同 App）
+  const KG = (N) => N / KGF;                 // N → kgf
+  const KGCM = (Nmm) => Nmm / (KGF * 10);    // N·mm → kgf·cm
+  const KSC = (MPa) => MPa * 100 / KGF;      // MPa → kgf/cm²
+  const W2 = (Nmm) => Nmm * 10 / KGF;        // N/mm → kgf/cm
+  const okTx = (r, m) => ST[A.statusOf(r, m.warn)];
+  const lt = (a, b) => (a <= b + 1e-9 ? '≦' : '&gt;');
+  /** 構件名稱（Excel 用語） */
+  const xlName = (sec) => (/TopBeam/.test(sec.name) ? 'Top Beam' : /BaseBeam/.test(sec.name) ? 'Base Beam' : esc(sec.name.replace(/（.*）/, '')));
+  /** 斷面圖（公司計算書附圖） */
+  const secImg = (sec) => (/TopBeam/.test(sec.name) ? 'assets/book/sec-topbeam.png' : /BaseBeam/.test(sec.name) ? 'assets/book/sec-basebeam.png' : '');
+
+  /** 梁示意圖（彎矩／剪力／撓度），標示最大值；連續梁以 4 跨示意 */
+  function beamDiag(kind, ck, label) {
+    const W = 600, H = 96, y0 = 50, x0 = 20, x1 = W - 20;
+    const n = ck === 'continuous' ? 4 : 1, span = (x1 - x0) / n;
+    let path = '', sup = '';
+    const sx = (i) => x0 + i * span;
+    if (ck === 'cantilever') sup = `<path d="M${x0},${y0 - 14} V${y0 + 14}" stroke="#334155" stroke-width="3"/>`;
+    else for (let i = 0; i <= n; i++) sup += `<path d="M${sx(i)},${y0} l-6,10 h12 z" fill="#475569"/>`;
+    const amp = 30;
+    if (kind === 'M') {
+      if (ck === 'cantilever') path = `M${x0},${y0 - amp} Q${(x0 + x1) / 2},${y0 - amp * 0.25} ${x1},${y0}`;
+      else for (let i = 0; i < n; i++) { const a = sx(i), b = sx(i + 1); const ea = n > 1 && i > 0 ? -0.6 : 0, eb = n > 1 && i < n - 1 ? -0.6 : 0;
+        path += `${i ? ' L' : 'M'}${a},${y0 - ea * amp} Q${(a + b) / 2},${y0 + amp * 1.6 + (ea + eb) * amp * 0.5} ${b},${y0 - eb * amp}`; }
+    } else if (kind === 'V') {
+      if (ck === 'cantilever') path = `M${x0},${y0 - amp} L${x1},${y0}`;
+      else for (let i = 0; i < n; i++) { const a = sx(i), b = sx(i + 1); path += `${i ? ' L' : 'M'}${a},${y0} L${a},${y0 - amp * 0.8} L${b},${y0 + amp * 0.8} L${b},${y0}`; }
+    } else {
+      if (ck === 'cantilever') path = `M${x0},${y0} Q${(x0 + x1) * 0.6},${y0} ${x1},${y0 + amp}`;
+      else for (let i = 0; i < n; i++) { const a = sx(i), b = sx(i + 1); path += `${i ? ' L' : 'M'}${a},${y0} Q${(a + b) / 2},${y0 + amp * (i === 0 || i === n - 1 ? 0.9 : 0.5)} ${b},${y0}`; }
+    }
+    const col = kind === 'M' ? '#16a34a' : kind === 'V' ? '#2563eb' : '#db2777';
+    return `<div class="xl-diag"><div class="xl-tag">${kind === 'M' ? 'Moment' : kind === 'V' ? 'Shear' : 'Deflection'}</div><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y0}" stroke="#111" stroke-width="2"/>${sup}<path d="${path}" fill="none" stroke="${col}" stroke-width="1.6"/><text x="${W - 22}" y="14" text-anchor="end" font-size="13" fill="${col}">${label}</text></svg></div>`;
+  }
+
+  /**
+   * 構件檢核（公司 Excel 計算書格式）：斷面性質 → 載重 → 支距 → 彎矩／剪力／撓度 → 結論
+   * o: { coef, trib (mm), p (kPa), tribTxt, spanTxt, loc, isPly, spacingTxt, concl }
+   */
+  function xlMember(m, mb, o) {
+    const sec = mb.sec, ck = coefKey(o.coef), ct = COEF_TXT[ck];
+    const pk = o.p != null ? o.p : m.pd, tribM = o.trib / 1000;
+    const wKg = W2(mb.w), Lcm = mb.L / 10, Wtot = wKg * Lcm;
+    const E = sec.E * 10.1972, Zc = sec.Z / 1e3, Ic = sec.I / 1e4;
+    const Mkgcm = KGCM(mb.M), Vkg = KG(mb.V), dcm = mb.delta / 10, dacm = mb.deltaAllow / 10;
+    const dl = mb.defl, dlTx = dl.ratio > 0 ? (dl.cant ? `2a/${dl.base}` : `L/${dl.ratio}`) : '';
+    const img = secImg(sec);
+    let h = `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
+    const row = (a, b, c = '') => `<tr><td>${a}</td><td>${b}</td><td class="xr">${c}</td></tr>`;
+    if (o.loc) h += row('控制位置', esc(o.loc));
+    if (o.isPly) {
+      const b = 100, t = m.t / 10;
+      h += row('測試', `長 ${b} cm × 厚 ${n2(t, 1)} cm　木板`);
+      h += `<tr><td colspan="3" class="xh">斷面性質：</td></tr>`;
+      h += row('剖面模數 (Z)', `bh²/6 = ${b} × ${n2(t, 1)}² / 6 = ${n2(Zc, 2)}`, 'cm³');
+      h += row('慣性矩 (I)', `bh³/12 = ${b} × ${n2(t, 1)}³ / 12 = ${n2(Ic, 2)}`, 'cm⁴');
+      h += row('斷面積 (A)', `b × h = ${b} × ${n2(t, 1)} = ${n2(sec.Aw / 100, 1)}`, 'cm²');
+      h += row('彈性係數 (E)', `= ${n2(m.allow.EKgf, 0)}`, 'kg/cm²');
+      h += row('容許應力 (F<sub>b</sub>)', `= ${n2(m.allow.FbKgf, 0)}`, 'kg/cm²');
+      h += row('容許剪力 (F<sub>v</sub>)', `= ${n2(m.allow.FvKgf, 1)}`, 'kg/cm²');
+      h += `<tr><td colspan="3" class="xn">* ${m.plyBasis === 'code' ? '參照「木構造建築物設計及施工技術規範」規定' : m.plyBasis === 'custom' ? '容許值依使用者輸入' : '容許值同公司計算書（E 70000、Fb 140、Fv 12 kgf/cm²）'}</td></tr>`;
+      h += row('最大側壓力 w', `= ${n2(pk / KGF, 2)} ton/m² × 1 m = ${n2(pk / KGF, 2)} ton/m = ${n2(wKg, 1)}`, 'kg/cm');
+      h += row('模板最大支距 L<sub>2</sub>', `= ${n2(mb.L / 1000, 3)} m = ${n2(Lcm, 1)}`, 'cm');
+      h += row('總重量 W', `= ${n2(wKg, 1)} kg/cm × ${n2(Lcm, 1)} cm = ${n2(Wtot, 1)}`, 'kg');
+      h += `<tr><td colspan="3" class="xh">檢核面板強度 (strength of plywood)：</td></tr>`;
+      h += row('計算彎曲力矩 M', `= ${ct.m} wL² = ${ct.m} × ${n2(wKg, 1)} × ${n2(Lcm, 1)}² = ${n2(Mkgcm, 1)}`, 'kg-cm');
+      h += row('檢核彎曲應力 BS', `= M / Z = ${n2(Mkgcm, 1)} / ${n2(Zc, 2)} = ${n2(KSC(mb.bend.act), 2)} ${lt(mb.rb, 1)} ${n2(m.allow.FbKgf, 0)} kg/cm²`, okTx(mb.rb, m));
+      h += row('檢核剪應力 SS', `V = ${ct.v} wL = ${n2(Vkg, 1)} kg；SS = 1.5V / A = 1.5 × ${n2(Vkg, 1)} / ${n2(sec.Aw / 100, 1)} = ${n2(KSC(mb.shear.act), 3)} ${lt(mb.rv, 1)} ${n2(m.allow.FvKgf, 1)} kg/cm²`, okTx(mb.rv, m));
+      h += row('檢核撓曲 Def', `= ${ct.d} wL⁴ / EI = ${ct.d} × ${n2(wKg, 1)} × ${n2(Lcm, 1)}⁴ / (${n2(E, 0)} × ${n2(Ic, 2)}) = ${n2(dcm, 4)} ${lt(mb.rd, 1)} ${n2(dacm, 3)} cm${dlTx ? `（${dlTx}）` : ''}`, okTx(mb.rd, m));
+      h += `</table><p class="xc">∴使用　長 100 cm × 厚 ${n2(t, 1)} cm 木板，取模板支距 ${n2(mb.L / 1000, 3)} m（配合次墊條之設計，${o.coef.label}；最大使用率 ${n2(mb.ratio * 100, 1)}%）　${okTx(mb.ratio, m)}</p>`;
+      return h;
+    }
+    const nm = xlName(sec), maker = !!sec.Mallow;
+    const FbK = maker ? KSC(sec.Mallow / sec.Z) : KSC(sec.Fb);
+    h += row('測試', `${n2(sec.depth / 10, 1)} cm × ${n2((sec.width || 0) / 10, 1)} cm　${nm}`, img ? `<img src="${img}" class="xl-sec" alt="">` : '');
+    h += `<tr><td colspan="3" class="xh">斷面性質：</td></tr>`;
+    h += row('剖面模數 (Z)', `= ${n2(Zc, 2)}`, 'cm³');
+    h += row('斷面積 (A)', `= ${n2((sec.Aw || sec.A) / 100, 2)}`, 'cm²');
+    h += row('慣性矩 (I)', `= ${n2(Ic, 1)}`, 'cm⁴');
+    h += row('彈性係數 (E)', `= ${n2(E, 0)}`, 'kg/cm²');
+    h += row('容許應力 (F<sub>b</sub>)', maker ? `= M<sub>a</sub> / Z = ${n2(sec.Mallow / 1e6, 1)} kN·m / ${n2(Zc, 1)} cm³ = ${n2(FbK, 0)}${sec.joint ? '（續接點）' : ''}` : `= 0.6F<sub>y</sub> = ${n2(FbK, 0)}`, 'kg/cm²');
+    h += row(maker ? '容許剪力 (V<sub>a</sub>)' : '容許剪力 (F<sub>v</sub>)', maker ? `= ${n2(sec.Vallow / 1e3, 1)} kN = ${n2(KG(sec.Vallow), 0)} kg（實固型錄${sec.joint ? '，續接點' : ''}）` : `= 0.4F<sub>y</sub> = ${n2(KSC(sec.Fv), 0)} kg/cm²`, '');
+    h += row(`${nm}間距`, `= ${n2(tribM, 3)} m = ${n2(o.trib / 10, 1)} cm${o.tribTxt ? `（${o.tribTxt}）` : ''}`);
+    h += row('最大承載側壓力', `= ${n2(pk, 2)} kN/m² × ${n2(tribM, 3)} m = ${n2(mb.w, 2)} kN/m`);
+    h += row(`∴ ${nm}最大支距 L<sub>2</sub>`, `= ${n2(mb.L / 1000, 3)} m = ${n2(Lcm, 1)} cm（${o.spanTxt}，${o.coef.label}）`);
+    h += `</table><p class="xh">檢核${nm}強度 (strength of ${nm})：依結構分析結果，如下所示：</p>`;
+    h += beamDiag('M', ck, `M<tspan font-size="10">max</tspan> = ${n2(mb.M / 1e6, 3)} kN·m`);
+    h += `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
+    h += row('檢核彎曲應力 (Bending Stress)', `M<sub>max</sub> = ${ct.m} wL² = ${n2(mb.M / 1e6, 3)} kN·m = ${n2(Mkgcm, 1)} kg-cm<br>f<sub>b</sub> = M / Z = ${n2(Mkgcm, 1)} / ${n2(Zc, 2)} = ${n2(Mkgcm / Zc, 1)} ${lt(mb.rb, 1)} ${n2(FbK, 0)} kg/cm²`, okTx(mb.rb, m));
+    h += `</table>` + beamDiag('V', ck, `V<tspan font-size="10">max</tspan> = ${n2(mb.V / 1e3, 2)} kN`) + `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
+    h += row('檢核剪應力 (Shear Stress)', maker ? `V<sub>max</sub> = ${ct.v} wL = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg ${lt(mb.rv, 1)} V<sub>a</sub> = ${n2(sec.Vallow / 1e3, 1)} kN` : `V<sub>max</sub> = ${n2(mb.V / 1e3, 2)} kN = ${n2(Vkg, 1)} kg；f<sub>v</sub> = V / A<sub>w</sub> = ${n2(Vkg, 1)} / ${n2(sec.Aw / 100, 2)} = ${n2(KSC(mb.shear.act), 1)} ${lt(mb.rv, 1)} ${n2(KSC(sec.Fv), 0)} kg/cm²`, okTx(mb.rv, m));
+    h += `</table>` + beamDiag('D', ck, `δ<tspan font-size="10">max</tspan> = ${n2(dcm, 3)} cm`) + `<table class="xl"><colgroup><col style="width:30%"><col><col style="width:22%"></colgroup>`;
+    h += row('檢核撓曲 (Deflection)', `δ<sub>max</sub> = ${ct.d} wL⁴ / EI = ${n2(dcm, 4)} cm ${lt(mb.rd, 1)} ${n2(dacm, 3)} cm${dlTx ? `（${dlTx}）` : ''}`, okTx(mb.rd, m));
+    h += `</table><p class="xc">∴取 ${nm} 支距 ${n2(mb.L / 1000, 3)} m（最大使用率 ${n2(mb.ratio * 100, 1)}%，容許最大跨距 ${n2(mb.Lmax, 0)} mm，${mb.Lctrl}控制）　${okTx(mb.ratio, m)}</p>`;
+    return h;
+  }
+
+  /** 附錄原件影像（公司型錄、試驗報告；僅存於私有進階版） */
+  const ATT = {
+    defl: [['defl-1', '容許撓度量（一）'], ['defl-2', '容許撓度量（二）'], ['defl-3', '容許撓度量（三）']],
+    tie: [['tie-1', '螺桿 TR-81 Ø17 拉力試驗報告'], ['tie-2', '型錄：螺桿（牙條）、六角螺帽'], ['tie-3', '型錄：盤帽（Wing Nut）'], ['tie-4', '型錄：錐形螺帽、錨栓、繫結件'], ['tie-5', '材質證明']],
+    bb: [['bb-1', '型錄：系統模板 蜂巢鋼'], ['bb-2', '型錄：蜂巢鋼 (Base Beam) 設計值'], ['bb-test-1', '蜂巢鋼試驗報告（一）'], ['bb-test-2', '蜂巢鋼試驗報告（二）']],
+    tb: [['tb-1', '型錄：上頂梁 (Top Beam) 設計值'], ['tb-2', '上頂梁材質證明']],
+  };
+
   // ---------------------------------------------------------------- 計算書可勾選項目（送審用）
   const CN = (n) => { const d = '零一二三四五六七八九'; return n <= 10 ? (n === 10 ? '十' : d[n]) : n < 20 ? '十' + d[n - 10] : d[Math.floor(n / 10)] + '十' + (n % 10 ? d[n % 10] : ''); };
   /** 固定必出（不可取消） */
@@ -136,120 +242,99 @@
     const tie = m.tieOpt;
     const HP = M.HEX_PIN;
 
-    // 封面
-    pages.push(`<div class="cover">
+    // 封面（比照公司 Excel 計算書）
+    const dimHead = m.isWall ? `L=${n2(inp.B)}m H=${n2(inp.htotal)}m` : `${n2(inp.B, 1)}m × ${n2(inp.D, 1)}m　H=${n2(inp.htotal)}m`;
+    const kindTx = m.isWall ? (L.oneSide ? '單 面 牆 模 結 構 計 算 書' : '雙 面 牆 模 結 構 計 算 書') : '柱 模 結 構 計 算 書';
+    pages.push(`<div class="cover xlcover">
       <div class="c1">${esc(P.name || '工程名稱')}</div><div class="c2">${esc(P.sub || '')}</div>
-      <div class="c3">系 統 模 板 結 構 計 算 書</div>
-      <div class="c4">- ${elName.split('').join(' ')} -</div>
-      <div class="c5">${dimTxt}${P.item ? `<br>構件編號 ${esc(P.item)}　共 ${P.qty} 座` : ''}</div>
-      <div class="c6">${P.client ? `業主：${esc(P.client)}` : ''}</div>
+      <div class="c3">系 統 模 板 結 構 計 算</div>
+      <div class="c4">${kindTx}</div>
+      <div class="c5">${dimHead}${P.item ? `<br>構件編號 ${esc(P.item)}　共 ${P.qty} 座` : ''}</div>
+      <div class="c6">${esc(P.client || '')}</div>
       <div class="c6b">${P.designer ? `設計單位：${esc(P.designer)}` : ''}</div>
-      <table class="sign"><tr><th>版次</th><th>日期</th><th>計算</th><th>校核</th><th>核准</th></tr>
-        <tr><td>${esc(P.rev || '0')}</td><td>${esc(P.date || '')}</td><td>${esc(P.calc || '')}</td><td>${esc(P.check || '')}</td><td>${esc(P.approve || '')}</td></tr></table>
-      <div class="c7"><img src="${WM.LOGO}" alt="SUCOOT" class="clogo"/><br>${esc(P.date || '')}<br><span class="rid">報告編號 ${esc(P.reportId || '')}</span></div></div>`);
+      <div class="c7">${esc(P.date || '')}<br><span class="rid">版次 ${esc(P.rev || '0')}　報告編號 ${esc(P.reportId || '')}</span>${P.calc || P.check || P.approve ? `<br><span class="rid">計算 ${esc(P.calc || '')}　校核 ${esc(P.check || '')}　核准 ${esc(P.approve || '')}</span>` : ''}</div></div>`);
     // 目錄（內容完成後填入）
     pages.push('');
 
-    // ---- 一、設計參考 ----
+    // ---- 首頁：一、設計參考　二、設計範圍　三、模板性質 ----
     const chem = C.CHEMISTRY[inp.chemistry];
-    let pg = H2('設計參考', true) + `<ol class="ref">
-      <li>美國混凝土協會 ACI 347R-14 Guide to Formwork for Concrete（§4.2.2 新拌混凝土側壓力）。</li>
-      <li>木構造建築物設計及施工技術規範 第四章 §4.6 結構用合板（內政部國土管理署）。</li>
-      <li>鋼構造建築物鋼結構設計技術規範（容許應力設計法）${opt.brace ? '；AISC ASD-89（斜撐軸壓）' : ''}。</li>
-      <li>實固股份有限公司「系統模板」型錄（2022）：上頂樑 TopBeam、蜂巢鋼 BaseBeam 之斷面性質及容許彎矩、容許剪力。</li>
-      <li>實固螺桿（牙條）BS-84 珠牙、TR-81 鋼筋牙及盤帽安全荷重。</li>${opt.platBk || opt.platRail ? '<li>營造安全衛生設施標準 第 20 條（護欄）。</li>' : ''}</ol>`;
-
-    // ---- 二、設計範圍及模板性質 ----
-    pg += H2('設計範圍及模板性質') + H3('設計範圍') + `<table class="t"><tr><th style="width:32%">項目</th><th>內容</th></tr>
-      <tr><td>工程名稱</td><td>${esc(P.name || '-')}</td></tr><tr><td>業主</td><td>${esc(P.client || '-')}</td></tr>
-      <tr><td>構件</td><td>${elName}${P.item ? ` ${esc(P.item)}` : ''}，共 ${P.qty} 座</td></tr>
-      <tr><td>結構尺寸</td><td>${dimTxt}</td></tr>
-      ${L.oneSide ? `<tr><td>牆模型式</td><td>單面模板（背側為既有結構或土壁），螺桿長 ${L.tieLen} mm，外端盤帽、內端焊牆內鋼筋（焊接 by site）</td></tr>` : ''}<tr><td>預澆置高度 / 淨澆置高度 h</td><td>${n2(inp.prepour)} m / ${n2(m.h)} m</td></tr>${m.lap || m.free ? `<tr><td>模板下搭預澆置段 / 模板頂高出混凝土頂</td><td>${n2(m.lap)} m / ${n2(m.free)} m（模板高 ${n2(m.hForm)} m）</td></tr>` : ''}
-      <tr><td>澆置速率 R / 溫度 T</td><td>${n2(inp.rate, 1)} m/h / ${n2(inp.temp, 0)} °C</td></tr>
-      <tr><td>混凝土密度 / 單位重 γ</td><td>${n2(inp.density, 0)} kg/m³ / ${n2(r.gamma, 2)} kN/m³</td></tr>
-      <tr><td>水泥／摻料（化學係數 Cc）</td><td>${esc(chem.label)}（Cc = ${chem.cc}）${inp.hydro ? '；採全液壓' : ''}</td></tr>
-      <tr><td>載重係數</td><td>${n2(m.factor, 2)}</td></tr>
-      <tr><td>面板</td><td>${m.t} mm 結構用合板 ${m.size.w}×${m.size.l}，${m.orient === 'vertical' ? '直放' : '橫放'}，${m.plyBasis === 'code' ? `CNS 11671 1 級 ${inp.plyGrade}，${inp.plyTerm === 'short' ? '短期容許應力（長期 × 2）' : '長期容許應力'}` : m.plyBasis === 'custom' ? '容許值自訂' : '容許值採預設值'}</td></tr>
-      <tr><td>次墊條</td><td>${esc(m.secondary.name)}</td></tr>
-      <tr><td>主墊條</td><td>${esc(m.primary.name)}${L.splicesPerBeam > 0 ? `（續接以 ${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec} 螺栓）` : ''}</td></tr>
-      <tr><td>繫桿</td><td>${tie ? esc(tie.label) + `，安全荷重 ${tie.safeKgf.toLocaleString()} kgf；${tie.plate ? `盤帽 ${tie.plate.code}（${tie.thread}，底板 ${tie.plate.base}，安全荷重 ${tie.plate.safe.toLocaleString()} kgf）；容許拉力 = min(螺桿, 盤帽)` : '無對應盤帽資料（另洽）；容許拉力 = 螺桿安全荷重'}` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}</td></tr>
-      <tr><td>撓度限制</td><td>合板 ${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；鋼材 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `≦ ${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}；懸臂以 2a/${m.deflSteel.ratio || 360} 計（見附錄）</td></tr>
-      <tr><td>判定準則</td><td>使用率（實際 ÷ 容許）≦ ${Math.round(m.warn * 100)}% 為 OK；${Math.round(m.warn * 100)}%～100% 為 ⚠ 警示；&gt; 100% 為 NG</td></tr>
-      <tr><td>主墊條配置</td><td>${m.pDist ? `依實際側壓分佈 p(z) = min(γ·深度, P<sub>max</sub>) 配置，上段間距放大（上限 ${m.s2cap} mm）；各構件取控制位置之局部壓力檢核` : `全高以 P<sub>max</sub> 均布檢核`}</td></tr>
-      ${m.isWall ? '' : `<tr><td>柱箍繫桿位置</td><td>${L.corner ? `L 型柱模：每層蜂巢鋼 4 支風車式排列，兩角矩形連接器（200×200，每面 4 組 5/8" A325）、兩角斜拉桿座＋角隅斜拉螺桿${L.tieMode === 'inside' ? `；另補穿柱螺桿（PVC 套管），每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支` : '，螺桿不穿柱'}` : L.tieMode === 'inside' ? `柱內（螺桿穿柱加 PVC 套管，避開上頂樑），每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支` : '柱外（螺桿走柱外，柱箍以兩端繫桿支承）'}</td></tr>`}
-      <tr><td>報告編號</td><td>${esc(P.reportId || '')}</td></tr>
-      <tr><td>配置方式</td><td>${bookEdits.length ? `手動修改（${bookEdits.join('、')}）` : '程式自動配置'}</td></tr></table>`
-      + H3('模板性質') + `<table class="t"><tr><th>構件</th><th>斷面</th><th>I (cm⁴)</th><th>Z (cm³)</th><th>E (MPa)</th><th>容許值</th><th>單位重 (kg/m)</th></tr>
-      ${secProps('合板（每 1 m 寬）', m.plywood)}${secProps('次墊條', m.secondary)}${secProps('主墊條', m.primary)}</table>
-      <p>合板容許應力：${m.plyBasis === 'code' ? `依木構造規範表 4.6-1～4.6-3、4.6-6（見附錄），跨距與面板纖維${m.dir === '90' ? '垂直（弱向）' : '平行（強向）'}，長期 Lfb = ${n2(m.allow.FbKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²、Lfr = ${n2(m.allow.FvKgf / (inp.plyTerm === 'short' ? 2 : 1), 0)} kgf/cm²，${inp.plyTerm === 'short' ? '短期 = 2 × 長期，' : ''}` : m.plyBasis === 'custom' ? '依使用者自訂值，' : '採預設值（同公司計算書），'}採用 Fb = ${m.allow.FbKgf} kgf/cm² = ${n2(m.allow.Fb, 2)} MPa、Fv = ${m.allow.FvKgf} kgf/cm² = ${n2(m.allow.Fv, 3)} MPa、E = ${n2(m.allow.EKgf, 0)} kgf/cm² = ${n2(m.allow.E, 0)} MPa。<br>
-      合板剪應力 f<sub>v</sub> = 1.5V/A。實固構件直接採用廠商公布之容許彎矩、容許剪力（見附錄）${m.primary.joint ? '；蜂巢鋼有續接：主墊條本體以全斷面容許值（Ma = 26.8 kN·m、Va = 90.9 kN）檢核，另檢核續接點（繫接點容許值 Ma = 13.0 kN·m、Va = 90 kN，4 組 5/8" A325，保守取最大 M、V；配置間距以續接點控制）' : ''}。一般型鋼 Fb = 0.6Fy、Fv = 0.4Fy。</p>`;
-
-    // ---- 三、側壓力 ----
-    const Tk = n2(inp.temp + 17.8, 1);
-    pg += H2('側壓力計算（ACI 347R-14）');
-    pg += `<p>依 ACI 347R-14 §4.2.2.1（公式見附錄），單位重係數 C<sub>W</sub> = ${n2(r.Cw, 3)}（密度 ${inp.density} kg/m³），化學係數 C<sub>C</sub> = ${n2(r.Cc, 1)}，澆置速率 R = ${n2(inp.rate, 2)} m/h，混凝土溫度 T = ${inp.temp} °C，淨澆置高度 h = ${n2(m.h)} m。</p>`;
-    if (r.formulaKey === 'column' || r.formulaKey === 'wallA') {
-      pg += `<p>${r.formulaKey === 'column' ? '柱（平面尺寸皆 ≦ 2 m），所有澆置速率' : '牆，R &lt; 2.1 m/h 且 h ≦ 4.2 m'}，側壓力為：</p><div class="eq">C<sub>max</sub> = C<sub>W</sub>·C<sub>C</sub>【 7.2 + 785R ÷ (T + 17.8) 】 (kPa)<br>= ${n2(r.Cw, 3)} × ${n2(r.Cc, 1)} × 【 7.2 + 785 × ${n2(inp.rate, 2)} ÷ ${Tk} 】<br>= ${n2(r.Cw, 3)} × ${n2(r.Cc, 1)} × 【 7.2 + ${n2(785 * inp.rate / (inp.temp + 17.8), 2)} 】 = <b>${n2(r.formula, 2)} kN/m²</b></div>`;
-    } else if (r.formulaKey === 'wallB') {
-      pg += `<p>牆，${inp.rate < 2.1 ? 'R &lt; 2.1 m/h 且 h &gt; 4.2 m' : '2.1 ≦ R ≦ 4.5 m/h'}，側壓力為：</p><div class="eq">C<sub>max</sub> = C<sub>W</sub>·C<sub>C</sub>【 7.2 + 1156 ÷ (T + 17.8) + 244R ÷ (T + 17.8) 】 (kPa)<br>= ${n2(r.Cw, 3)} × ${n2(r.Cc, 1)} × 【 7.2 + 1156 ÷ ${Tk} + 244 × ${n2(inp.rate, 2)} ÷ ${Tk} 】 = <b>${n2(r.formula, 2)} kN/m²</b></div>`;
-    } else {
-      pg += `<p>牆，R &gt; 4.5 m/h，依規範以液壓計。</p>`;
-    }
-    pg += `<div class="eq">下限 30C<sub>W</sub> = 30 × ${n2(r.Cw, 3)} = ${n2(r.minP, 2)} kN/m²；上限（液壓）ρgh = ${n2(r.gamma, 2)} × ${n2(m.h, 2)} = ${n2(r.hydro, 2)} kN/m²<br>`;
-    pg += `${r.notes.length ? esc(r.notes.join(' ')) + '<br>' : ''}採用 P<sub>max</sub> = <b>${n2(r.pmax, 2)} kN/m²</b>${m.factor !== 1 ? `，× 載重係數 ${m.factor} = <b>${n2(m.pd, 2)} kN/m²</b>` : ''}（= ${n2(m.pd / KGF, 3)} tf/m²）</div>`;
-    pg += `<div class="eq">最大側壓力深度 h<sub>c</sub> = P<sub>max</sub> ÷ γ = ${n2(r.pmax, 2)} ÷ ${n2(r.gamma, 2)} = <b>${n2(r.hc, 2)} m</b>；單位寬度合力 F = ${n2(r.force * m.factor, 2)} kN/m，作用點距底 ${n2(r.yBar, 2)} m</div>`;
-    pg += m.pDist
-      ? `<div class="eq">實際側壓分佈（z 為距模板底高度，H = ${n2(L.H, 0)} mm）：p(z) = min(γ × (H − z), P<sub>max</sub>)${m.factor !== 1 ? ` × ${m.factor}` : ''}<br>模板底 p(0) = ${n2(m.pz(0), 2)} kN/m²；最上層主墊條（z = ${n2(L.priZ[L.priZ.length - 1], 0)}）p = ${n2(m.pz(L.priZ[L.priZ.length - 1]), 2)} kN/m²<br>主墊條間距依各高度之局部壓力反算，上段壓力小、間距放大（上限 ${m.s2cap} mm）；各構件檢核取 p·L² 或 p·負擔寬度最大之控制位置。</div>`
-      : `<p>設計時取 P<sub>max</sub> 沿全高均布，保守檢核各構件。</p>`;
-    const pc = DR.pressureChart(r, m.h, m.factor);
-    pg += `<div class="figwrap">${figSvg(pc, 'pchart', wmText).replace('class="fig pchart"', 'class="fig pchart" style="max-height:105mm"')}<div class="cap">圖 ${fig()}　側壓力分佈圖</div></div>`;
+    const xhead = `<div class="xlhead">${esc(P.name || '')}${P.sub ? `<br>${esc(P.sub)}` : ''}</div>`;
+    const tF = Math.round((inp.temp * 9 / 5 + 32) * 10) / 10;
+    let pg = rhHtml + xhead + `<h2>${(() => { chap++; sub = 0; const t = `${CN(chap)}、設計參考`; toc.push(t); return t; })()}：</h2><div class="xlref">
+      (一) 鋼構造建築物鋼結構設計技術規範（內政部）。<br>
+      (二) 木構造建築物設計及施工技術規範（內政部）。<br>
+      (三) 參考美國混凝土協會 ACI347R-14 設計載重。<br>
+      <span class="ind">1. 混凝土單位重：<b class="hl">${n2(inp.density / 1000, 1)}</b> ton/m³</span><br>
+      <span class="ind">2. 混凝土澆注速度 (R)：<b class="hl">${n2(inp.rate, 1)}</b> M/hr</span><br>
+      <span class="ind">3. 澆注溫度 (T)：<b class="hl">${n2(inp.temp, 0)} °C</b>（${tF} °F）</span><br>
+      (四) 實固股份有限公司「系統模板」型錄：上頂梁 Top Beam、蜂巢鋼 Base Beam 設計值，螺桿、盤帽試驗報告（詳附錄）。${opt.brace ? '<br>(五) AISC ASD-89（斜撐軸壓）。' : ''}${opt.platBk || opt.platRail ? `<br>(${opt.brace ? '六' : '五'}) 營造安全衛生設施標準 第 20 條（護欄）。` : ''}</div>`;
+    pg += H2('設計範圍') .replace('</h2>', '：</h2>') + `<p class="xlpara">本計算書為系統${m.isWall ? (L.oneSide ? '單面牆模' : '雙面牆模') : '柱模'}結構計算，${m.isWall ? `牆長 ${n2(inp.B)} m、牆厚 ${n2(inp.D)} m` : `柱斷面 ${n2(inp.B)} m × ${n2(inp.D)} m`}，${m.isWall ? '牆' : '柱'}模為 ${n2(inp.htotal)} m 高（淨澆置高度 ${n2(m.h)} m），單位重取 ${n2(inp.density, 0)} kg/m³，以${inp.hydro ? '自充填混凝土 (Self-compacting Concrete，簡稱 SCC)' : '一般混凝土 (Reinforced Concrete，簡稱 RC)'}澆置，依規範 ACI347R-14 計算側壓力（${esc(chem.label)}，C<sub>c</sub> = ${chem.cc}${m.factor !== 1 ? `，載重係數 ${n2(m.factor, 2)}` : ''}），其計算範圍包含模板、次墊條、主墊條${m.tieName === '角隅斜拉螺桿' ? '、角隅斜拉螺桿' : '、螺桿及盤帽'}等。${L.oneSide ? `本案為單面模板（背側為既有結構或土壁），螺桿長 ${L.tieLen} mm，外端盤帽、內端焊牆內鋼筋（焊接 by site）。` : ''}${bookEdits.length ? `配置經手動修改（${bookEdits.join('、')}）。` : ''}</p>
+      <p class="xlpara sm">判定準則：使用率（實際 ÷ 容許）≦ ${Math.round(m.warn * 100)}% 為 OK；${Math.round(m.warn * 100)}%～100% 為 ⚠ 警示；&gt; 100% 為 NG。撓度限制：合板 ${[m.deflPly.abs > 0 ? `${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；鋼材 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}（詳附錄一~二）。</p>`;
+    const plyNm = m.t === 18 ? '六分板' : m.t === 15 ? '五分板' : `${m.t} mm 合板`;
+    const propSteel = (no, kind, sec) => {
+      const maker = !!sec.Mallow, img = secImg(sec), Ek = n2(sec.E * 100 / KGF, 0);
+      const Fb = maker ? n2(KSC(sec.Mallow / sec.Z), 0) : n2(KSC(sec.Fb), 0);
+      return `<div class="xlprop">${img ? `<img src="${img}" class="xl-secimg" alt="">` : ''}(${no}) ${kind}型式：${xlName(sec)}${sec.Fy ? `（F<sub>y</sub> = ${n2(sec.Fy * 100 / KGF, 0)} kgf/cm²）` : ''}<br>
+        <span class="ind">1. 性　質：E = ${Ek} kg/cm²，I = ${n2(sec.I / 1e4, 1)} cm⁴，F<sub>b</sub> = ${Fb} kg/cm²，${maker ? `M<sub>a</sub> = ${n2(sec.Mallow / 1e6, 1)} kN·m，V<sub>a</sub> = ${n2(sec.Vallow / 1e3, 1)} kN` : `F<sub>v</sub> = ${n2(KSC(sec.Fv), 0)} kg/cm²`}。</span><br>
+        <span class="ind">2. 尺　寸：<b class="hl">${esc(sec.name.replace(/（.*）/, '').replace(/^[^ ]+ /, ''))}</b></span><br>
+        <span class="ind">3. Z<sub>x</sub> = ${n2(sec.Z / 1e3, 1)} cm³${sec.Aw ? `，A<sub>w</sub> = ${n2(sec.Aw / 100, 2)} cm²` : ''}${img ? '；斷面尺寸如右圖。' : '。'}</span></div>`;
+    };
+    pg += H2('模板性質').replace('</h2>', '：</h2>') + `<div class="xlprop">(一) 模板型式：${plyNm}，${m.plyBasis === 'code' ? '參照「木構造建築物設計及施工技術規範」規定' : '同公司計算書'}。<br>
+        <span class="ind">1. 性　質：<b class="hl">E = ${n2(m.allow.EKgf, 0)} kg/cm²，F<sub>b</sub> = ${n2(m.allow.FbKgf, 0)} kg/cm²，F<sub>v</sub> = ${n2(m.allow.FvKgf, 1)} kg/cm²</b>。${m.plyBasis === 'code' ? `（CNS 11671 1 級 ${inp.plyGrade}，${inp.plyTerm === 'short' ? '短期' : '長期'}，跨距與纖維${m.dir === '90' ? '垂直' : '平行'}）` : ''}</span><br>
+        <span class="ind">2. 尺　寸：<b class="hl">t = ${m.t} mm</b>，${m.size.w}×${m.size.l}，${m.orient === 'vertical' ? '直放' : '橫放'}。</span></div>`
+      + propSteel('二', '次墊條', m.secondary) + propSteel('三', '主墊條', m.primary)
+      + (m.primary.joint ? `<p class="xlpara sm">蜂巢鋼有續接（${M.BASEBEAM_SPLICE.bolts} 組 ${M.BASEBEAM_SPLICE.spec}）：本體以全斷面容許值檢核，另檢核續接點（M<sub>a</sub> = 13.0 kN·m、V<sub>a</sub> = 90 kN）。</p>` : '')
+      + `<p class="xlpara sm">繫桿：${tie ? `${esc(tie.label)}，安全荷重 ${tie.rod.toLocaleString()} kgf${tie.plate ? `；盤帽 ${tie.plate.code}（${tie.thread}，底板 ${tie.plate.base}），安全荷重 ${tie.plate.safe.toLocaleString()} kgf` : ''}（詳附錄四）` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}。</p>`;
     pages.push(pg);
 
-    // ---- 四、構件檢核（面板、次墊條、主墊條含續接點、螺桿＋盤帽、端部懸臂）----
+    // ---- 四、尺寸 柱模計算：配置圖、側壓力、各構件檢核 ----
+    const nbk = !opt.brace;
+    let mh = H2(`${dimHead}　${m.isWall ? (L.oneSide ? '單面牆模' : '雙面牆模') : '柱模'}計算`, true);
+    mh += `<div class="figwrap xl2fig">${figSvg(E.plan(m, { hits: false, noBrace: nbk }), 'drawing', wmText)}${figSvg(E.elevation(m, L.faces[0].key, { hits: false, noBrace: nbk }), 'drawing', wmText)}<div class="cap">${m.isWall ? '牆' : '柱'}模平面、立面配置（詳附錄配置圖）</div></div>`;
+    const Tk = n2(inp.temp + 17.8, 1);
+    mh += `<p class="xh">${m.isWall ? '牆' : '柱'}模之側壓力計算：</p><p class="xlpara">側壓力計算採 <u>ACI347R-14</u> 規範，假設混凝土澆注速度 (R) ${n2(inp.rate, 1)} M/hr，澆注溫度 (T) ${n2(inp.temp, 0)}°C（${tF}°F），以 C<sub>W</sub> = ${n2(r.Cw, 2)} 及 C<sub>C</sub> = ${n2(r.Cc, 1)} 計算，側壓力 P 為：</p>`;
+    let fx = '';
+    if (r.formulaKey === 'column' || r.formulaKey === 'wallA') fx = `P = C<sub>W</sub>C<sub>C</sub>（7.2 + 785R ÷ (T + 17.8)）(kPa)，詳附錄三 (4.2.2.1b)<br>= ${n2(r.Cw, 2)} × ${n2(r.Cc, 1)} × （7.2 + 785 × ${n2(inp.rate, 1)} ÷ ${Tk}）= ${n2(r.formula, 2)} kN/m² = ${n2(r.formula / KGF, 2)} ton/m² = ${n2(r.formula / KGF * 1000, 0)} kg/m²`;
+    else if (r.formulaKey === 'wallB') fx = `P = C<sub>W</sub>C<sub>C</sub>（7.2 + 1156 ÷ (T + 17.8) + 244R ÷ (T + 17.8)）(kPa)，詳附錄三<br>= ${n2(r.Cw, 2)} × ${n2(r.Cc, 1)} × （7.2 + 1156 ÷ ${Tk} + 244 × ${n2(inp.rate, 1)} ÷ ${Tk}）= ${n2(r.formula, 2)} kN/m² = ${n2(r.formula / KGF, 2)} ton/m²`;
+    else fx = `R &gt; 4.5 m/hr 或自充填混凝土，依規範以液壓計：P = ρgh`;
+    mh += `<div class="xlbox">${fx}<br>P<sub>min</sub> = 30C<sub>W</sub> = ${n2(r.minP, 2)} kN/m²；P<sub>max</sub> = ρgh = ${n2(r.gamma, 2)} × ${n2(m.h, 2)} = ${n2(r.hydro, 2)} kN/m²${r.notes.length ? `<br>${esc(r.notes.join(' '))}` : ''}<br>
+      採用 P = <b>${n2(r.pmax, 2)} kN/m²</b>${m.factor !== 1 ? ` × ${m.factor} = <b>${n2(m.pd, 2)} kN/m²</b>` : ''} = <b>${n2(m.pd / KGF, 2)} ton/m²</b><br>
+      最大側向壓力之高度 = ${n2(r.pmax / KGF, 2)} ton/m² ÷ ${n2(r.gamma / KGF, 2)} ton/m³ = <b>${n2(r.hc, 2)} m</b></div>`;
+    mh += `<p class="xlpara">側向壓力分佈示意如下${m.pDist ? `（主墊條間距依各高度之局部壓力 p(z) = min(γ(H − z), P<sub>max</sub>) 配置，上段間距放大，上限 ${m.s2cap} mm；各構件取控制位置之局部壓力檢核）` : '（全高以 P<sub>max</sub> 均布檢核）'}：</p>`;
+    mh += `<div class="figwrap">${figSvg(DR.pressureChart(r, m.h, m.factor), 'pchart', wmText).replace('class="fig pchart"', 'class="fig pchart" style="max-height:72mm"')}</div>`;
+    pages.push(mh);
     const mem = (k) => res.members.find((x) => x.key === k);
     const t = res.tie;
-    const tieHtml = (shTx, shNum) => `<div class="eq">${t.label ? `控制位置：${esc(t.label)}<br>` : ''}${m.tieName}拉力 T = ${shTx}p × 負擔高度 h × 負擔寬度 b = ${shNum}${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(t.force, 2)} kN</b>（${n2(t.force * 1000 / KGF, 0)} kgf）<br>${
-      t.capacity ? `容許拉力 Ta = ${tie ? `${tie.plate ? `min(螺桿 ${tie.rod.toLocaleString()}, 盤帽 ${tie.plate.code} ${tie.plate.safe.toLocaleString()})` : `螺桿 ${tie.rod.toLocaleString()}`} = ${tie.safeKgf.toLocaleString()} kgf = ` : ''}${n2(t.capacity, 2)} kN${tie && tie.byNut ? '（受盤帽控制）' : ''}（螺桿／盤帽設計值見附錄）⇒ T / Ta = ${n2(t.ratio, 3)}　${ST[A.statusOf(t.ratio, m.warn)]}` : '未輸入容許拉力，不檢核'}</div>`;
-    let mh = H2('構件檢核', true);
-    if (L.wall) {
-      mh += `<p>牆模配置：上頂樑（次墊條）橫放、蜂巢鋼（主墊條）直立、螺桿沿蜂巢鋼上下排列，兩面相同。傳力路徑：合板 → 上頂樑 → 直立蜂巢鋼 → 螺桿。上頂樑列距 s₁ = ${n2(L.s1act, 0)} mm、直立蜂巢鋼間距 s₂ = ${n2(L.s2act, 0)} mm、螺桿上下間距 s₃ = ${n2(L.s3act, 0)} mm（皆採配置圖實際值）。合板取 P<sub>max</sub> = ${n2(m.pd, 2)} kN/m²；${m.pDist ? '其餘構件取控制位置之局部壓力 p。' : '其餘構件亦取 P<sub>max</sub>。'}</p>`;
-      mh += H3(`面板（${m.t} mm 合板）`) + `<p>取 1 m 寬板帶，跨距 = 上頂樑列距。斷面 b = 1000 mm、t = ${m.t} mm：I = ${n2(m.plywood.I, 0)} mm⁴，Z = ${n2(m.plywood.Z, 0)} mm³，A = ${n2(m.plywood.Aw, 0)} mm²。</p>`
-        + memberHtml(m, mem('plywood'), { coef: m.coef, trib: 1000, tribTxt: '板帶寬 1000 mm', spanTxt: '上頂樑列距' });
-      mh += H3(`次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}，橫放）`) + `<p>負擔寬度 = 上頂樑列距 s₁，跨距 = ${L.units ? '單元內直立蜂巢鋼間距' : '直立蜂巢鋼間距'}。</p>`
-        + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '直立蜂巢鋼最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label });
-      mh += H3(`主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}，直立${m.primary.joint ? '，含續接點' : ''}）`) + `<p>直立蜂巢鋼以螺桿為支點，跨距 = 螺桿上下間距（${m.coefPri.label}）；負擔寬度取各支最大值（左右半距，牆端含懸臂）。</p>`
-        + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '控制之螺桿間距', p: m.cases.primary.q, loc: m.cases.primary.label }) + spliceHtml(m);
-      mh += `<table class="t sm"><tr><th>蜂巢鋼</th><th>距牆端 x (mm)</th><th>左側間距 (mm)</th><th>負擔寬度 (mm)</th><th>使用率</th><th>判定</th></tr>${
-        m.priInfo.map((q) => `<tr><td>${q.i + 1}</td><td>${n2(q.x, 0)}</td><td>${n2(q.left, 0)}</td><td>${n2(q.trib, 0)}</td><td>${n2(q.ratio * 100, 1)}%</td><td>${ST[q.status]}</td></tr>`).join('')}</table>`;
-      mh += H3(`${m.tieName}（螺桿＋盤帽容許荷載）`) + tieHtml('', '');
-      mh += `<table class="t sm"><tr><th>螺桿列</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔高度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>拉力 (kN)</th><th>判定</th></tr>${
-        m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
-      const cm = mem('cantilever'), pcm = mem('priCantilever');
-      mh += H3(`次墊條端部懸臂（${L.units ? '單元端' : '牆端'}）`) + (L.units
-        ? `<p>上頂樑於各單元最外側直立蜂巢鋼以外以懸臂檢核，最大懸臂 a = ${n2(L.secCant, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%）：</p>`
-        : `<p>上頂樑於牆端最外側直立蜂巢鋼以外以懸臂檢核：左端 a = ${n2(L.bottomGap, 0)} mm（使用率 ${n2(m.cantBot.ratio * 100, 1)}%）、右端 a = ${n2(L.topGap, 0)} mm（使用率 ${n2(m.cantTop.ratio * 100, 1)}%），取大者：</p>`)
-        + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
-      mh += H3('主墊條端部懸臂') + `<p>直立蜂巢鋼於最下、最上支螺桿以外以懸臂檢核：底部 a = ${n2(L.tieGapBot, 0)} mm、頂部 a = ${n2(L.tieGapTop, 0)} mm，取 p·a² 大者：</p>`
-        + (pcm ? memberHtml(m, pcm, { coef: D.SUPPORT.cantilever, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '懸臂長', p: m.cases.priCantilever.q, loc: m.cases.priCantilever.label }) : '');
-    } else {
-      mh += `<p>傳力路徑：合板 → 次墊條 → 主墊條 → 繫桿。次墊條間距 s₁ = ${n2(L.s1act, 0)} mm、主墊條最大間距 s₂ = ${n2(L.s2act, 0)} mm、繫桿間距 s₃ = ${n2(L.s3act, 0)} mm（皆採配置圖實際值）。合板取 P<sub>max</sub> = ${n2(m.pd, 2)} kN/m²；${m.pDist ? '次墊條、主墊條、繫桿及懸臂取控制位置之局部壓力 p。' : '其餘構件亦取 P<sub>max</sub>。'}</p>`;
-      mh += H3(`面板（${m.t} mm 合板）`) + `<p>取 1 m 寬板帶，跨距 = 次墊條間距。斷面 b = 1000 mm、t = ${m.t} mm：I = bt³/12 = ${n2(m.plywood.I, 0)} mm⁴，Z = bt²/6 = ${n2(m.plywood.Z, 0)} mm³，A = ${n2(m.plywood.Aw, 0)} mm²。</p>`
-        + memberHtml(m, mem('plywood'), { coef: m.coef, trib: 1000, tribTxt: '板帶寬 1000 mm', spanTxt: '次墊條間距' });
-      mh += H3(`次墊條（${esc(m.secondary.name.replace(/（.*）/, ''))}）`) + `<p>負擔寬度 = 次墊條間距 s₁，跨距 = 主墊條間距 s₂（取最大值）。</p>`
-        + memberHtml(m, mem('secondary'), { coef: m.coef, trib: L.s1act, tribTxt: 's₁', spanTxt: '控制跨之主墊條間距', p: m.cases.secondary.q, loc: m.cases.secondary.label });
-      mh += H3(`主墊條（${esc(m.primary.name.replace(/（.*）/, ''))}${m.primary.joint ? '，含續接點' : ''}）`) + `<p>${L.corner ? `L 型柱模：蜂巢鋼以相鄰面蜂巢鋼中心${L.tieDir ? '及穿柱螺桿' : ''}為支點檢核（跨距 ${n2(L.s3act, 0)} mm）。` : L.tieMode === 'inside' ? `柱內繫：蜂巢鋼以穿柱螺桿為支點，跨距 = 螺桿間距 ${n2(L.s3act, 0)} mm（${m.coefPri === m.coef ? m.coef.label : '簡支梁'}）。` : '柱箍以兩端繫桿支承之單跨簡支梁檢核，跨距 = 繫桿間距（柱邊 + 2 ×（合板 + 次墊條 + 淨距））。'}負擔寬度取各層最大值（上下半跨，端層含懸臂），次墊條集中反力以均布載重近似。</p>`
-        + memberHtml(m, mem('primary'), { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '繫桿間距', p: m.cases.primary.q, loc: m.cases.primary.label }) + spliceHtml(m);
-      mh += `<table class="t sm"><tr><th>層</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔寬度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>主墊條使用率</th><th>繫桿拉力 (kN)</th><th>判定</th></tr>${
-        m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.chk.ratio * 100, 1)}%</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
-      const shTx = t.share === 1 ? '' : t.share < 0.6 ? '½ × ' : '(√2/2) × ', shNum = t.share === 1 ? '' : t.share < 0.6 ? '0.5 × ' : '0.707 × ';
-      mh += H3(`${m.tieName}（螺桿＋盤帽容許荷載）`) + tieHtml(shTx, shNum);
-      if (L.corner) mh += `<p>L 型柱模${m.cornerOnly ? '：角隅斜拉螺桿拉力 = 相鄰兩面端部反力之合力 = √2 × ½·p·h·b' : `（已補穿柱螺桿）：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支`}${opt.corner ? '；矩形連接器、角隅斜拉螺桿及蜂巢鋼軸拉檢核另見「L 型角隅／矩形連接器」章。' : '。'}</p>`;
-      else mh += L.tieMode === 'inside' ? `<p>柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（PVC 套管），每支負擔寬度 b = ${n2(t.width, 0)} mm。</p>` : `<p>柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。</p>`;
-      const cm = mem('cantilever');
-      mh += H3('次墊條端部懸臂') + `<p>模板上下端最外層主墊條以外之次墊條以懸臂檢核（M = w·a²/2、V = w·a、δ = w·a⁴/8EI ≦ 2a/${m.deflSteel.ratio || 360}）。底部懸臂 a = ${n2(L.bottomGap, 0)} mm（p = ${n2(m.cantBot.p, 2)} kN/m²，使用率 ${n2(m.cantBot.ratio * 100, 1)}%），頂部懸臂 a = ${n2(L.topGap, 0)} mm（p = ${n2(m.cantTop.p, 2)} kN/m²，使用率 ${n2(m.cantTop.ratio * 100, 1)}%）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者檢核：</p>`
-        + (cm ? memberHtml(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: 's₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }) : '');
-    }
-    pages.push(mh);
+    // 構件檢核各節（每節另起一頁，如 Excel 之 DESIGN CALCULATION SHEET）
+    const sheet = (title, body) => pages.push(rhHtml + H3(title) + body);
+    const plyM = mem('plywood'), secM = mem('secondary'), priM = mem('primary');
+    sheet(`檢核${plyNm}`, xlMember(m, plyM, { isPly: true, coef: m.coef, trib: 1000, spanTxt: L.wall ? '上頂樑列距' : '次墊條間距' }));
+    sheet(`檢核${xlName(m.secondary)}${L.wall ? '（橫放）' : ''}`, xlMember(m, secM, { coef: m.coef, trib: L.s1act, tribTxt: '負擔寬度 s₁', spanTxt: L.wall ? '直立蜂巢鋼最大間距' : '主墊條最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label }));
+    let priBody = xlMember(m, priM, { coef: m.coefPri, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: L.wall ? '控制之螺桿間距' : L.corner ? '相鄰面蜂巢鋼中心間距' : L.tieMode === 'inside' ? '螺桿間距' : '繫桿間距', p: m.cases.primary.q, loc: m.cases.primary.label }) + spliceHtml(m);
+    priBody += L.wall
+      ? `<table class="t sm"><tr><th>蜂巢鋼</th><th>距牆端 x (mm)</th><th>左側間距 (mm)</th><th>負擔寬度 (mm)</th><th>使用率</th><th>判定</th></tr>${m.priInfo.map((q) => `<tr><td>${q.i + 1}</td><td>${n2(q.x, 0)}</td><td>${n2(q.left, 0)}</td><td>${n2(q.trib, 0)}</td><td>${n2(q.ratio * 100, 1)}%</td><td>${ST[q.status]}</td></tr>`).join('')}</table>`
+      : `<table class="t sm"><tr><th>層</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔寬度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>主墊條使用率</th><th>繫桿拉力 (kN)</th><th>判定</th></tr>${m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.chk.ratio * 100, 1)}%</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
+    sheet(`檢核${xlName(m.primary)}${m.primary.joint ? '（含續接點）' : ''}`, priBody);
+    // 螺桿、盤帽之容許荷載（Excel：依試驗報告／型錄安全荷重）
+    const shNum = t.share === 1 ? '' : t.share < 0.6 ? '0.5 × ' : '0.707 × ';
+    const Tkg = t.force * 1000 / KGF;
+    let tb = `<div class="xlbox">${t.label ? `控制位置：${esc(t.label)}<br>` : ''}${m.tieName}拉力 T = ${shNum}p × h × b = ${shNum}${n2(t.q, 2)} × ${n2(t.trib / 1000, 3)} × ${n2(t.width / 1000, 3)} = <b>${n2(t.force, 2)} kN</b> = ${n2(t.force / KGF, 3)} ton = <b>${n2(Tkg, 1)} kg</b></div>`;
+    if (tie) {
+      tb += `<div class="xlbox y">依據 ${esc(tie.code)} Ø${tie.dia} ${esc(tie.thread)}螺桿型錄／試驗報告（詳附錄四）：安全荷重 = <b>${tie.rod.toLocaleString()} kg</b><br>∴ ${esc(tie.code)} Ø${tie.dia} 螺桿之荷載 = ${n2(Tkg, 1)} kg ${lt(Tkg, tie.rod)} ${tie.rod.toLocaleString()} kg　${okTx(Tkg / tie.rod, m)}</div>`;
+      if (tie.plate) tb += `<div class="xlbox y">依據 盤帽 ${esc(tie.plate.code)} Ø${tie.plate.dia}（${esc(tie.plate.thread)}）型錄（詳附錄四）：安全荷重 = <b>${tie.plate.safe.toLocaleString()} kg</b><br>∴ 盤帽 ${esc(tie.plate.code)} 之荷載 = ${n2(Tkg, 1)} kg ${lt(Tkg, tie.plate.safe)} ${tie.plate.safe.toLocaleString()} kg　${okTx(Tkg / tie.plate.safe, m)}</div>`;
+      tb += `<p class="xc">容許拉力 T<sub>a</sub> = ${tie.plate ? 'min(螺桿, 盤帽)' : '螺桿'} = ${tie.safeKgf.toLocaleString()} kg = ${n2(t.capacity, 2)} kN；T / T<sub>a</sub> = ${n2(t.ratio, 3)}　${okTx(t.ratio, m)}</p>`;
+    } else tb += t.capacity ? `<p class="xc">自訂容許拉力 ${n2(t.capacity, 2)} kN；T / T<sub>a</sub> = ${n2(t.ratio, 3)}　${okTx(t.ratio, m)}</p>` : '<p class="xc">未輸入容許拉力，不檢核。</p>';
+    if (L.wall) tb += `<table class="t sm"><tr><th>螺桿列</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔高度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>拉力 (kN)</th><th>判定</th></tr>${m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
+    else if (L.corner) tb += `<p class="xlpara sm">L 型柱模${m.cornerOnly ? '：角隅斜拉螺桿拉力 = 相鄰兩面端部反力之合力 = √2 × ½·p·h·b' : `（已補穿柱螺桿）：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支`}${opt.corner ? '；矩形連接器及蜂巢鋼軸拉檢核另見「L 型角隅／矩形連接器」章。' : '。'}</p>`;
+    else tb += `<p class="xlpara sm">${L.tieMode === 'inside' ? `柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（PVC 套管），每支負擔寬度 b = ${n2(t.width, 0)} mm。` : '柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。'}</p>`;
+    sheet(`檢核${m.tieName === '角隅斜拉螺桿' ? '角隅斜拉螺桿' : '螺桿'}、盤帽之容許荷載`, tb);
+    // 端部懸臂
+    const cm = mem('cantilever');
+    if (cm) sheet(`檢核${xlName(m.secondary)}端部懸臂`, `<p class="xlpara">${L.wall ? (L.units ? `上頂樑於各單元最外側直立蜂巢鋼以外以懸臂檢核，最大懸臂 a = ${n2(L.secCant, 0)} mm。` : `上頂樑於牆端以懸臂檢核：左端 a = ${n2(L.bottomGap, 0)} mm、右端 a = ${n2(L.topGap, 0)} mm，取大者。`) : `模板上下端最外層主墊條以外之次墊條以懸臂檢核：底部 a = ${n2(L.bottomGap, 0)} mm（p = ${n2(m.cantBot.p, 2)} kN/m²）、頂部 a = ${n2(L.topGap, 0)} mm（p = ${n2(m.cantTop.p, 2)} kN/m²）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者。`}</p>`
+      + xlMember(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, tribTxt: '負擔寬度 s₁', spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }));
+    const pcm = L.wall ? mem('priCantilever') : null;
+    if (pcm) sheet(`檢核${xlName(m.primary)}端部懸臂`, `<p class="xlpara">直立蜂巢鋼於最下、最上支螺桿以外以懸臂檢核：底部 a = ${n2(L.tieGapBot, 0)} mm、頂部 a = ${n2(L.tieGapTop, 0)} mm，取 p·a² 大者。</p>`
+      + xlMember(m, pcm, { coef: D.SUPPORT.cantilever, trib: m.cases.primary.trib, tribTxt: '負擔寬度', spanTxt: '懸臂長', p: m.cases.priCantilever.q, loc: m.cases.priCantilever.label }));
 
     // ---- 可勾選章節 ----
     let oh = '';
@@ -391,42 +476,31 @@
       <h3>結論</h3><p class="concl ${bookOverall}">${concl}</p>
       <p class="disc">註：本計算書由程式依輸入條件產生，僅供模板設計參考；實際施工應由專業技師依相關規範及現場條件檢核確認。</p>`);
 
-    // ---- 附錄（固定）----
-    const SB = M.SUCOOT.BaseBeam, ST2 = M.SUCOOT.TopBeam, PC = M.PLYWOOD_CODE, PD = M.PLYWOOD_DEFAULT;
-    let ah = AP('容許撓度量（面板）', true) + `<table class="t"><tr><th>項目</th><th>本案採用</th><th>說明</th></tr>
-      <tr><td>合板（面板）</td><td>${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `δ ≦ L/${m.deflPly.ratio}` : ''].filter(Boolean).join('，且 ') || '-'}</td><td class="l sm">取兩者較嚴者；跨距 L 為次墊條（上頂樑）間距。面板變形影響混凝土表面平整度。</td></tr></table>`;
-    ah += AP('容許撓度量（墊條）') + `<table class="t"><tr><th>項目</th><th>本案採用</th><th>說明</th></tr>
-      <tr><td>次墊條、主墊條（跨間）</td><td>${[m.deflSteel.ratio > 0 ? `δ ≦ L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `δ ≦ ${m.deflSteel.abs} mm` : ''].filter(Boolean).join('，且 ') || '-'}</td><td class="l sm">L 為構件跨距。</td></tr>
-      <tr><td>端部懸臂</td><td>δ ≦ 2a/${m.deflSteel.ratio || 360}</td><td class="l sm">懸臂長 a 以 2a 視為等效跨距。</td></tr>
-      ${opt.platBk ? `<tr><td>施工平台托架（懸臂）</td><td>δ ≦ L/${M.PLATFORM.bracket.deflRatio}</td><td class="l sm">L 為托架懸臂長。</td></tr>` : ''}${opt.platPlank ? `<tr><td>施工平台踏板（簡支）</td><td>δ ≦ ${M.PLATFORM.plank.deflAbs} mm</td><td class="l sm">同公司計算書。</td></tr>` : ''}</table>`;
-    ah += AP('ACI 347R-14 新拌混凝土側壓力') + `<table class="t"><tr><th>適用條件</th><th>側壓力 C<sub>max</sub> (kPa)</th></tr>
+    // ---- 附錄（固定）：比照公司 Excel，附來源依據原件（型錄頁、試驗報告） ----
+    const PC = M.PLYWOOD_CODE, PD = M.PLYWOOD_DEFAULT;
+    const apxPages = (titleHtml, list, intro = '') => list.forEach(([k, cap], i) => pages.push((i ? rhHtml : titleHtml + intro) + `<div class="figwrap figpage att${i ? '' : ' first'}"><img src="assets/book/${k}.jpg" class="attimg" alt="${esc(cap)}"><div class="cap">${esc(cap)}</div></div>`));
+    // 附錄一~二、容許撓度量
+    apx = 2; toc.push('附錄一~二、容許撓度量');
+    apxPages(rhHtml + '<h2>附錄一~二、容許撓度量</h2>', ATT.defl, `<p class="xlpara sm">本案採用：合板 ${[m.deflPly.abs > 0 ? `δ ≦ ${m.deflPly.abs} mm` : '', m.deflPly.ratio > 0 ? `L/${m.deflPly.ratio}` : ''].filter(Boolean).join('、')}；次墊條、主墊條 ${[m.deflSteel.ratio > 0 ? `L/${m.deflSteel.ratio}` : '', m.deflSteel.abs > 0 ? `${m.deflSteel.abs} mm` : ''].filter(Boolean).join('、')}；端部懸臂 2a/${m.deflSteel.ratio || 360}${opt.platBk ? `；施工平台托架 L/${M.PLATFORM.bracket.deflRatio}` : ''}${opt.platPlank ? `；踏板 ${M.PLATFORM.plank.deflAbs} mm` : ''}。</p>`);
+    // 附錄三、ACI347R-14
+    pages.push(AP('美國混凝土協會 ACI347R-14', true) + `<p class="xlpara"><b>ACI 347R-14　Guide to Formwork for Concrete</b>（§4.2.2 新拌混凝土側壓力）摘要：</p><table class="t"><tr><th>適用條件</th><th>側壓力 C<sub>max</sub> (kPa)</th></tr>
       <tr><td>柱（平面尺寸皆 ≦ 2 m），任何澆置速率</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 785R ÷ (T + 17.8)】</td></tr>
       <tr><td>牆，R &lt; 2.1 m/h 且 h ≦ 4.2 m</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 785R ÷ (T + 17.8)】</td></tr>
       <tr><td>牆，R &lt; 2.1 m/h 且 h &gt; 4.2 m；或 2.1 ≦ R ≦ 4.5 m/h</td><td>C<sub>W</sub>·C<sub>C</sub>【7.2 + 1156 ÷ (T + 17.8) + 244R ÷ (T + 17.8)】</td></tr>
       <tr><td>R &gt; 4.5 m/h、自充填混凝土、坍度 &gt; 175 mm 等</td><td>液壓 ρ·g·h</td></tr></table>
-      <p>下限 30C<sub>W</sub> kPa；上限液壓 ρ·g·h。單位重係數 C<sub>W</sub>：w &lt; 2240 kg/m³ 時 0.5(1 + w/2320)（≥ 0.80）；2240～2400 時 1.0；w &gt; 2400 時 w/2320。</p>
-      <table class="t sm"><tr><th>水泥／摻料</th><th>化學係數 C<sub>C</sub></th></tr>${Object.values(C.CHEMISTRY).map((c) => `<tr><td>${esc(c.label)}</td><td>${c.cc}</td></tr>`).join('')}</table>`;
-    ah += AP('螺桿／盤帽設計值') + `<table class="t"><tr><th>螺桿</th><th>材質</th><th>安全荷重 (kgf)</th></tr>${
-      M.TIE_RODS.map((x) => `<tr><td>${esc(x.label.replace(/（.*）/, ''))}（${x.code}）</td><td>AISI 1045</td><td>${x.rod.toLocaleString()}</td></tr>`).join('')}</table>
-      <table class="t"><tr><th>盤帽</th><th>適用螺桿</th><th>底板</th><th>安全荷重 (kgf)</th></tr>${
-      M.PLATE_NUTS.map((x) => `<tr><td>${x.code}</td><td>${x.thread} Ø${x.dia}</td><td>${x.base}</td><td>${x.safe.toLocaleString()}</td></tr>`).join('')}</table>
-      <p>容許拉力 = min(螺桿安全荷重, 盤帽安全荷重)。資料來源：實固股份有限公司產品型錄「螺桿(牙條)」、「盤帽(螺母)」。試驗報告另附（本程式不含）。</p>`;
-    ah += AP('蜂巢鋼 Base Beam 設計值') + `<table class="t"><tr><th>項目</th><th>設計值</th></tr>
-      <tr><td>斷面</td><td>${esc(SB.name)}（${SB.material}）</td></tr><tr><td>F<sub>y</sub> / E</td><td>${SB.Fy} MPa / ${n2(SB.E, 0)} MPa</td></tr>
-      <tr><td>A（淨）／A<sub>g</sub></td><td>${SB.A} / ${SB.Ag} mm²</td></tr><tr><td>I / Z</td><td>${n2(SB.I / 1e4, 0)} cm⁴ / ${n2(SB.Z / 1e3, 0)} cm³</td></tr>
-      <tr><td>容許彎矩 / 容許剪力（全斷面）</td><td>${n2(SB.Mallow / 1e6, 1)} kN·m / ${n2(SB.Vallow / 1e3, 1)} kN</td></tr>
-      <tr><td>續接點（4 組 5/8" A325）</td><td>${n2(SB.MallowJoint / 1e6, 1)} kN·m / ${n2(SB.VallowJoint / 1e3, 1)} kN</td></tr>
-      <tr><td>標準長度 (mm)</td><td>${M.BASEBEAM_LENGTHS.join('、')}</td></tr></table><p>資料來源：實固「系統模板」型錄（2022）。</p>`;
-    ah += AP('上頂梁 Top Beam 設計值') + `<table class="t"><tr><th>項目</th><th>設計值</th></tr>
-      <tr><td>斷面</td><td>${esc(ST2.name)}（${ST2.material}）</td></tr><tr><td>F<sub>y</sub> / E</td><td>${ST2.Fy} MPa / ${n2(ST2.E, 0)} MPa</td></tr>
-      <tr><td>A</td><td>${ST2.A} mm²</td></tr><tr><td>I / Z</td><td>${n2(ST2.I / 1e4, 1)} cm⁴ / ${n2(ST2.Z / 1e3, 1)} cm³</td></tr>
-      <tr><td>容許彎矩 / 容許剪力</td><td>${n2(ST2.Mallow / 1e6, 1)} kN·m / ${n2(ST2.Vallow / 1e3, 1)} kN</td></tr><tr><td>單位重</td><td>${ST2.kg} kg/m</td></tr>
-      <tr><td>標準長度 (mm)</td><td>${M.TOPBEAM_LENGTHS.join('、')}</td></tr></table><p>資料來源：實固「系統模板」型錄（2022）。</p>`;
-    ah += AP('木構造規範 §4.6 結構用合板容許應力') + `<table class="t"><tr><th rowspan="2">厚度 (mm)</th><th rowspan="2">層數</th><th colspan="3">長期容許彎曲應力 Lfb（強向）</th><th colspan="3">Lfb（弱向）</th><th rowspan="2">層內剪斷 Lfr</th><th rowspan="2">E（強／弱向）</th></tr>
+      <p class="xlpara sm">下限 30C<sub>W</sub> kPa；上限液壓 ρ·g·h。單位重係數 C<sub>W</sub>：w &lt; 2240 kg/m³ 時 0.5(1 + w/2320)（≥ 0.80）；2240～2400 時 1.0；w &gt; 2400 時 w/2320。</p>
+      <table class="t sm"><tr><th>水泥／摻料</th><th>化學係數 C<sub>C</sub></th></tr>${Object.values(C.CHEMISTRY).map((c) => `<tr><td>${esc(c.label)}</td><td>${c.cc}</td></tr>`).join('')}</table>`);
+    // 附錄四、螺桿、盤帽
+    apxPages(AP('螺桿、盤帽', true), ATT.tie, `<p class="xlpara sm">本案：${tie ? `${esc(tie.label)} 安全荷重 ${tie.rod.toLocaleString()} kgf${tie.plate ? `；盤帽 ${tie.plate.code}（${tie.thread} Ø${tie.plate.dia}）安全荷重 ${tie.plate.safe.toLocaleString()} kgf` : ''}；容許拉力 = min(螺桿, 盤帽)` : `自訂容許拉力 ${n2(m.tieCap, 1)} kN`}。</p>`);
+    // 附錄五、蜂巢鋼 (Base Beam)
+    apxPages(AP('蜂巢鋼 (Base Beam)', true), ATT.bb);
+    // 附錄六、上頂梁 (Top Beam)
+    apxPages(AP('上頂梁 (Top Beam)', true), ATT.tb);
+    // 合板依木構造規範時，附 §4.6 容許應力表
+    if (m.plyBasis === 'code') pages.push(AP('木構造規範 §4.6 結構用合板容許應力', true) + `<table class="t"><tr><th rowspan="2">厚度 (mm)</th><th rowspan="2">層數</th><th colspan="3">長期容許彎曲應力 Lfb（強向）</th><th colspan="3">Lfb（弱向）</th><th rowspan="2">層內剪斷 Lfr</th><th rowspan="2">E（強／弱向）</th></tr>
       <tr><th>A</th><th>B</th><th>C</th><th>A</th><th>B</th><th>C</th></tr>${
       Object.entries(PC).map(([k, c]) => `<tr><td>${k}</td><td>${c.plies}</td><td>${c.fb0.A}</td><td>${c.fb0.B}</td><td>${c.fb0.C}</td><td>${c.fb90.A}</td><td>${c.fb90.B}</td><td>${c.fb90.C}</td><td>${c.fr.C}</td><td>${n2(c.E0, 0)} / ${n2(c.E90, 0)}</td></tr>`).join('')}</table>
-      <p>單位 kgf/cm²；CNS 11671 結構用合板 1 級，全斷面，含水率 15%；短期容許應力 = 長期 × 2。本程式預設值 F<sub>b</sub> = ${PD.Fb}、F<sub>v</sub> = ${PD.Fv}、E = ${n2(PD.E, 0)} kgf/cm²（同公司計算書），可改依本表或自訂；本案採用見「設計範圍及模板性質」。</p>`;
-    pages.push(ah);
+      <p class="xlpara sm">單位 kgf/cm²；CNS 11671 結構用合板 1 級，全斷面，含水率 15%；短期容許應力 = 長期 × 2（預設值 F<sub>b</sub> ${PD.Fb}、F<sub>v</sub> ${PD.Fv}、E ${n2(PD.E, 0)} kgf/cm² 同公司計算書）。</p>`);
     // 附錄 配置圖
     const fv = L.faces[0], nb = !opt.brace;
     // 每張配置圖各佔一頁，置中放大
