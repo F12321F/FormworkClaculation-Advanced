@@ -90,6 +90,7 @@
     const plyBasisTx = plyBasis === 'code' ? `木構造規範 ${inp.plyTerm === 'long' ? '長期' : '短期'}` : plyBasis === 'custom' ? '自訂' : '預設';
     const plywood = M.plywoodSection(t, allow);
     const secOpt = M.SECONDARY_OPTIONS.find((o) => o.key === inp.secType) || M.SECONDARY_OPTIONS[3];
+    if (corner) inp.priType = 'BaseBeam'; // L 型柱模限蜂巢鋼（同行動版 c96f15c）
     const priOpt = M.PRIMARY_OPTIONS.find((o) => o.key === inp.priType) || M.PRIMARY_OPTIONS[4];
     const secThk = secOpt.tube ? (M.TUBE_THICKNESS[secOpt.tube].includes(+inp.secThk) ? +inp.secThk : (secOpt.tube === 50 ? 2.3 : 3.2)) : null;
     const secondary = xlShear(M.steelSection(secOpt, { steel, thickness: secThk }));

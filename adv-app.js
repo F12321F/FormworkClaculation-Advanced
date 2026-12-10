@@ -87,6 +87,10 @@
   };
 
   function update() {
+    // L 型柱模只支援蜂巢鋼（同行動版 c96f15c）：選 L 型時主墊條固定為蜂巢鋼，其他選項停用
+    { const lType = elementType() !== 'wall' && $('tieMode').value === 'corner';
+      [...$('priType').options].forEach((op) => { op.disabled = lType && op.value !== 'BaseBeam'; });
+      if (lType && $('priType').value !== 'BaseBeam') $('priType').value = 'BaseBeam'; }
     const inp = readInputs();
     // 欄位顏色：選單選「自動／預設」時標示為自動值（同行動版 b1df087）
     document.querySelectorAll('#inputs select').forEach((el) => { const o = el.options[el.selectedIndex]; el.classList.toggle('is-auto', !!o && (el.value === 'auto' || /自動|預設/.test(o.textContent))); });
@@ -397,7 +401,8 @@
     let title = '配置修改', h = '';
     const secTypeSel = `<label>次墊條斷面<select data-field="secType">${opt(M.SECONDARY_OPTIONS.map((o) => [o.key, o.label]), inp.secType)}</select></label>`
       + (m.secOpt.tube ? `<label>管厚<select data-field="secThk">${opt(M.TUBE_THICKNESS[m.secOpt.tube].map((t) => [t, t.toFixed(1) + ' mm']), m.secThk)}</select></label>` : '');
-    const priTypeSel = `<label>主墊條斷面（全部層）<select data-field="priType">${opt(M.PRIMARY_OPTIONS.map((o) => [o.key, o.label]), inp.priType)}</select></label>`;
+    const lType = !m.isWall && inp.tieMode === 'corner';
+    const priTypeSel = `<label>主墊條斷面（全部層）<select data-field="priType">${opt(M.PRIMARY_OPTIONS.filter((o) => !lType || o.key === 'BaseBeam').map((o) => [o.key, o.label]), inp.priType)}</select></label>`;
     const itemRow1 = (k) => { const it = m.items.find((x) => x.key === k); return it ? `<div class="pstat">${it.label}使用率 <b class="pct ${it.status}">${fmt(it.ratio * 100, 0)}%</b> ${TAG[it.status]}<small>（${it.ctrl}控制）</small></div>` : ''; };
     const itemRow = (k) => itemRow1(k) + (k === 'primary' ? itemRow1('primarySplice') : '');
     if (!sel && L.wall) {
@@ -496,7 +501,7 @@
       h += `<label>繫桿<select data-field="tieType">${opt(TIE_ITEMS, inp.tieType)}</select></label>
         <label>盤帽<select data-field="nutType">${opt([['WN-92P', 'WN-92P'], ['WN-94', 'WN-94']], inp.nutType)}</select></label>
         ${inp.tieType === 'custom' ? `<label>自訂容許拉力 (kN)<input type="number" data-field="tieCap" value="${inp.tieCap || ''}" /></label>` : ''}
-        ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）'], ['corner', 'L 型（角隅斜拉）']], inp.tieMode)}</select></label>`}
+        ${m.isWall ? '' : `<label>柱箍繫桿位置<select data-field="tieMode">${opt([['outside', '柱外（螺桿走柱外）'], ['inside', '柱內（穿柱＋PVC 套管）'], ['corner', 'L 型（角隅斜拉；限蜂巢鋼）']], inp.tieMode)}</select></label>`}
         ${m.corner && m.cornerTxt ? `<p class="hint">${m.cornerTxt}</p>` : ''}${m.isWall || inp.tieMode !== 'outside' ? `<label>繫桿最大水平間距 s₃ (mm)<input type="number" step="50" data-field="s3" value="${inp.s3}" /></label>` : ''}
         ${L.tieMode === 'inside' ? `<p class="hint">穿柱螺桿距柱角：X 向 ${L.tieX.map(Math.round).join('、')}；Y 向 ${L.tieY.map(Math.round).join('、')} mm（自動避開上頂樑）。</p>` : ''}
         ${m.tieOpt ? `<p class="hint">安全荷重 = ${m.tieOpt.plate ? `min(螺桿 ${m.tieOpt.rod.toLocaleString()}, 盤帽 ${m.tieOpt.plate.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia} ${m.tieOpt.plate.safe.toLocaleString()})` : `螺桿 ${m.tieOpt.rod.toLocaleString()}`} = ${m.tieOpt.safeKgf.toLocaleString()} kgf${m.tieOpt.byNut ? '（受盤帽控制）' : ''}${m.tieOpt.swapped ? `；⚠ ${inp.nutType} 無此規格，改用 ${m.tieOpt.plate.code}` : ''}。盤帽與螺桿須同為珠牙或同為鋼筋牙。</p>` : ''}
