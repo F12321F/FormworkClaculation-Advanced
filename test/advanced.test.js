@@ -44,7 +44,7 @@ assert.ok(b.items.every((it) => !('price' in it)));
 assert.strictEqual(b.items.find((it) => it.key === 'ply').total, b.items.find((it) => it.key === 'ply').qty * 2);
 
 // 依實際側壓分佈：上段間距大於下段
-assert.ok(m.L.priZ[m.L.priZ.length - 1] - m.L.priZ[m.L.priZ.length - 2] > m.L.priZ[1] - m.L.priZ[0]);
+{ const z = A.solve({ ...A.DEFAULTS, prelap: 0, freeboard: 0 }).L.priZ; assert.ok(z[z.length - 1] - z[z.length - 2] > z[1] - z[0]); } // 預設 prelap 0.05／freeboard 0.1（行動版 8f5d5f1）時上下兩段間距相近，改以原幾何檢查
 assert.ok(m.cases.primary.label.length > 0);
 
 // 柱內繫：螺桿避開上頂樑、數量表含 PVC 套管
@@ -62,9 +62,10 @@ assert.strictEqual(bolt.qty, m.brace.n * (2 + m.brace.bbPieces.length - 1) * 4);
 assert.ok(b.items.some((it) => it.key === 'braceAdj') && b.items.some((it) => it.key === 'bracePin'));
 assert.ok(m.items.find((x) => x.key === 'brace').book === false);
 // 可調斜撐桿撐不到目標高度 → 警示；手動接最上層 → 超出長度 NG
-const ma = A.solve({ ...A.DEFAULTS, braceType: 'adj' });
+const G0 = { prelap: 0, freeboard: 0 }; // 原幾何（行動版 8f5d5f1 預設改 0.05／0.1）
+const ma = A.solve({ ...A.DEFAULTS, ...G0, braceType: 'adj' });
 assert.strictEqual(ma.rules.find((r) => r.key === 'braceHt').status, 'warn');
-const mb = A.solve({ ...A.DEFAULTS, braceType: 'adj' }, { braceZ: m.L.priZ[m.L.priZ.length - 1] });
+const mb = A.solve({ ...A.DEFAULTS, ...G0, braceType: 'adj' }, { braceZ: A.solve({ ...A.DEFAULTS, ...G0 }).L.priZ.slice(-1)[0] });
 assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
 
 // 指定斜撐水平距：長度 = hypot(h, d)、夾角 = atan2(h, d)；夾角 > 75° 警示
@@ -126,7 +127,7 @@ assert.deepStrictEqual(A.pickBraceX([0, 1000, 2000, 3000, 4000], 2400), [0, 2000
 const wbom = A.bom(wb, 1).items;
 assert.ok(!wbom.some((it) => it.key === 'braceSeat'));
 assert.strictEqual(wbom.find((it) => it.key === 'bracePin').qty, wb.brace.n * 2);
-assert.ok(wb.brace.z % 100 === 0 && wb.brace.z >= 0.5 * wb.L.H - 1);
+assert.ok(wb.L.pinZ.includes(wb.brace.z) && wb.brace.z >= 0.5 * wb.L.H - 1); // 斜撐座插銷對蜂巢鋼小孔（直立蜂巢鋼自模板底起，行動版 8f5d5f1）
 
 // 牆螺桿避開加勁板／封板；斜撐上端位於插銷孔
 assert.strictEqual(w0.rules.find((r) => r.key === 'tieobst').status, 'ok');
@@ -211,7 +212,7 @@ console.log('platform std length tests passed');
   const rods = it.find((x) => x.key === 'jointRod').qty; assert.ok(/長度不拘/.test(it.find((x) => x.key === 'jointRod').spec));
   assert.ok(w.L.joints.length === 2 && w.L.linkZ.length === Math.max(2, Math.round(w.L.H / 2000)));
   assert.strictEqual(rods, 2 * w.L.linkZ.length * 2); assert.strictEqual(it.find((x) => x.key === 'jointNut').qty, rods * 2);
-  assert.ok(w.L.linkZ.every((z) => w.L.tieZ.every((t) => Math.abs(t - z) >= 100) && (z - 50 - 75) % 150 === 0)); // 大孔：距端 75 起每 150
+  assert.ok(w.L.linkZ.every((z) => w.L.tieZ.every((t) => Math.abs(t - z) >= 100) && (z - (w.L.priZ0 ?? 50) - 75) % 150 === 0)); // 大孔：距端 75 起每 150
   const o = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, wallType: 1 });
   assert.strictEqual(A.bom(o, 1).items.find((x) => x.key === 'jointRod').qty, rods / 2);
   assert.strictEqual(w.rules.find((r) => r.key === 'jointRod').status, 'ok'); }

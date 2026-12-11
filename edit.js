@@ -151,7 +151,7 @@
       const zc = z + offOf(z, p);
       s += hit(st[p], -zc - hh / 2, len, hh, { k: 'wsec', i, p }, `上頂樑第 ${i + 1} 列（距底 ${Math.round(z)}）第 ${p + 1} 段 TB${len}`);
     }));
-    const pz0 = 50, hw = Math.max(w, fs * 0.9);
+    const pz0 = L.priZ0 != null ? L.priZ0 : 50, hw = Math.max(w, fs * 0.9);
     L.priX.forEach((x, i) => { s += hit(x - hw / 2, -(pz0 + L.pri.total), hw, L.pri.total, { k: 'wpri', i }, `直立蜂巢鋼 #${i + 1}（距牆端 ${Math.round(x)}，可左右拖曳）`); });
     const tr = Math.max(28, fs * 0.25) * 1.8;
     L.tieZ.forEach((z, i) => L.priX.forEach((x) => { s += `<circle cx="${r1(x)}" cy="${r1(-z)}" r="${r1(tr)}" class="hit" data-k="wtie" data-i="${i}"><title>螺桿第 ${i + 1} 列（距底 ${Math.round(z)}，可上下拖曳）</title></circle>`; }));

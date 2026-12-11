@@ -32,7 +32,7 @@
 
   /** 預設輸入（與行動版相同） */
   const DEFAULTS = {
-    element: 'column', B: 1.3, D: 1.3, htotal: 6.3, prepour: 0.2, prelap: 0, freeboard: 0,
+    element: 'column', B: 1.3, D: 1.3, htotal: 6.3, prepour: 0.2, prelap: 0.05, freeboard: 0.1,
     rate: 2.0, temp: 25, density: 2400, chemistry: 'plain', hydro: false, factor: 1.0,
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'C', plyTerm: 'short', plyBasis: 'default', plyFb: 140, plyFv: 12, plyE: 70000,
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
@@ -348,7 +348,7 @@
     // 避開螺桿、緊結鋼管 100 mm 及加勁板／封板 45 + t/2 + 5）
     if (L.joints && L.joints.length && L.pri) {
       const H = L.H, jn = Math.max(2, Math.round(H / 2000)), pz = (L.pipeZ || []).concat(L.pipeAlt || []), SL = M.BASEBEAM_SLOT;
-      const big = []; let zb = 50;
+      const big = []; let zb = L.priZ0 != null ? L.priZ0 : 50;
       L.pri.pieces.forEach((l) => { for (let d = SL.bigFirst; d < l; d += SL.bigPitch) big.push(zb + d); zb += l; });
       const obst = L.priObst || [];
       const jCand = big.filter((z) => z >= 300 && z <= H - 300 && L.tieZ.every((t) => Math.abs(t - z) >= 100) && pz.every((q) => Math.abs(q - z) >= 100) && obst.every((o) => Math.abs(o.z - z) >= 45 + o.t / 2 + 5));
