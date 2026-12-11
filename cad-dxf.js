@@ -11,7 +11,7 @@
   const LAYERS = [
     ['FW-PLY', 30, 'CONTINUOUS', '合板', ['ply', 'plyt']],
     ['FW-TOPBEAM', 4, 'CONTINUOUS', '次墊條／上頂樑', ['sec', 'tbs', 'tbring', 'tbhole', 'tbslot']],
-    ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice', 'bbslot', 'bbplate', 'bbring', 'bbhole']],
+    ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice', 'bbslot', 'bbplate', 'bbring', 'bbhole', 'bbpin', 'bbstiff']],
     ['FW-TIE', 1, 'CONTINUOUS', '螺桿', ['tie', 'rod']],
     ['FW-NUT', 1, 'CONTINUOUS', '盤帽', ['nut']],
     ['FW-SLEEVE', 8, 'CONTINUOUS', 'PVC 套管', ['sleeve']],

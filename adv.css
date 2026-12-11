@@ -403,3 +403,6 @@ p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .drawing .nut.cone { opacity: .75; }
 .pv-sel { display: inline-flex; gap: .7rem; margin-left: .6rem; } .pv-sel label { display: inline-flex; gap: .25rem; align-items: center; cursor: pointer; }
 .xlflex .ind { white-space: nowrap; }
+.drawing .bbpin { fill: #fff; stroke: #111; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.drawing .bbpin.st { fill: #64748b; }
+.drawing .bbstiff { stroke: #111; stroke-width: 1; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
