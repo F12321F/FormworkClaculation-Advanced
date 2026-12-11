@@ -866,9 +866,9 @@
     const lines = [
       `${P.name || '模板設計'}${P.item ? '　' + P.item : ''}　${m.isWall ? '牆模' : '柱模'}配置圖（單位 mm，比例 1:1）`,
       `報告編號 ${reportId()}${P.date ? '　日期 ' + P.date : ''}${P.designer ? '　' + P.designer : ''}`,
-      '構件依實固股份有限公司 CAD 圖塊實測尺寸簡化繪製；正式出圖可於 AutoCAD 以公司圖塊替換。',
+      '蜂巢鋼、上頂樑、盤帽 WN-92P 為實固股份有限公司產品 CAD 圖塊（INSERT，依長度分段）；其餘構件依公司圖塊實測尺寸繪製。',
     ];
-    return window.FormworkDxf.build([{ svg: $('elev') }, { svg: $('sect') }, { svg: $('plan'), below: true }], { lines });
+    return window.FormworkDxf.build([{ svg: $('elev') }, { svg: $('sect') }, { svg: $('plan'), below: true }], { lines, model: m });
   }
   $('btnDxf').addEventListener('click', () => {
     commitFocus();

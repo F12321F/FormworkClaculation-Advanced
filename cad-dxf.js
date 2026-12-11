@@ -1,7 +1,8 @@
 /**
  * CAD 輸出（DXF R12，單位 mm，1:1）
  * 由 App 畫面上的立面、斷面、平面圖（SVG，座標即 mm）轉為 DXF，依構件類別分圖層。
- * 構件外形依公司 CAD 圖塊實測尺寸繪製（不內嵌原始圖塊）。
+ * 蜂巢鋼、上頂樑、盤帽 WN-92P 以公司產品 CAD 圖塊（assets/cad/blocks.js，僅存於私有進階版）插入（BLOCK／INSERT），
+ * 依圖面所見之正視、側視、端視取對應視圖，長度依實際分段；其餘構件依公司圖塊實測尺寸繪製。
  * 中文以 \U+XXXX 表示，AutoCAD 可正確顯示（字型 STYLE「CHT」）。
  */
 (function (root) {
@@ -12,6 +13,7 @@
     ['FW-PLY', 30, 'CONTINUOUS', '合板', ['ply', 'plyt']],
     ['FW-TOPBEAM', 4, 'CONTINUOUS', '次墊條／上頂樑', ['sec', 'tbs', 'tbring', 'tbhole', 'tbslot']],
     ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice', 'bbslot', 'bbplate', 'bbring', 'bbhole', 'bbpin', 'bbstiff']],
+    ['FW-BASEBEAM-H', 5, 'DASHED', '主墊條／蜂巢鋼（另一層，虛線）', []],
     ['FW-TIE', 1, 'CONTINUOUS', '螺桿', ['tie', 'rod']],
     ['FW-NUT', 1, 'CONTINUOUS', '盤帽', ['nut']],
     ['FW-SLEEVE', 8, 'CONTINUOUS', 'PVC 套管', ['sleeve']],
@@ -45,7 +47,7 @@
   const f = (v) => (Math.round(v * 1000) / 1000).toString();
 
   /** 由 SVG 元素收集圖元（座標：SVG 使用者座標 → DXF：x 不變、y 反向，加偏移） */
-  function collect(svg, ox, oy) {
+  function collect(svg, ox, oy, used) {
     const ents = [];
     const rootM = svg.getScreenCTM();
     if (!rootM) return ents;
@@ -54,7 +56,7 @@
     const skip = (el) => el.closest('defs, pattern, .wm, .hits, .marks, title, clipPath, mask, .selbox, .selline, .bbgap, .tbin, .grid, .axis, .area, .hydro');
     const P = (m, x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(m); return [q.x + ox, -q.y + oy]; };
     svg.querySelectorAll('line, rect, circle, ellipse, polyline, polygon, text').forEach((el) => {
-      if (skip(el)) return;
+      if (skip(el) || (used && used.has(el))) return;
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') return;
       const tag = el.tagName.toLowerCase();
@@ -122,10 +124,25 @@
     g(0, 'STYLE'); g(2, 'CHT'); g(70, 0); g(40, 0); g(41, 1); g(50, 0); g(71, 0); g(42, 2.5); g(3, 'msjh.ttc'); g(4, '');
     g(0, 'ENDTAB');
     g(0, 'ENDSEC');
-    g(0, 'SECTION'); g(2, 'BLOCKS'); g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'BLOCKS');
+    Object.entries((meta && meta.blockDefs) || {}).forEach(([name, list]) => {
+      g(0, 'BLOCK'); g(8, '0'); g(2, name); g(70, 0); g(10, 0); g(20, 0); g(30, 0); g(3, name);
+      list.forEach((q) => {
+        if (q[0] === 'L') { g(0, 'LINE'); g(8, '0'); g(10, f(q[1])); g(20, f(q[2])); g(30, 0); g(11, f(q[3])); g(21, f(q[4])); g(31, 0); }
+        else if (q[0] === 'C') { g(0, 'CIRCLE'); g(8, '0'); g(10, f(q[1])); g(20, f(q[2])); g(30, 0); g(40, f(q[3])); }
+        else if (q[0] === 'A') { g(0, 'ARC'); g(8, '0'); g(10, f(q[1])); g(20, f(q[2])); g(30, 0); g(40, f(q[3])); g(50, f(q[4])); g(51, f(q[5])); }
+        else if (q[0] === 'T') { g(0, 'TEXT'); g(8, '0'); g(10, f(q[1])); g(20, f(q[2])); g(30, 0); g(40, f(q[3] || 2.5)); g(1, esc(q[5])); if (Math.abs(q[4]) > 0.01) g(50, f(q[4])); g(7, 'STANDARD'); }
+      });
+      g(0, 'ENDBLK'); g(8, '0');
+    });
+    g(0, 'ENDSEC');
     g(0, 'SECTION'); g(2, 'ENTITIES');
     ents.forEach((e) => {
-      if (e.t === 'LINE') {
+      if (e.t === 'INSERT') {
+        g(0, 'INSERT'); g(8, e.layer); g(2, e.name); g(10, f(e.p[0])); g(20, f(e.p[1])); g(30, 0);
+        if (Math.abs(e.sx - 1) > 1e-6) g(41, f(e.sx)); if (Math.abs(e.sy - 1) > 1e-6) g(42, f(e.sy));
+        if (Math.abs(e.rot) > 1e-6) g(50, f(e.rot));
+      } else if (e.t === 'LINE') {
         g(0, 'LINE'); g(8, e.layer); g(10, f(e.p[0][0])); g(20, f(e.p[0][1])); g(30, 0); g(11, f(e.p[1][0])); g(21, f(e.p[1][1])); g(31, 0);
       } else if (e.t === 'CIRCLE') {
         g(0, 'CIRCLE'); g(8, e.layer); g(10, f(e.c[0])); g(20, f(e.c[1])); g(30, 0); g(40, f(e.r));
@@ -148,6 +165,211 @@
    * views: [{ svg, title }]（依序排列：第一列左右並排，plan 放下方）
    * meta: { lines: [...] } 圖面說明文字（工程名稱、報告編號等）
    */
+  // ---------------------------------------------------------------- 公司產品圖塊
+  const BLK = () => root.__CAD_BLOCKS || null;
+  /** 長度 L 之圖塊（無此長度時由較長者截短：保留兩端各 E，刪除中段；孔距 100／150 之倍數時圖樣連續） */
+  function lenBlock(defs, kind, L) {
+    const B = BLK(), name = `${kind}${Math.round(L)}`;
+    if (defs[name]) return name;
+    if (B[name]) { defs[name] = B[name]; return name; }
+    const have = Object.keys(B).filter((k) => k.startsWith(kind) && /^\d+$/.test(k.slice(kind.length))).map((k) => +k.slice(kind.length)).sort((a, b) => a - b);
+    if (!have.length) return null;
+    const S = have.find((h) => h >= L) || have[have.length - 1], src = B[kind + S];
+    if (L >= S) { defs[name] = src; return name; }
+    const E = Math.min(250, L / 2), a = L - E, b = S - E, sh = L - S, out = [];
+    src.forEach((q) => {
+      if (q[0] === 'L') {
+        const [x1, y1, x2, y2] = q.slice(1), lo = Math.min(x1, x2), hi = Math.max(x1, x2);
+        const fy = (x) => (Math.abs(x2 - x1) > 1e-9 ? y1 + (y2 - y1) * (x - x1) / (x2 - x1) : y1);
+        if (hi <= a + 1e-6) out.push(q);
+        else if (lo >= b - 1e-6) out.push(['L', x1 + sh, y1, x2 + sh, y2]);
+        else { if (lo < a) out.push(['L', lo, fy(lo), a, fy(a)]); if (hi > b) out.push(['L', b + sh, fy(b), hi + sh, fy(hi)]); }
+      } else if (q[1] <= a) out.push(q);
+      else if (q[1] >= b) out.push([q[0], q[1] + sh, ...q.slice(2)]);
+    });
+    defs[name] = out; return name;
+  }
+  const near = (v, t, tol) => Math.abs(v - t) <= tol;
+  /** 元素於 SVG 根座標之外框 */
+  function boxOf(svg, el) {
+    const sm = el.getScreenCTM(), rm = svg.getScreenCTM(); if (!sm || !rm) return null;
+    const m = rm.inverse().multiply(sm), b = el.getBBox();
+    const pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; return p.matrixTransform(m); });
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), get w() { return this.x1 - this.x0; }, get h() { return this.y1 - this.y0; }, get cx() { return (this.x0 + this.x1) / 2; }, get cy() { return (this.y0 + this.y1) / 2; } };
+  }
+  function polyPts(svg, el) {
+    const sm = el.getScreenCTM(), rm = svg.getScreenCTM(), m = rm.inverse().multiply(sm);
+    const a = (el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number), out = [];
+    for (let i = 0; i + 1 < a.length; i += 2) { const p = svg.createSVGPoint(); p.x = a[i]; p.y = a[i + 1]; const q = p.matrixTransform(m); out.push([q.x, q.y]); }
+    return out;
+  }
+  const has = (el, c) => (el.getAttribute('class') || '').split(/\s+/).includes(c);
+
+  /**
+   * 圖面辨識 → 圖塊插入：回傳 { ins: [{ name, layer, M: [a,b,c,d,e,f] }]（局部 → SVG：X = a·u + c·v + e，Y = b·u + d·v + f）, used: Set }
+   * model：App 模型（平面圖蜂巢鋼分段順序用）
+   */
+  function blockify(svg, defs, model) {
+    const ins = [], used = new Set();
+    if (!BLK()) return { ins, used };
+    const all = Array.from(svg.querySelectorAll('rect, line, circle, polygon, polyline')).filter((el) => !el.closest('defs, pattern, .wm, .hits, .marks, title, clipPath, mask'));
+    const cls = (c) => all.filter((el) => has(el, c));
+    const inside = (b, el, pad = 2) => { const q = boxOf(svg, el); return q && q.cx >= b.x0 - pad && q.cx <= b.x1 + pad && q.cy >= b.y0 - pad && q.cy <= b.y1 + pad; };
+    const eat = (b, list, pad) => list.forEach((el) => { if (!used.has(el) && inside(b, el, pad)) used.add(el); });
+    // DXF 之 y 與 SVG 相反：插入時避免鏡射（鏡射會使圖塊內文字反向），改沿圖塊對稱軸翻轉（蜂巢鋼、上頂樑正視、盤帽沿橫向；上頂樑側視、斷面沿長度／寬度中心）
+    const put = (name, layer, M) => {
+      if (!name) return;
+      const [a, b, c, d, e, f] = M;
+      if (a * d - b * c > 0) {
+        if (/^TBE$/.test(name)) M = [-a, -b, c, d, e + 50 * a, f + 50 * b];
+        else if (/^TBS/.test(name)) { const u0 = +name.slice(3) / 2; M = [-a, -b, c, d, e + 2 * u0 * a, f + 2 * u0 * b]; }
+        else M = [a, b, -c, -d, e, f];
+      }
+      ins.push({ name, layer, M });
+    };
+    // 沿 (x0,y0) 單位向 (ux,uy) 為長度軸、(vx,vy) 為橫向軸之仿射
+    const Maff = (ux, uy, vx, vy, ex, ey) => [ux, uy, vx, vy, ex, ey];
+    const L = model && model.L, K = L && L.corner;
+    const BBK = ['bbslot', 'bbplate', 'bbring', 'bbhole', 'bbpin', 'bbstiff', 'splice', 'bbgap'];
+    const bbParts = all.filter((el) => BBK.some((k) => has(el, k)));
+    // ---- 蜂巢鋼：長向（正視 161 面／側視 200 面）
+    const pri = cls('pri').filter((el) => el.tagName === 'rect');
+    const small = [];
+    pri.forEach((el) => {
+      const b = boxOf(svg, el); if (!b) return;
+      const horiz = b.w >= b.h, Lt = horiz ? b.w : b.h, S = horiz ? b.h : b.w;
+      if (Lt < 250) { small.push({ el, b }); return; }
+      const kind = near(S, 161, 20) ? 'BBF' : near(S, 200, 20) ? 'BBS' : null;
+      if (!kind) return;
+      // 分段：續接線（正視）或端板（側視）；皆無時依模型分段
+      const pos = [];
+      bbParts.forEach((q) => {
+        if (!(has(q, 'splice') || has(q, 'bbplate'))) return;
+        const c = boxOf(svg, q); if (!c || !inside(b, q, 12)) return;
+        pos.push(horiz ? c.cx : c.cy);
+      });
+      const a0 = horiz ? b.x0 : b.y0, a1 = horiz ? b.x1 : b.y1;
+      let cuts = [];
+      pos.sort((x, y) => x - y).forEach((v) => { if (v - a0 > 40 && a1 - v > 40 && !cuts.some((c) => Math.abs(c - v) < 30)) cuts.push(v); });
+      // 端板成對（相距 10）→ 取中點
+      cuts = cuts.map((v) => { const pair = pos.filter((w) => Math.abs(w - v) < 30); return pair.reduce((s2, w) => s2 + w, 0) / pair.length; });
+      let segs = [];
+      if (cuts.length) { let st = a0; cuts.concat([a1]).forEach((c) => { segs.push([st, c - st]); st = c; }); }
+      else {
+        let pcs = null, rev = false;
+        if (K && K.beams) {
+          const cand = K.beams.map((bm, k) => ({ k, bm })).filter(({ bm }) => Math.abs(bm.total - Lt) < 2);
+          if (cand.length) {
+            // 風車式：上（X 正向）、下（X 反向）、左（Y 正向，SVG 向下）、右（Y 反向）
+            const k = horiz ? (b.cy < 0 ? 0 : 1) : (b.cx < 0 ? 2 : 3);
+            pcs = K.beams[k] && Math.abs(K.beams[k].total - Lt) < 2 ? K.beams[k].pieces : cand[0].bm.pieces; rev = k === 1 || k === 3;
+          }
+        }
+        if (!pcs && L && L.pri && Math.abs(L.pri.total - Lt) < 2) pcs = L.pri.pieces;
+        if (!pcs) pcs = [Lt];
+        const seq = rev ? pcs.slice().reverse() : pcs;
+        let st = a0; seq.forEach((l) => { segs.push([st, l]); st += l; });
+      }
+      const layer = has(el, 'other') ? 'FW-BASEBEAM-H' : 'FW-BASEBEAM';
+      segs.forEach(([st, len]) => {
+        const name = lenBlock(defs, kind, len);
+        put(name, layer, horiz ? Maff(1, 0, 0, 1, st, b.cy) : Maff(0, 1, 1, 0, b.cx, st));
+      });
+      used.add(el); eat(b, bbParts, 1);
+    });
+    // ---- 蜂巢鋼：端視（斷面兩半＋縫、或端面 200×161）
+    const ends = small.concat(cls('priend').filter((el) => el.tagName === 'rect').map((el) => ({ el, b: boxOf(svg, el) })).filter(({ b }) => b && ((near(b.w, 200, 15) && near(b.h, 161, 15)) || (near(b.w, 161, 15) && near(b.h, 200, 15)))));
+    const groups = [];
+    ends.forEach((it) => {
+      const g = groups.find((G) => it.b.x0 <= G.x1 + 60 && it.b.x1 >= G.x0 - 60 && it.b.y0 <= G.y1 + 60 && it.b.y1 >= G.y0 - 60 && Math.max(G.x1, it.b.x1) - Math.min(G.x0, it.b.x0) < 230 && Math.max(G.y1, it.b.y1) - Math.min(G.y0, it.b.y0) < 230);
+      if (g) { g.x0 = Math.min(g.x0, it.b.x0); g.y0 = Math.min(g.y0, it.b.y0); g.x1 = Math.max(g.x1, it.b.x1); g.y1 = Math.max(g.y1, it.b.y1); g.els.push(it.el); }
+      else groups.push({ x0: it.b.x0, y0: it.b.y0, x1: it.b.x1, y1: it.b.y1, els: [it.el] });
+    });
+    groups.forEach((G) => {
+      const w = G.x1 - G.x0, h = G.y1 - G.y0;
+      if (!((near(w, 161, 25) && near(h, 200, 25)) || (near(w, 200, 25) && near(h, 161, 25)))) return;
+      const cx = (G.x0 + G.x1) / 2, cy = (G.y0 + G.y1) / 2;
+      // BBE：x 寬度（161）、y 深度（200）
+      put('BBE', 'FW-BASEBEAM', near(w, 161, 25) ? Maff(1, 0, 0, 1, cx, cy) : Maff(0, 1, 1, 0, cx, cy));
+      if (!defs.BBE) defs.BBE = BLK().BBE;
+      G.els.forEach((el) => used.add(el)); eat(G, bbParts, 2);
+    });
+    // ---- 上頂樑：長向（正視 50 面／側視 135 面）
+    const tbParts = all.filter((el) => ['tbslot', 'tbring', 'tbhole'].some((k) => has(el, k)));
+    const priBoxes = pri.concat(cls('priend')).map((el) => boxOf(svg, el)).filter(Boolean);
+    cls('sec').filter((el) => el.tagName === 'rect').forEach((el) => {
+      const b = boxOf(svg, el); if (!b) return;
+      const horiz = b.w >= b.h, Lt = horiz ? b.w : b.h, S = horiz ? b.h : b.w;
+      if (Lt < 300) return;
+      const layer = 'FW-TOPBEAM';
+      if (near(S, 50, 8)) {
+        const name = lenBlock(defs, 'TBF', Lt);
+        put(name, layer, horiz ? Maff(1, 0, 0, 1, b.x0, b.cy) : Maff(0, 1, 1, 0, b.cx, b.y0));
+      } else if (near(S, 135, 15)) {
+        // 縫側（局部 y = 0）朝向蜂巢鋼
+        const ov = (q) => (horiz ? Math.min(q.x1, b.x1) - Math.max(q.x0, b.x0) : Math.min(q.y1, b.y1) - Math.max(q.y0, b.y0)) > 0;
+        const cand = priBoxes.filter(ov), c0 = horiz ? b.cy : b.cx;
+        let dir = 1;
+        if (cand.length) { const q = cand.sort((p, r) => Math.abs((horiz ? p.cy : p.cx) - c0) - Math.abs((horiz ? r.cy : r.cx) - c0))[0]; dir = (horiz ? q.cy : q.cx) > c0 ? 1 : -1; }
+        const name = lenBlock(defs, 'TBS', Lt);
+        // 縫側在 +dir 側：局部 y = 0 對應該側，y 增加朝 −dir
+        if (horiz) put(name, layer, Maff(1, 0, 0, -dir, b.x0, dir > 0 ? b.y1 : b.y0));
+        else put(name, layer, Maff(0, 1, -dir, 0, dir > 0 ? b.x1 : b.x0, b.y0));
+      } else return;
+      used.add(el); eat(b, tbParts, 1);
+    });
+    // ---- 上頂樑斷面（tbLip：tbin 外框＋唇形多邊形）
+    cls('tbs').filter((el) => el.tagName === 'polygon').forEach((el) => {
+      const p = polyPts(svg, el); if (p.length < 4) return;
+      const tin = cls('tbin').find((r) => { const q = boxOf(svg, r); return q && Math.abs(q.cx - (Math.min(...p.map((v) => v[0])) + Math.max(...p.map((v) => v[0]))) / 2) < 2 && Math.abs(q.cy - (Math.min(...p.map((v) => v[1])) + Math.max(...p.map((v) => v[1]))) / 2) < 2; });
+      const xs = p.map((v) => v[0]), ys = p.map((v) => v[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+      const [p0, p1] = p;
+      let M;
+      if (Math.abs(p0[1] - p1[1]) < 0.5) M = Math.abs(p0[1] - y) < 0.5 ? Maff(w / 50, 0, 0, h / 135, x, y) : Maff(w / 50, 0, 0, -h / 135, x, y + h); // 縫在上／下
+      else M = Math.abs(p0[0] - x) < 0.5 ? Maff(0, h / 50, w / 135, 0, x, y) : Maff(0, h / 50, -w / 135, 0, x + w, y); // 縫在左／右
+      if (!defs.TBE) defs.TBE = BLK().TBE;
+      put('TBE', 'FW-TOPBEAM', M);
+      used.add(el); if (tin) used.add(tin);
+    });
+    // ---- 盤帽 WN-92P 側視（底板 8×118＋錐座＋頭部；可任意角度）
+    const nuts = cls('nut').filter((el) => el.tagName === 'polygon');
+    nuts.forEach((el) => {
+      if (used.has(el)) return;
+      const p = polyPts(svg, el); if (p.length !== 4) return;
+      const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1]], e2 = [p[2][0] - p[1][0], p[2][1] - p[1][1]], l1 = Math.hypot(...e1), l2 = Math.hypot(...e2);
+      const thin = near(Math.min(l1, l2), 8, 1.5) && near(Math.max(l1, l2), 118, 3); if (!thin) return;
+      const c = [(p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2];
+      const sv = l1 < l2 ? e1 : e2, ln = Math.hypot(...sv), u = [sv[0] / ln, sv[1] / ln];
+      // 頭部（66 寬）方向決定朝外
+      const head = nuts.find((q) => q !== el && !used.has(q) && (() => { const r = polyPts(svg, q); if (r.length !== 4) return false; const cc = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; return Math.hypot(cc[0] - c[0], cc[1] - c[1]) < 60; })());
+      let s2 = 1;
+      if (head) { const r = polyPts(svg, head), cc = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; s2 = ((cc[0] - c[0]) * u[0] + (cc[1] - c[1]) * u[1]) >= 0 ? 1 : -1; }
+      const U = [u[0] * s2, u[1] * s2], V = [-U[1], U[0]], o = [c[0] - U[0] * 4, c[1] - U[1] * 4];
+      if (!defs.NUTS) defs.NUTS = BLK().NUTS;
+      put('NUTS', 'FW-NUT', Maff(U[0], U[1], V[0], V[1], o[0], o[1]));
+      used.add(el);
+      all.filter((q) => has(q, 'nut') && q.tagName === 'polygon' && !used.has(q)).forEach((q) => { const r = polyPts(svg, q); const cc = r.reduce((a2, v) => [a2[0] + v[0] / r.length, a2[1] + v[1] / r.length], [0, 0]); if (Math.hypot(cc[0] - c[0], cc[1] - c[1]) < 70) used.add(q); });
+    });
+    // ---- 盤帽 WN-92P 正視（底板 118×118＋錐座 Ø80＋頭部 Ø66＋螺桿 Ø17）
+    cls('nut').filter((el) => el.tagName === 'rect').forEach((el) => {
+      const b = boxOf(svg, el); if (!b || !near(b.w, 118, 3) || !near(b.h, 118, 3)) return;
+      if (!defs.NUTF) defs.NUTF = BLK().NUTF;
+      put('NUTF', 'FW-NUT', Maff(1, 0, 0, 1, b.cx, b.cy));
+      used.add(el);
+      all.filter((q) => q.tagName === 'circle' && (has(q, 'nut') || has(q, 'tie'))).forEach((q) => { const r = boxOf(svg, q); if (r && Math.hypot(r.cx - b.cx, r.cy - b.cy) < 1 && r.w <= 82) used.add(q); });
+    });
+    return { ins, used };
+  }
+
+  /** 圖塊插入（局部 → SVG 仿射 M，再轉 DXF：y 反向＋偏移）→ INSERT 參數 */
+  function toInsert(it, ox, oy) {
+    const [a, b, c, d, e, f2] = it.M;
+    const A = a, B = -b, C = c, D = -d, det = A * D - B * C, sx = Math.hypot(A, B), sy = Math.hypot(C, D);
+    const rot = det >= 0 ? Math.atan2(B, A) : Math.atan2(-B, -A);
+    return { t: 'INSERT', layer: it.layer, name: it.name, p: [e + ox, -f2 + oy], sx: det >= 0 ? sx : -sx, sy, rot: rot * 180 / Math.PI };
+  }
+
   function build(views, meta) {
     const boxes = views.map((v) => { const vb = v.svg.viewBox.baseVal; return { v, x: vb.x, y: vb.y, w: vb.width, h: vb.height }; });
     const gap = Math.max(...boxes.map((b) => Math.max(b.w, b.h))) * 0.08;
@@ -155,9 +377,15 @@
     const rowH = Math.max(0, ...top.map((b) => b.h));
     let ents = [], cx = 0;
     // DXF y = −(SVG y − 視框上緣) + 列偏移：第一列上緣在 y = 0
-    top.forEach((b) => { ents = ents.concat(collect(b.v.svg, cx - b.x, b.y)); cx += b.w + gap; });
+    const defs = {};
+    const one = (b, ox, oy) => {
+      const bk = blockify(b.v.svg, defs, meta && meta.model);
+      ents = ents.concat(collect(b.v.svg, ox, oy, bk.used), bk.ins.map((it) => toInsert(it, ox, oy)));
+    };
+    top.forEach((b) => { one(b, cx - b.x, b.y); cx += b.w + gap; });
     cx = 0;
-    below.forEach((b) => { ents = ents.concat(collect(b.v.svg, cx - b.x, b.y - rowH - gap)); cx += b.w + gap; });
+    below.forEach((b) => { one(b, cx - b.x, b.y - rowH - gap); cx += b.w + gap; });
+    meta = { ...(meta || {}), blockDefs: defs };
     // 圖面說明
     const lines = (meta && meta.lines) || [];
     const th = Math.max(80, rowH / 60);

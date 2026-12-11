@@ -5,7 +5,7 @@
 `core/` 為行動版之計算模組副本（目前同步至公開儲存庫 commit 7d3bc88）（`calc.js`、`materials.js`、`design.js`、`layout.js`、`draw.js`、`zoom.js`、`watermark.js`）；行動版更新計算規則時，須同步更新此資料夾。
 
 - **單面牆模焊接檢核（進階版專屬）**：牆模型式選「單面焊鋼筋」時，依焊道長度、焊腳尺寸、焊道數（或直接輸入容許拉力）檢核螺桿內端焊接：容許剪應力 0.3F<sub>u</sub> = 147 MPa（E70），有效喉深 0.707 × 焊腳，與螺桿拉力 T 比較，套用 90%／100% 門檻；僅於 App 檢核表顯示，不列入計算書（Excel 與 PDF 相同，亦不列入）。
-- **CAD 輸出（DXF）**：按「匯出 CAD」下載 DXF（R12，單位 mm，比例 1:1，AutoCAD 可直接開啟；需要 DWG 時於 AutoCAD 另存）。內容為目前畫面上的立面圖、斷面圖（並排）及平面圖（下方），含手動修改後的配置、尺寸與標註；依構件分圖層（FW-PLY 合板、FW-TOPBEAM 上頂樑、FW-BASEBEAM 蜂巢鋼、FW-TIE 螺桿、FW-NUT 盤帽、FW-BRACE 斜撐、FW-PLATFORM 施工平台、FW-DIM 尺寸、FW-NOTE 標註等，圖面下方附圖層說明）。構件依公司 CAD 圖塊實測尺寸簡化繪製，不內嵌原始圖塊。
+- **CAD 輸出（DXF）**：按「匯出 CAD」下載 DXF（R12，單位 mm，比例 1:1，AutoCAD 可直接開啟；需要 DWG 時於 AutoCAD 另存）。內容為目前畫面上的立面圖、斷面圖（並排）及平面圖（下方），含手動修改後的配置、尺寸與標註；依構件分圖層（FW-PLY 合板、FW-TOPBEAM 上頂樑、FW-BASEBEAM 蜂巢鋼、FW-TIE 螺桿、FW-NUT 盤帽、FW-BRACE 斜撐、FW-PLATFORM 施工平台、FW-DIM 尺寸、FW-NOTE 標註等，圖面下方附圖層說明）。蜂巢鋼（正視、側視、端視）、上頂樑（正視、側視、斷面）、盤帽 WN-92P（側視、正視）以公司產品 CAD 圖塊插入（BLOCK／INSERT，依圖面所見之視圖與實際分段長度；無該長度之上頂樑由較長者截短，保留兩端原樣），圖塊資料 `assets/cad/blocks.js` 由 `python3 tools/build-cad-blocks.py <公司 DXF 資料夾>` 自公司 basebeam、topbeam、WN-92P 圖塊產生，僅存於本私有儲存庫；另一層蜂巢鋼置 FW-BASEBEAM-H（虛線）。其餘構件（Top Beam Clip、緊結、斜撐、槽鋼、矩形連接器、斜拉桿座、施工平台）仍依公司圖塊實測尺寸繪製。
 
 開啟方式：不需伺服器，直接以瀏覽器開啟 `index.html` 即可（可放在部門共用資料夾或打包 zip 傳送）；或 `npm start` 後瀏覽 `http://localhost:8000/`。
 
