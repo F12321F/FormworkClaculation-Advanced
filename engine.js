@@ -403,7 +403,7 @@
     if (L.corner && L.corner.chans && L.priZ.length) L.corner.chanLen = Math.ceil(((L.priZ[L.priZ.length - 1] - L.priZ[0]) + 200) / 500) * 500; // 四角槽鋼長依目前層位
     else L.pri.pieces.forEach((l) => { priCount[l] = (priCount[l] || 0) + L.levels * L.beamsPerLevel; });
     L.splices = L.corner ? L.corner.beams.reduce((a, b) => a + b.pieces.length - 1, 0) * L.levels : L.splicesPerBeam * L.beamsPerLevel * L.levels;
-    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: L.tiesPerLevel * L.levels, beamClips: L.corner ? 0 : L.secLines * clipsPerLine(s, z) };
+    L.quantities = { ...L.quantities, secondary: secCount, primary: priCount, ties: L.tiesPerLevel * L.levels, beamClips: L.secLines * clipsPerLine(s, z) };
     // 搭接段內之主墊條（供圖面標示）
     L.secJointZ = z.filter((zz) => s.laps.some((lp) => zz >= lp.z0 && zz <= lp.z1));
     void m;

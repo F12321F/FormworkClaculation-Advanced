@@ -219,12 +219,15 @@ console.log('joint rod tests passed');
 // L 型柱模（行動版 a6a8aa0）
 { const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner' }), it = A.bom(c, 1).items, q = (k) => (it.find((x) => x.key === k) || {}).qty;
   assert.ok(c.L.corner && c.L.tieMode === 'outside' && c.cornerOnly && Math.abs(c.tieShare - Math.SQRT1_2) < 1e-12);
-  const nl = c.L.levels; assert.ok(q('rectConn') === 2 * nl && q('rectConnBolt') === 16 * nl && q('diagSeat') === 4 * nl && q('cornerRod') === 2 * nl && q('cornerNut') === 4 * nl && !q('tie') && q('beamClip') === c.L.secLines * nl * 2);
+  const nl = c.L.levels; assert.ok(q('rectConn') === 2 * nl && q('rectConnBolt') === 16 * nl && q('diagSeat') === 4 * nl && q('cornerRod') === 2 * nl && q('cornerNut') === 4 * nl && !q('tie') && q('beamClip') === c.L.quantities.beamClips && q('beamClip') >= c.L.secLines * nl * 2);
   assert.ok(c.items.some((x) => x.key === 'rectConn') && c.items.some((x) => x.key === 'priAxial'));
   const priTot = Object.values(c.L.quantities.primary).reduce((a, b) => a + b, 0); assert.ok(priTot >= 4 * nl);
   // 層距不足時補穿柱螺桿
   const f = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 2.0, D: 2.0, tieType: A.DEFAULTS.tieType, priType: '2C75' });
   if (f.L.tieMode === 'inside') assert.ok(/穿柱螺桿/.test(f.cornerTxt) && !f.cornerOnly && A.bom(f, 1).items.some((x) => x.key === 'pvc')); }
+// L 型 Top Beam Clip：搭接段兩支上頂樑各計（行動版 2266de9；柱 1.5×1.3、H 6.1 → 384 組）
+{ const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 1.5, D: 1.3, htotal: 6.1 });
+  assert.strictEqual(A.bom(c, 1).items.find((x) => x.key === 'beamClip').qty, c.L.quantities.beamClips); }
 // L 型：只用角隅 vs 角隅＋長邊面單向補穿柱螺桿（行動版 4b2f197）
 { const h = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 1.5, D: 2.0, factor: 63.27 / 43.88 });
   assert.ok(h.L.tieDir === 'Y' && h.L.tieMode === 'inside' && h.hybChk && h.L.shortSpan > 0 && /角隅＋Y 向/.test(h.cornerTxt));
