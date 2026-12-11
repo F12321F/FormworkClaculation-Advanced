@@ -763,6 +763,7 @@
     document.body.appendChild(tmp);
     RP.render(tmp, RP.bomPages(model, proj, A.bom(model, proj.qty), loadBookSel()), reportId(), { noCover: true });
     const out = Array.from(tmp.children); tmp.remove();
+    out.forEach((n) => { n.dataset.out = 'bom'; });
     return out;
   }
   /** 依勾選組出輸出內容（節點陣列） */
@@ -841,13 +842,22 @@
   });
   $('btnPdf').addEventListener('click', () => openPreview());
   $('btnPdf2').addEventListener('click', () => openPreview());
-  $('btnXlsx').addEventListener('click', () => {
+  // 匯出 Excel：與輸出 PDF 相同內容（依輸出 PDF 勾選之計算書／配置圖／數量表）
+  async function exportXlsx(btn) {
     commitFocus();
     if (!model || !model.ok) return;
-    const proj = readProject();
-    proj.reportId = reportId();
-    XL.exportBook(model, proj, A.bom(model, proj.qty));
-  });
+    const nodes = outNodes(); if (!nodes.length) return;
+    const P = readProject(), o = loadOut();
+    const tag = [o.book && '計算書', o.dwg && '配置圖', o.bom && '數量表'].filter(Boolean).join('_');
+    const name = `${P.name || '模板設計'}${P.item ? '_' + P.item : ''}_${tag}.xlsx`.replace(/[\\/:*?"<>|]/g, '_');
+    const t0 = btn ? btn.textContent : '';
+    try {
+      if (btn) btn.disabled = true;
+      await XL.exportPages(nodes, name, (k, n) => { if (btn) btn.textContent = `Excel ${k}/${n}…`; });
+    } catch (e) { alert('Excel 匯出失敗：' + e.message); } finally { if (btn) { btn.disabled = false; btn.textContent = t0; } }
+  }
+  $('btnXlsx').addEventListener('click', (e) => exportXlsx(e.currentTarget));
+  $('pvXlsx').addEventListener('click', (e) => exportXlsx(e.currentTarget));
 
   // CAD（DXF）：立面、斷面並排，平面在下；單位 mm、1:1，依構件分圖層
   function dxfText() {
@@ -873,6 +883,6 @@
   });
 
   // 供測試使用
-  window.__adv = { dxfText: () => dxfText(), get model() { return model; }, get ov() { return ov; }, get sel() { return sel; }, update, ACT, setSel(s) { sel = s; render(); } };
+  window.__adv = { dxfText: () => dxfText(), outNodes: () => outNodes(), get model() { return model; }, get ov() { return ov; }, get sel() { return sel; }, update, ACT, setSel(s) { sel = s; render(); } };
   update();
 })();

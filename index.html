@@ -21,7 +21,7 @@
       <button type="button" id="btnRedo" title="重做（Ctrl+Y）">↷ 重做</button>
       <button type="button" id="btnAuto" title="清除手動修改，回到自動配置">自動配置</button>
       <button type="button" id="btnPdf" class="pri-btn" title="勾選輸出計算書、配置圖、數量表，預覽後列印成 PDF">輸出 PDF</button>
-      <button type="button" id="btnXlsx" class="pri-btn alt">匯出 Excel</button>
+      <button type="button" id="btnXlsx" class="pri-btn alt" title="與輸出 PDF 相同內容（依輸出 PDF 勾選的計算書／配置圖／數量表）">匯出 Excel</button>
       <button type="button" id="btnDxf" class="pri-btn alt" title="立面、斷面、平面圖，DXF（mm，1:1），AutoCAD 可開啟">匯出 CAD</button>
     </div>
   </header>
@@ -268,6 +268,7 @@
       <button type="button" id="pvFit">適寬</button>
       <span class="pv-sp"></span>
       <button type="button" id="pvPrint" class="pri-btn">輸出 PDF</button>
+      <button type="button" id="pvXlsx" class="pri-btn alt" title="與 PDF 相同內容之 Excel 檔">匯出 Excel</button>
       <button type="button" id="pvClose">關閉</button>
     </div>
     <div class="pv-hint">雙指縮放、Ctrl＋滾輪或按 ＋／－ 檢視；分頁以實際列印為準。</div>
@@ -281,8 +282,7 @@
   <script src="core/draw.js"></script>
   <script src="core/zoom.js"></script>
   <script src="core/watermark.js"></script>
-  <script src="vendor/xlsx.mini.min.js"></script>
-  <script src="engine.js"></script>
+    <script src="engine.js"></script>
   <script src="edit.js"></script>
   <script src="report.js"></script>
   <script src="export-xlsx.js"></script>

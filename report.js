@@ -521,7 +521,7 @@
     const box = document.createElement('div');
     box.className = 'bookmeasure';
     box.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden';
-    target.appendChild(box);
+    document.body.appendChild(box); // 量測容器掛在 body（目標容器可能隱藏，如從設計頁直接輸出 PDF）
     const probe = document.createElement('div'); probe.style.height = '100mm'; box.appendChild(probe);
     const mm = probe.getBoundingClientRect().height / 100; probe.remove();
     const LIM = 262 * mm; // 297 − 上下邊距 2×14 − 頁尾

@@ -1,117 +1,296 @@
-/* Excel 匯出（純前端，SheetJS）：設計條件、檢核表、數量表、配置明細 */
+/**
+ * Excel 匯出（純前端，ExcelJS）：內容與「輸出 PDF」完全相同
+ *   依輸出 PDF 勾選（計算書／配置圖／數量表）取得同一批 A4 頁面，逐頁依實際排版位置轉成儲存格：
+ *   - 文字區塊、表格儲存格 → 合併儲存格（字型、粗體、上下標、顏色、底色、框線、換行位置同 PDF）
+ *   - 配置圖、剪力／彎矩／變形圖、斷面圖、附件原件 → 圖片（同位置、同大小）
+ *   - 浮水印 → 透明圖層；每頁 A4 一頁，分頁位置同 PDF（邊界 0、縮放至頁寬）
+ *   欄寬 1 mm 格線，列高依各頁元素上下緣切分。
+ */
 (function (root) {
   'use strict';
-  const C = root.FormworkCalc, A = root.FormworkAdv;
-  const ST = { ok: 'OK', warn: '⚠ 警示', ng: 'NG' };
-  const rd = (v, d = 2) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : '');
+  const MM = 96 / 25.4;                 // px / mm（CSS 96 dpi）
+  const PT = 72 / 25.4;                 // pt / mm
+  const SNAP = 0.5;                     // 列切分精度 mm
+  const RASTER = 2.5;                   // 圖片解析度倍率
 
-  function sheet(rows, widths, merges) {
-    const ws = root.XLSX.utils.aoa_to_sheet(rows);
-    if (widths) ws['!cols'] = widths.map((w) => ({ wch: w }));
-    if (merges) ws['!merges'] = merges;
-    return ws;
+  // ------------------------------------------------------------ 載入函式庫、圖片資料
+  const loadScript = (src) => new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ng(new Error('無法載入 ' + src)); document.head.appendChild(s); });
+  async function ensureLibs() {
+    if (!root.ExcelJS) await loadScript('vendor/exceljs.min.js');
+    if (!root.__ATT_DATA) await loadScript('assets/book/att-data.js');
   }
 
-  function workbook(m, P, bom) {
-    const X = root.XLSX, inp = m.inp, r = m.r, L = m.L, res = m.res;
-    const wb = X.utils.book_new();
-    wb.Props = { Title: '模板設計計算', Company: 'SUCOOT' };
-    const el = m.isWall ? '牆模' : '柱模';
+  // ------------------------------------------------------------ 顏色、字型
+  const argb = (css) => {
+    const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return null;
+    const p = m[1].split(',').map((x) => parseFloat(x)); if (p.length > 3 && p[3] === 0) return null;
+    const a = p.length > 3 ? p[3] : 1;
+    const c = p.slice(0, 3).map((v) => Math.round(v * a + 255 * (1 - a))); // 半透明先與白色混合
+    return 'FF' + c.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+  const fontName = (ff) => (/sans|system-ui|JhengHei|Arial|Helvetica/i.test(ff.split(',')[0]) ? 'Microsoft JhengHei' : '新細明體');
 
-    // 1. 設計條件
-    const cond = [
-      ['系統模板結構計算 — 設計條件'], [],
-      ['工程名稱', P.name], ['副標題', P.sub], ['業主', P.client], ['設計單位', P.designer], ['構件', `${el} ${P.item || ''}`.trim()],
-      ['數量（座）', P.qty], ['日期', P.date], ['版次', P.rev], ['計算／校核／核准', [P.calc, P.check, P.approve].join(' / ')], ['報告編號', P.reportId || ''], [],
-      ['結構尺寸 B (m)', inp.B], [m.isWall ? '牆厚 (m)' : '柱深 D (m)', inp.D], ['全高度 (m)', inp.htotal], ['預澆置高度 (m)', inp.prepour], ['淨澆置高度 h (m)', rd(m.h)], ['模板下搭預澆置段 (m)', rd(m.lap)], ['模板頂高出混凝土頂 (m)', rd(m.free)], ['模板高 (m)', rd(m.hForm)],
-      ['澆置速率 R (m/h)', inp.rate], ['溫度 T (°C)', inp.temp], ['混凝土密度 (kg/m³)', inp.density], ['水泥／摻料', C.CHEMISTRY[inp.chemistry].label],
-      ['Cw', rd(r.Cw, 3)], ['Cc', r.Cc], ['ACI 公式值 (kPa)', r.formula == null ? '採液壓' : rd(r.formula)], ['下限 30Cw (kPa)', rd(r.minP)], ['液壓 ρgh (kPa)', rd(r.hydro)],
-      ['載重係數', m.factor], ['設計側壓力 Pmax (kPa)', rd(m.pd)], ['設計側壓力 (tf/m²)', rd(m.pd / 9.80665, 3)], ['hc (m)', rd(r.hc)], [],
-      ['主墊條配置', m.pDist ? `依實際側壓分佈（上限 ${m.s2cap} mm）` : '全高 Pmax'],
-      ['柱箍繫桿位置', m.isWall ? '牆（對拉）' : L.corner ? (L.tieMode === 'inside' ? 'L 型（角隅斜拉＋補穿柱螺桿）' : 'L 型（角隅斜拉，螺桿不穿柱）') : L.tieMode === 'inside' ? '柱內（穿柱＋PVC 套管）' : '柱外'],
-      [m.isWall ? '牆模斜撐' : '柱角斜撐', m.brace && m.brace.top ? `${m.brace.label} × ${m.brace.n}${m.isWall ? '（單側）' : ''}，夾角 ${m.brace.ang}°，長 ${(m.brace.len / 1000).toFixed(2)} m，上端${m.isWall ? `距底 ${Math.round(m.brace.z)}` : `第 ${m.brace.level + 1} 層`}（模板高 ${Math.round(m.brace.z / L.H * 100)}%）` : '不設'],
-      ['斜撐設計荷重', m.brace ? `螺桿最大拉力${inp.braceP0 ? `與指定 P0 ${inp.braceP0} kN 取大者` : ''}；鋼管／調整器 Fy 247 MPa、E 2.1×10⁶ kgf/cm²（固定）` : ''],
-      ['合板', `${m.t} mm ${m.size.w}×${m.size.l} ${m.orient === 'vertical' ? '直放' : '橫放'}，${m.plyBasisTx} Fb ${m.allow.FbKgf}／Fv ${m.allow.FvKgf}／E ${m.allow.EKgf} kgf/cm²${m.plyBasis === 'code' ? `，等級 ${inp.plyGrade}` : ''}`],
-      ['次墊條', m.secondary.name], ['主墊條', m.primary.name], ['繫桿', m.tieOpt ? m.tieOpt.label : `自訂 ${m.tieCap} kN`],
-      ['次墊條間距 s1 (mm，實際最大)', rd(L.s1act, 0)], ['主墊條間距 s2 (mm，實際最大)', rd(L.s2act, 0)], ['繫桿間距 s3 (mm)', rd(L.s3act, 0)],
-      [L.wall ? '直立蜂巢鋼支數（每面）／螺桿每支' : '主墊條層數', L.wall ? `${L.priX.length} / ${L.levels}` : L.levels], ['配置方式', m.manual ? `手動修改（${[...new Set(m.edits)].join('、')}）` : '自動配置'],
-      ['警示門檻 (%)', Math.round(m.warn * 100)], ['整體判定', ST[m.overall]],
-    ];
-    X.utils.book_append_sheet(wb, sheet(cond, [30, 50], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }]), '設計條件');
-
-    // 2. 檢核表
-    const chk = [['構件檢核（使用率 = 實際 ÷ 容許）'], [],
-      ['構件', '斷面', '支承', '負擔／控制位置', '跨距 L (mm)', 'w (N/mm)', '彎曲 實際', '彎曲 容許', '單位', '彎曲使用率 (%)', '剪力 實際', '剪力 容許', '單位', '剪力使用率 (%)', 'δ (mm)', 'δa (mm)', '撓度使用率 (%)', '最大使用率 (%)', '判定']];
-    m.memRows.forEach((mb) => chk.push([mb.label, mb.sec.name, mb.supportLabel, mb.tribLabel, rd(mb.L, 0), rd(mb.w, 3),
-      rd(mb.bend.act, 3), rd(mb.bend.allow, 3), mb.bend.unit, rd(mb.rb * 100, 1), rd(mb.shear.act, 4), rd(mb.shear.allow, 4), mb.shear.unit, rd(mb.rv * 100, 1),
-      mb.splice ? '' : rd(mb.delta, 3), mb.splice ? '' : rd(mb.deltaAllow, 2), mb.splice ? '' : rd(mb.rd * 100, 1), rd(mb.ratio * 100, 1), ST[A.statusOf(mb.ratio, m.warn)]]));
-    const t = res.tie;
-    chk.push([m.tieName || '繫桿', m.tieOpt ? m.tieOpt.label : '自訂', '', t.label || '', '', '', rd(t.force, 2), t.capacity ? rd(t.capacity, 2) : '', 'kN', t.capacity ? rd(t.ratio * 100, 1) : '',
-      '', '', '', '', '', '', '', t.capacity ? rd(t.ratio * 100, 1) : '', t.capacity ? ST[A.statusOf(t.ratio, m.warn)] : '未檢核']);
-    if (m.cornerChk) { const k = m.cornerChk; chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = ½·p·h·b', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]); if (k.rT != null) chk.push(['主墊條 軸拉＋彎矩', m.primary.name, '', `Ta = 0.6FyA = ${rd(k.Ta, 1)} kN`, '', '', rd(k.rN, 3), rd(k.rb, 3), 'N/Ta、M/Ma', '', '', '', '', '', '', '', '', rd(k.rT * 100, 1), ST[A.statusOf(k.rT, m.warn)]]); }
-    const bk = m.brace && m.brace.check && m.brace.cap ? m.brace : null;
-    if (bk) chk.push(['斜撐軸壓（不列入計算書）', bk.label, `L = ${Math.round(bk.len)}、θ = ${bk.ang}°`, `P = ${bk.check.P0 ? 'max(Tmax, P0)' : 'Tmax'}；Tmax ${rd(bk.check.PT, 2)} kN`, rd(bk.len, 0), '',
-      rd(bk.check.P, 2), rd(bk.check.Pa, 2), 'kN', rd(bk.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(bk.check.ratio * 100, 1), ST[A.statusOf(bk.check.ratio, m.warn)]]);
-    if (bk && bk.lower && bk.lower.cap) { const lo = bk.lower; chk.push(['斜撐軸壓（下支，不列入計算書）', lo.label, `L = ${Math.round(lo.len)}、θ = ${lo.ang}°`, `P = ${lo.check.P0 ? 'max(Tmax, P0)' : 'Tmax'}`, rd(lo.len, 0), '', rd(lo.check.P, 2), rd(lo.check.Pa, 2), 'kN', rd(lo.check.ratio * 100, 1), '', '', '', '', '', '', '', rd(lo.check.ratio * 100, 1), ST[A.statusOf(lo.check.ratio, m.warn)]]); }
-    if (m.hybChk) { const k = m.hybChk; chk.push(['短邊主墊條（L 型）', m.primary.name, '簡支', k.label, rd(k.Ls, 0), rd(k.wS, 3), rd(k.sb.bend.act, 3), rd(k.sb.bend.allow, 3), k.sb.bend.unit, rd(k.sb.rb * 100, 1), rd(k.sb.shear.act, 4), rd(k.sb.shear.allow, 4), k.sb.shear.unit, rd(k.sb.rv * 100, 1), rd(k.sb.delta, 3), rd(k.sb.deltaAllow, 2), rd(k.sb.rd * 100, 1), rd(k.rS * 100, 1), ST[A.statusOf(k.rS, m.warn)]]);
-      if (k.rT != null) chk.push(['角隅斜拉螺桿', 'T = √(RL²+RS²)', '', `RL ${rd(k.RL, 2)}、RS ${rd(k.RS, 2)} kN`, '', '', rd(k.T, 2), rd(k.cap, 2), 'kN', rd(k.rT * 100, 1), '', '', '', '', '', '', '', rd(k.rT * 100, 1), ST[A.statusOf(k.rT, m.warn)]]);
-      chk.push(['矩形連接器', '每面 4 組 5/8" A325', '', 'R = max(RL, RS)', '', '', rd(k.R, 2), rd(k.Rcap, 2), 'kN', rd(k.rC * 100, 1), '', '', '', '', '', '', '', rd(k.rC * 100, 1), ST[A.statusOf(k.rC, m.warn)]]);
-      if (k.rAx != null) chk.push(['主墊條 軸拉＋彎矩', m.primary.name, '', `Ta = ${rd(k.Ta, 1)} kN`, '', '', '', '', '', '', '', '', '', '', '', '', '', rd(k.rAx * 100, 1), ST[A.statusOf(k.rAx, m.warn)]]); }
-    if (m.pinChk) { const k = m.pinChk; chk.push([`斜撐插銷（六角頭 Ø${k.dia} ${k.mat}）`, '各接點 1 支雙剪', '', `Va = ${rd(k.Va, 1)} kN（單剪）×2；腹板承壓 Rb ${rd(k.Rb, 1)} kN；${k.joints}`, '', '', rd(k.P, 2), rd(Math.min(k.Vd, k.Rb), 2), 'kN', rd(k.ratio * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
-    if (m.platBkChk) { const k = m.platBkChk; chk.push(['施工平台托架', `□${k.H}×${k.B}×${k.t}t 懸臂`, '懸臂', `q ${k.q} kPa × s ${rd(k.s, 0)} = w ${rd(k.w, 2)} kN/m；護欄 75 kgf × ${k.hr} mm = ${rd(k.Mr, 3)} kN·m；M = ${rd(k.M, 3)} kN·m`, k.Lc, rd(k.w, 3), rd(k.fb, 2), rd(k.Fb, 1), 'MPa', rd(k.rb * 100, 1), rd(k.fv, 2), rd(k.Fv, 1), 'MPa', rd(k.rv * 100, 1), rd(k.dl, 3), rd(k.da, 2), rd(k.rd * 100, 1), rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
-    if (m.platChk) { const k = m.platChk; chk.push(['施工平台托架插銷', `每托架 ${k.n} 支，雙剪`, '', `F = √(V²+(M/a)²)，V ${rd(k.V, 2)}、H ${rd(k.Hp, 2)} kN；腹板承壓 ${rd(k.Rb, 1)} kN`, '', '', rd(k.F, 2), rd(k.Vd, 2), 'kN', rd(k.r1 * 100, 1), '', '', '', '', '', '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
-    if (m.platRailChk) { const k = m.platRailChk; chk.push(['護欄桿柱', k.spec, '懸臂', `75 kgf × ${k.hr} mm，M = ${rd(k.M, 3)} kN·m`, k.hr, '', rd(k.fb, 2), rd(k.Fb, 1), 'MPa', rd(k.rb * 100, 1), rd(k.fv, 2), rd(k.Fv, 1), 'MPa', rd(k.rv * 100, 1), rd(k.dl, 2), '', '', rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
-    if (m.platPlankChk) { const k = m.platPlankChk; chk.push(['踏板', `${k.w}×${k.t}t`, '簡支', `w = q × ${k.w} = ${rd(k.wp, 3)} kN/m`, rd(k.L, 0), rd(k.wp, 3), rd(k.fb, 2), rd(k.Fb, 1), 'MPa', rd(k.rb * 100, 1), '', '', '', '', rd(k.dl, 3), k.da, rd(k.rd * 100, 1), rd(k.ratio * 100, 1), ST[A.statusOf(k.ratio, m.warn)]]); }
-    if (m.weld) { const w = m.weld; chk.push(['螺桿焊接（單面，不列入計算書）', w.capIn > 0 ? '容許拉力（輸入）' : `角焊 ${w.nW} 道 × ${w.Lw} mm，焊腳 ${w.a} mm`, '', `0.3Fu = ${w.fv} MPa，喉深 0.707a`, '', '', rd(w.T, 2), rd(w.Ra, 2), 'kN', rd(w.ratio * 100, 1), '', '', '', '', '', '', '', rd(w.ratio * 100, 1), ST[A.statusOf(w.ratio, m.warn)]]); }
-    chk.push([], ['配置規則檢核'], ['類別', '項目', '說明', '判定']);
-    m.rules.forEach((x) => chk.push([x.group, x.label, x.detail, ST[x.status]]));
-    chk.push([], ['整體判定', ST[m.overall]]);
-    X.utils.book_append_sheet(wb, sheet(chk, [22, 30, 18, 36, 11, 10, 10, 10, 7, 12, 10, 10, 7, 12, 9, 9, 12, 12, 9]), '檢核表');
-
-    // 3. 數量表
-    const q = [[`材料數量表（${el}${P.item ? ' ' + P.item : ''}，× ${bom.nQty} 座）`], [], ['項次', '材料名稱', '規格', '每座數量', '總數量', '單位', '備註']];
-    bom.items.forEach((it, i) => q.push([i + 1, it.name, String(it.spec).replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ''), it.qty, it.total, it.unit, it.note]));
-    q.push([], ['註：數量為估算值，未計損耗、轉用及牆端模；角木補強 by site 不計數量。']);
-    X.utils.book_append_sheet(wb, sheet(q, [6, 26, 22, 10, 10, 6, 70]), '數量表');
-
-    // 4. 配置明細
-    let lay;
-    if (L.wall) {
-      lay = [['牆模配置：上頂樑橫放、蜂巢鋼直立、螺桿沿蜂巢鋼上下排列'], [],
-        ...(L.units ? [['系統模單元（每面）', ...L.unitList], ['單元總長 (mm)', L.Bf, L.unitGap > 0 ? `補板 ${Math.round(L.unitGap)}（by site）` : ''], ['緊結鋼管層（距底 mm）', ...L.pipeZ.map((z) => rd(z, 0))], []] : []),
-        ['上頂樑列（距底 mm）', ...L.secZ.map((z) => rd(z, 0))], [],
-        ['直立蜂巢鋼', '距牆端 x (mm)', '左側間距 (mm)', '負擔寬度 (mm)', '使用率 (%)', '判定']];
-      m.priInfo.forEach((q) => lay.push([q.i + 1, rd(q.x, 0), rd(q.left, 0), rd(q.trib, 0), rd(q.ratio * 100, 1), ST[q.status]]));
-      lay.push([], ['螺桿列', '距底 z (mm)', '下方間距 (mm)', '負擔高度 (mm)', '局部側壓 p (kPa)', '拉力 (kN)', '判定']);
-      m.levelInfo.forEach((li) => lay.push([li.i + 1, rd(li.z, 0), rd(li.below, 0), rd(li.trib, 0), rd(li.p, 2), rd(li.tie, 2), ST[li.status]]));
-    } else {
-      lay = [['主墊條配置'], ['層', '距模板底 z (mm)', '下方間距 (mm)', '負擔寬度 (mm)', '局部側壓 p (kPa)', '主墊條使用率 (%)', '繫桿拉力 (kN)', '判定']];
-      m.levelInfo.forEach((li) => lay.push([li.i + 1, rd(li.z, 0), rd(li.below, 0), rd(li.trib, 0), rd(li.p, 2), rd(li.chk.ratio * 100, 1), rd(li.tie, 2), ST[li.status]]));
-      lay.push([], ['次墊條位置（距面板左緣 mm）']);
-      L.faces.forEach((f) => lay.push([f.label, ...f.secX.map((x) => rd(x, 0))]));
-    }
-    lay.push([], [L.wall ? '上頂樑分段（由左至右）' : '上頂樑分段（由下而上）'], ['段', '長度 (mm)', L.wall ? '起點 x (mm)' : '起點 z (mm)', L.wall ? '終點 x (mm)' : '頂端 z (mm)']);
-    L.sec.pieces.forEach((p, i) => lay.push([i + 1, p, rd(L.sec.starts[i], 0), rd(L.sec.starts[i] + p, 0)]));
-    lay.push([], ['搭接段', '起 (mm)', '迄 (mm)', '長度 (mm)']);
-    L.sec.laps.forEach((lp, i) => lay.push([i + 1, rd(lp.z0, 0), rd(lp.z1, 0), rd(lp.len, 0)]));
-    if (L.tieMode === 'inside') lay.push([], ['穿柱螺桿 X 向（距柱角 mm）', ...L.tieX.map((x) => rd(x, 0))], ['穿柱螺桿 Y 向（距柱角 mm）', ...L.tieY.map((x) => rd(x, 0))]);
-    lay.push([], ['主墊條長度', L.pri.pieces.join(' + ')], ['繫桿每層支數', L.tiesPerLevel], ['繫桿長度約 (mm)', Math.ceil(L.tieLen / 50) * 50]);
-    X.utils.book_append_sheet(wb, sheet(lay, [16, 16, 14, 14, 16, 14, 10]), '配置明細');
-    return wb;
+  // ------------------------------------------------------------ 圖片轉 PNG（SVG 須內嵌計算後樣式）
+  const SVG_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'font-size', 'font-weight', 'font-family', 'text-anchor', 'dominant-baseline', 'visibility', 'display'];
+  function svgString(svg) {
+    const cl = svg.cloneNode(true), src = [svg, ...svg.querySelectorAll('*')], dst = [cl, ...cl.querySelectorAll('*')];
+    src.forEach((el, i) => {
+      const cs = getComputedStyle(el), d = dst[i];
+      d.removeAttribute('class');
+      d.setAttribute('style', SVG_PROPS.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(';'));
+      if (cs.getPropertyValue('vector-effect') === 'non-scaling-stroke') d.setAttribute('vector-effect', 'non-scaling-stroke');
+    });
+    const r = svg.getBoundingClientRect();
+    cl.setAttribute('width', r.width); cl.setAttribute('height', r.height);
+    cl.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); cl.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+    return new XMLSerializer().serializeToString(cl);
+  }
+  const imgLoad = (src) => new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ng(new Error('圖片載入失敗')); im.src = src; });
+  async function rasterSvg(svg, wpx, hpx) {
+    const im = await imgLoad('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString(svg)));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(wpx * RASTER)); cv.height = Math.max(1, Math.round(hpx * RASTER));
+    const g = cv.getContext('2d');
+    // 大張配置圖以 JPEG（白底）壓縮檔案大小；小圖（剪力／彎矩／變形圖）維持 PNG
+    const big = wpx * hpx > 300 * 300;
+    if (big) { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); }
+    g.drawImage(im, 0, 0, cv.width, cv.height);
+    return big ? cv.toDataURL('image/jpeg', 0.9) : cv.toDataURL('image/png');
+  }
+  function imgData(img) {
+    const key = img.getAttribute('src');
+    if (root.__ATT_DATA && root.__ATT_DATA[key]) return root.__ATT_DATA[key];
+    if (/^data:/.test(key)) return key;
+    try { const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight; cv.getContext('2d').drawImage(img, 0, 0); return cv.toDataURL('image/png'); } catch (e) { return null; }
+  }
+  /** 浮水印：與頁面相同之平鋪圖樣，畫成透明 PNG */
+  async function rasterWatermark(el, wmm, hmm) {
+    const cs = getComputedStyle(el), m = /url\("?(.*?)"?\)$/.exec(cs.backgroundImage);
+    if (!m) return null;
+    const tile = await imgLoad(m[1].replace(/\\"/g, '"'));
+    const sz = cs.backgroundSize.split(' ').map((v) => parseFloat(v) / MM);
+    const k = 2, cv = document.createElement('canvas'); cv.width = Math.round(wmm * MM * k); cv.height = Math.round(hmm * MM * k);
+    const g = cv.getContext('2d'); g.globalAlpha = parseFloat(cs.opacity) || 0.06;
+    const tw = sz[0] * MM * k, th = (sz[1] || sz[0]) * MM * k;
+    for (let y = 0; y < cv.height; y += th) for (let x = 0; x < cv.width; x += tw) g.drawImage(tile, x, y, tw, th);
+    return cv.toDataURL('image/png');
   }
 
-  function exportBook(m, P, bom) {
-    const wb = workbook(m, P, bom);
-    const name = `${P.name || '模板設計'}${P.item ? '_' + P.item : ''}_檢核及數量表.xlsx`.replace(/[\\/:*?"<>|]/g, '_');
-    const data = root.XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
-    const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = name; a.style.display = 'none';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return name;
+  // ------------------------------------------------------------ 版面擷取
+  const INLINE = new Set(['inline', 'inline-block', 'inline-flex', 'contents', 'none']);
+  const isInline = (n) => n.nodeType === 3 || (n.nodeType === 1 && (n.tagName === 'BR' || (INLINE.has(getComputedStyle(n).display) && !/^(IMG|svg|TABLE)$/i.test(n.tagName) && !n.querySelector('img,svg,table'))));
+  const visible = (el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden'; };
+
+  /** 依實際換行拆成文字段（rich text runs），換行處插入 \n */
+  function runsOf(el) {
+    const runs = []; let lastTop = null, lastBr = false;
+    const push = (text, cs, va) => {
+      const fw = parseInt(cs.fontWeight, 10) >= 600 || cs.fontWeight === 'bold';
+      const font = { name: fontName(cs.fontFamily), size: Math.round(parseFloat(cs.fontSize) * 0.75 * 2) / 2, bold: fw, italic: cs.fontStyle === 'italic' };
+      const col = argb(cs.color); if (col && col !== 'FF111111' && col !== 'FF000000') font.color = { argb: col };
+      if (va) font.vertAlign = va;
+      if (cs.textDecorationLine && cs.textDecorationLine.includes('underline')) font.underline = true;
+      const prev = runs[runs.length - 1];
+      if (prev && JSON.stringify(prev.font) === JSON.stringify(font)) prev.text += text; else runs.push({ text, font });
+    };
+    const walk = (n, va) => {
+      if (n.nodeType === 3) {
+        const t = n.textContent; if (!t.trim() && !runs.length) return;
+        const cs = getComputedStyle(n.parentElement), rg = document.createRange(); let buf = '';
+        for (let i = 0; i < t.length; i++) {
+          const ch = t[i]; if (/\s/.test(ch) && (/\s$/.test(buf) || (!buf && runs.length && /[\s\n]$/.test(runs[runs.length - 1].text)))) continue;
+          rg.setStart(n, i); rg.setEnd(n, i + 1);
+          const r = rg.getClientRects()[0];
+          if (r && r.width > 0) {
+            if (lastTop != null && r.top > lastTop + r.height * 0.6) {
+              if (!lastBr) { buf = buf.replace(/\s+$/, ''); if (buf) push(buf, cs, va); buf = ''; push('\n', cs, va); }
+              lastTop = r.top;
+            } else if (lastTop == null) lastTop = r.top;
+            lastBr = false;
+          }
+          buf += /\s/.test(ch) ? ' ' : ch;
+        }
+        if (buf) push(buf, cs, va);
+        return;
+      }
+      if (n.nodeType !== 1 || !visible(n)) return;
+      if (n.tagName === 'BR') { push('\n', getComputedStyle(n.parentElement), va); lastBr = true; lastTop = null; return; }
+      const v = n.tagName === 'SUB' ? 'subscript' : n.tagName === 'SUP' ? 'superscript' : va;
+      const cs = getComputedStyle(n);
+      if (cs.display === 'inline-block' && parseFloat(cs.paddingLeft) > 8) push('　'.repeat(Math.round(parseFloat(cs.paddingLeft) / parseFloat(cs.fontSize))), cs, v);
+      n.childNodes.forEach((c) => walk(c, v));
+    };
+    // 段落首行縮排
+    const ti = parseFloat(getComputedStyle(el).textIndent) || 0;
+    if (ti > 4) push('　'.repeat(Math.round(ti / parseFloat(getComputedStyle(el).fontSize))), getComputedStyle(el), null);
+    el.childNodes.forEach((c) => walk(c, null));
+    while (runs.length && !runs[runs.length - 1].text.trim()) runs.pop();
+    if (runs.length) runs[runs.length - 1].text = runs[runs.length - 1].text.replace(/[ \n]+$/, '');
+    if (runs.length && !ti) { while (runs.length && !runs[0].text.trim()) runs.shift(); if (runs.length) runs[0].text = runs[0].text.replace(/^[ \n]+/, ''); }
+    return runs;
   }
 
-  root.FormworkXlsx = { workbook, exportBook };
+  function borderOf(cs) {
+    const b = {};
+    ['top', 'right', 'bottom', 'left'].forEach((s) => {
+      const w = parseFloat(cs.getPropertyValue(`border-${s}-width`)), st = cs.getPropertyValue(`border-${s}-style`);
+      if (w > 0 && st !== 'none' && st !== 'hidden') {
+        const col = argb(cs.getPropertyValue(`border-${s}-color`)) || 'FF000000';
+        b[s] = { style: st === 'dotted' ? 'dotted' : st === 'dashed' ? 'dashed' : w >= 3 ? 'thick' : w >= 1.8 ? 'medium' : 'thin', color: { argb: col } };
+      }
+    });
+    return Object.keys(b).length ? b : null;
+  }
+
+  let WMC = {}, IMC = new Map(); // 浮水印、圖片快取（同一圖只嵌入一次）
+  /** 擷取一頁：文字框、圖片、框線／底色框（mm，相對頁左上） */
+  async function capture(page) {
+    const P = page.getBoundingClientRect();
+    const box = (r) => ({ x0: (r.left - P.left) / MM, y0: (r.top - P.top) / MM, x1: (r.right - P.left) / MM, y1: (r.bottom - P.top) / MM });
+    const texts = [], pics = [], frames = [];
+    const wm = page.querySelector(':scope > .wm-sheet');
+    if (wm && visible(wm)) { const k = `${Math.round(P.width)}x${Math.round(P.height)}`; WMC[k] = WMC[k] || await rasterWatermark(wm, P.width / MM, P.height / MM); if (WMC[k]) pics.push({ x0: 0, y0: 0, x1: P.width / MM, y1: P.height / MM, data: WMC[k], wm: true }); }
+    const deco = (el, b, leaf) => {
+      const cs = getComputedStyle(el), bd = borderOf(cs), fill = argb(cs.backgroundColor);
+      if (leaf) return { border: bd, fill };
+      if (bd || (fill && fill !== 'FFFFFFFF')) frames.push({ ...b, border: bd, fill });
+      return null;
+    };
+    const textBox = (el, b, d) => { const cs = getComputedStyle(el); texts.push({ ...b, runs: runsOf(el), align: cs.textAlign, valign: cs.verticalAlign === 'middle' ? 'middle' : 'top', ...d, pad: parseFloat(cs.paddingLeft) / MM }); };
+    const visit = async (el) => {
+      if (!visible(el) || el.classList.contains('wm-sheet')) return;
+      const r = el.getBoundingClientRect(); if (r.width < 0.5 || r.height < 0.5) return;
+      const b = box(r), tag = el.tagName;
+      if (tag === 'IMG') { const d = imgData(el); if (d) pics.push({ ...b, data: d }); return; }
+      if (tag.toLowerCase() === 'svg') { pics.push({ ...b, data: await rasterSvg(el, r.width, r.height) }); return; }
+      if (tag === 'TABLE') {
+        deco(el, b, false);
+        for (const row of el.rows) for (const c of row.cells) {
+          const cb = box(c.getBoundingClientRect());
+          textBox(c, cb, deco(c, cb, true));
+          for (const im of c.querySelectorAll('img,svg')) await visit(im);
+        }
+        return;
+      }
+      const kids = Array.from(el.childNodes).filter((n) => !(n.nodeType === 3 && !n.textContent.trim()));
+      if (kids.every(isInline)) {
+        if (/\S/.test(el.textContent)) textBox(el, b, deco(el, b, true)); else deco(el, b, false);
+        return;
+      }
+      deco(el, b, false);
+      for (const k of kids) if (k.nodeType === 1) await visit(k);
+    };
+    for (const k of page.children) await visit(k);
+    return { w: P.width / MM, h: P.height / MM, texts, pics, frames };
+  }
+
+  // ------------------------------------------------------------ 寫入工作表
+  function sheetFor(wb, name, land) {
+    const ws = wb.addWorksheet(name, {
+      views: [{ showGridLines: false }],
+      pageSetup: { paperSize: 9, orientation: land ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0 } },
+    });
+    const W = land ? 297 : 210;
+    for (let c = 1; c <= W; c++) ws.getColumn(c).width = MM / 7; // 1 mm（Calibri 11 最大數字寬 7 px：px ≈ 7 × width）
+    return { ws, row: 1, W };
+  }
+
+  function writePage(wb, S, pg) {
+    const { ws } = S;
+    const H = pg.h - 0.6, sn = (v) => Math.max(0, Math.min(H, Math.round(v / SNAP) * SNAP)); // 每頁略小於 A4，避免列印時多出空白頁
+    const ys = new Set([0, sn(H)]);
+    [...pg.texts, ...pg.pics.filter((p) => !p.wm), ...pg.frames].forEach((b) => { ys.add(sn(b.y0)); ys.add(sn(b.y1)); });
+    let edges = [...ys].sort((a, b) => a - b);
+    const MAXR = 400 / PT, ex = [edges[0]]; // 單列不得超過 409 pt
+    for (let i = 1; i < edges.length; i++) { const a = ex[ex.length - 1], b = edges[i], n = Math.ceil((b - a) / MAXR); for (let k = 1; k <= n; k++) ex.push(a + (b - a) * k / n); }
+    edges = ex.filter((v, i, a) => i === 0 || v - a[i - 1] > 1e-6);
+    const r0 = S.row;
+    edges.slice(1).forEach((y, i) => { ws.getRow(r0 + i).height = (y - edges[i]) * PT; });
+    const idx = (y) => { const v = sn(y); let bi = 0; edges.forEach((e, k) => { if (Math.abs(e - v) < Math.abs(edges[bi] - v)) bi = k; }); return bi; };
+    const rowOf = (y) => r0 + idx(y);
+    const colOf = (x) => Math.max(1, Math.min(S.W + 1, Math.round(x) + 1));
+    const used = new Set(), key = (r, c) => r * 1000 + c;
+    const free = (ra, rb, ca, cb) => { for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) if (used.has(key(r, c))) return false; return true; };
+    const take = (ra, rb, ca, cb) => { for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) used.add(key(r, c)); };
+    const edgeBorder = (ra, rb, ca, cb, bd) => {
+      if (!bd) return;
+      for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) {
+        const e = {};
+        if (bd.top && r === ra) e.top = bd.top; if (bd.bottom && r === rb) e.bottom = bd.bottom;
+        if (bd.left && c === ca) e.left = bd.left; if (bd.right && c === cb) e.right = bd.right;
+        if (Object.keys(e).length) { const cell = ws.getCell(r, c); cell.border = { ...(cell.border || {}), ...e }; }
+      }
+    };
+    const fillRange = (ra, rb, ca, cb, fill) => { if (!fill || fill === 'FFFFFFFF') return; for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) ws.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } }; };
+    pg.frames.forEach((f) => { const ra = rowOf(f.y0), rb = rowOf(f.y1) - 1, ca = colOf(f.x0), cb = colOf(f.x1) - 1; if (rb < ra || cb < ca) return; fillRange(ra, rb, ca, cb, f.fill); edgeBorder(ra, rb, ca, cb, f.border); });
+    // 先配置所有文字框（原尺寸），再讓單行文字向空格延伸（避免 Excel 字寬較寬時截斷），最後寫入
+    const placed = [];
+    pg.texts.forEach((t) => {
+      const ra = rowOf(t.y0); let ca = colOf(t.x0), rb = Math.max(ra, rowOf(t.y1) - 1), cb = Math.max(ca, colOf(t.x1) - 1);
+      if (!free(ra, rb, ca, cb)) { while (rb > ra && !free(ra, rb, ca, cb)) rb--; while (cb > ca && !free(ra, rb, ca, cb)) cb--; if (!free(ra, rb, ca, cb)) return; }
+      take(ra, rb, ca, cb);
+      placed.push({ t, ra, rb, ca, cb, one: t.runs.length && !t.runs.some((r) => r.text.includes('\n')) && !t.border && !t.fill });
+    });
+    placed.forEach((q) => {
+      if (!q.one) return;
+      const al0 = q.t.align === 'center' ? 'c' : q.t.align === 'right' || q.t.align === 'end' ? 'r' : 'l';
+      for (let n = 0; n < 30; n++) {
+        const gl = al0 !== 'l' && q.ca > 1 && free(q.ra, q.rb, q.ca - 1, q.ca - 1), gr = al0 !== 'r' && q.cb < S.W && free(q.ra, q.rb, q.cb + 1, q.cb + 1);
+        if (al0 === 'c' && !(gl && gr)) break;
+        if (gl) { q.ca--; take(q.ra, q.rb, q.ca, q.ca); } if (gr) { q.cb++; take(q.ra, q.rb, q.cb, q.cb); }
+        if (!gl && !gr) break;
+      }
+    });
+    placed.forEach(({ t, ra, rb, ca, cb, one }) => {
+      fillRange(ra, rb, ca, cb, t.fill); edgeBorder(ra, rb, ca, cb, t.border);
+      if (rb > ra || cb > ca) ws.mergeCells(ra, ca, rb, cb);
+      const cell = ws.getCell(ra, ca);
+      if (t.runs.length) { cell.value = t.runs.length === 1 ? t.runs[0].text : { richText: t.runs }; cell.font = t.runs[0].font; }
+      const al = t.align === 'center' ? 'center' : t.align === 'right' || t.align === 'end' ? 'right' : 'left';
+      cell.alignment = { horizontal: al, vertical: t.valign, wrapText: !one };
+    });
+    const fr = (y) => { const v = Math.max(0, Math.min(H, y)); let i = 0; while (i < edges.length - 2 && edges[i + 1] <= v) i++; const h = edges[i + 1] - edges[i] || 1; return r0 - 1 + i + (v - edges[i]) / h; };
+    pg.pics.forEach((p) => {
+      const m = /^data:image\/(\w+);base64,(.*)$/.exec(p.data); if (!m) return;
+      let id = IMC.get(p.data);
+      if (id == null) { id = wb.addImage({ base64: m[2], extension: m[1] === 'jpg' ? 'jpeg' : m[1] }); IMC.set(p.data, id); }
+      const y1 = Math.min(p.y1, H - 1.5); // 不超出本頁（否則列印多出空白頁）
+      ws.addImage(id, { tl: { col: Math.max(0, p.x0), row: fr(p.y0) }, ext: { width: (p.x1 - p.x0) * MM, height: Math.max(1, y1 - p.y0) * MM }, editAs: 'oneCell' });
+    });
+    if (r0 > 1) ws.getRow(r0 - 1).addPageBreak(); // 分頁加在頁與頁之間（最後一頁後不加，避免多出空白頁）
+    S.row = r0 + edges.length - 1;
+  }
+
+  /** nodes：輸出 PDF 之頁面節點（.a4 計算書／數量表頁、.dpage 配置圖頁），與預覽、列印相同 */
+  async function exportPages(nodes, fname, onProgress) {
+    await ensureLibs();
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute;left:-30000px;top:0;';
+    document.body.appendChild(host);
+    nodes.forEach((n) => host.appendChild(n));
+    try {
+      await Promise.all(Array.from(host.querySelectorAll('img')).map((im) => (im.complete ? 0 : new Promise((ok) => { im.onload = im.onerror = ok; }))));
+      WMC = {}; IMC = new Map();
+      const wb = new root.ExcelJS.Workbook();
+      wb.creator = 'SUCOOT 模板設計'; wb.created = new Date();
+      const sheets = {}; let k = 0, dwgN = 0;
+      for (const n of nodes) {
+        const kind = n.classList.contains('dpage') ? 'dwg' : n.dataset.out === 'bom' ? 'bom' : 'book';
+        const key = kind === 'dwg' ? `dwg${++dwgN}` : kind;
+        if (!sheets[key]) sheets[key] = sheetFor(wb, kind === 'book' ? '計算書' : kind === 'bom' ? '數量表' : `配置圖${dwgN}`, n.classList.contains('land'));
+        writePage(wb, sheets[key], await capture(n));
+        const S = sheets[key]; S.ws.pageSetup.printArea = `A1:${S.ws.getColumn(S.W).letter}${S.row - 1}`; // 列印範圍固定為整張 A4（否則只印有內容之欄並置中）
+        if (onProgress) onProgress(++k, nodes.length);
+      }
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = fname; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      return { pages: nodes.length, size: buf.byteLength };
+    } finally { host.remove(); }
+  }
+
+  root.FormworkXlsx = { exportPages };
 })(typeof self !== 'undefined' ? self : this);
