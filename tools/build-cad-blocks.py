@@ -320,10 +320,21 @@ if ch:
             ax0 = xa; ym = (ya + yb) / 2
             blocks['CHE'] = [[q[0]] + [round(v, 2) for v in ([q[1] - ax0, q[2] - ym, q[3] - ax0, q[4] - ym] if q[0] == 'L' else [q[1] - ax0, q[2] - ym] + q[3:])] for q in sec]
 
+# ---------------- 蜂巢鋼調整器（Base Beam Jack）：本體（端板貼蜂巢鋼斜撐端板 x = 0，161 面）＋螺桿（眼孔為原點，桿身朝 −x）
+bj = find('Base_Beam_Jack', None)
+for b in bj.blocks:
+    if not b.name.startswith('A$C'): continue
+    p0 = prims(bj, b.name, Matrix44())
+    if not p0: continue
+    x0, x1, y0, y1 = ext(p0)
+    if abs((x1 - x0) - 230) < 2 and abs((y1 - y0) - 161) < 2: blocks['JACKB'] = prims(bj, b.name, mtx(1, 0, 0, 1, -x0, -(y0 + y1) / 2))
+    elif abs((x1 - x0) - 300) < 2 and find_circle(p0) and 'JACKR' not in blocks:
+        c = find_circle(p0)[0]; blocks['JACKR'] = prims(bj, b.name, mtx(1, 0, 0, 1, -c[1], -c[2]))
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, 'w') as fh:
     fh.write('/* 公司產品 CAD 圖塊（由 tools/build-cad-blocks.py 產生，勿手改；僅存於私有進階版） */\n')
     fh.write('self.__CAD_BLOCKS = ' + json.dumps(blocks, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print(len(blocks), 'blocks', sum(len(v) for v in blocks.values()), 'entities', os.path.getsize(OUT) // 1024, 'KB')
-for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF', 'PPSCREW', 'PPTUBE', 'SFS', 'SFT', 'CLAMPS', 'PLATBK', 'DIAG', 'CHF2000', 'CHT2000', 'CHE'):
+for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF', 'PPSCREW', 'PPTUBE', 'SFS', 'SFT', 'CLAMPS', 'PLATBK', 'DIAG', 'CHF2000', 'CHT2000', 'CHE', 'JACKB', 'JACKR'):
     if k in blocks: print(k, [round(v, 1) for v in ext(blocks[k])], len(blocks[k]))

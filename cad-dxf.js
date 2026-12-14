@@ -432,6 +432,16 @@
       put(name, 'FW-BRACE', axisM(b.s, b.e)); used.add(el);
       all.filter((q) => has(q, 'bbplate') && q.tagName === 'polygon' && !used.has(q)).forEach((q) => { const c = ctr(polyPts(svg, q)); const t = ((c[0] - b.s[0]) * (b.e[0] - b.s[0]) + (c[1] - b.s[1]) * (b.e[1] - b.s[1])) / (b.l * b.l), dd = Math.abs((c[0] - b.s[0]) * (b.e[1] - b.s[1]) - (c[1] - b.s[1]) * (b.e[0] - b.s[0])) / b.l; if (t > -0.05 && t < 1.05 && dd < 20) used.add(q); });
     });
+    // ---- 蜂巢鋼調整器（Base Beam Jack）：Ø45 帶狀，貼蜂巢鋼斜撐段之一端為端板，另一端為眼孔（調整長 = 眼孔至端板面）
+    const bbBars = cls('bracebb').map((q) => barOf(q)).filter(Boolean);
+    cls('braceadj').filter((el) => el.tagName === 'polygon').forEach((el) => {
+      const b = barOf(el); if (!b || !BLK().JACKB || !BLK().JACKR) return;
+      const dEnd = (p) => Math.min(...bbBars.map((q) => Math.min(Math.hypot(q.s[0] - p[0], q.s[1] - p[1]), Math.hypot(q.e[0] - p[0], q.e[1] - p[1]))), 1e9);
+      const [face, eye] = dEnd(b.s) <= dEnd(b.e) ? [b.s, b.e] : [b.e, b.s];
+      const a2 = Math.round(b.l), name = `JACK${a2}`;
+      if (!defs[name]) defs[name] = [...BLK().JACKB, ...BLK().JACKR.map((q) => (q[0] === 'L' ? ['L', q[1] + a2, q[2], q[3] + a2, q[4]] : [q[0], q[1] + a2, ...q.slice(2)]))];
+      put(name, 'FW-BRACE', axisM(face, eye)); used.add(el);
+    });
     // ---- 斜撐底座（Spindle Foot）側視：底板 200×10＋耳板
     const bb0 = cls('bracebase');
     bb0.filter((el) => el.tagName === 'rect').forEach((el) => {

@@ -866,7 +866,7 @@
     const lines = [
       `${P.name || '模板設計'}${P.item ? '　' + P.item : ''}　${m.isWall ? '牆模' : '柱模'}配置圖（單位 mm，比例 1:1）`,
       `報告編號 ${reportId()}${P.date ? '　日期 ' + P.date : ''}${P.designer ? '　' + P.designer : ''}`,
-      '主要構件為實固股份有限公司產品 CAD 圖塊（INSERT，依長度分段）；Top Beam Clip、蜂巢鋼調整器等為示意繪製。',
+      '主要構件為實固股份有限公司產品 CAD 圖塊（INSERT，依長度分段）；Top Beam Clip 等為示意繪製。',
     ];
     return window.FormworkDxf.build([{ svg: $('elev') }, { svg: $('sect') }, { svg: $('plan'), below: true }], { lines, model: m });
   }
