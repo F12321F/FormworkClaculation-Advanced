@@ -15,6 +15,10 @@
   TBE     上頂樑斷面：x 0..50，y 0..135（y = 0 為縫側）
   NUTS    盤帽 WN-92P 側視：x 自貼合面向外，y 置中（螺桿軸 y = 0）
   NUTF    盤帽 WN-92P 正視：中心 (0, 0)
+  SEAT90S 90° 蜂巢鋼斜撐座（Spindle Connector 90）側視：u 自蜂巢鋼外緣沿斜撐方向（扁方管 u < 0），v 置中
+  SEAT90P 同上俯視（二片鐵）
+  RACP    矩形連接器（Right Angle Connector）俯視 200×200，中心 (0, 0)
+  RACF    矩形連接器正視（貼蜂巢鋼端板之面）：x 寬 161、y 深 200，中心 (0, 0)
 """
 import sys, os, glob, json, math, logging
 logging.disable(logging.WARNING)
@@ -39,7 +43,7 @@ def prims(doc, name, M):
     """圖塊 → 基本圖元（已套用 M）：['L',x1,y1,x2,y2] ['C',x,y,r] ['A',x,y,r,a0,a1] ['T',x,y,h,rot,text]"""
     out = []
     bk = doc.blocks.get(name)
-    for e in recursive_decompose(bk):
+    for e in recursive_decompose([q for q in bk if not q.dxf.get('invisible', 0)]):  # 動態圖塊：略過不可見之視圖
         t = e.dxftype()
         try:
             if t in ('DIMENSION', 'HATCH', 'POINT', 'ATTDEF', 'LEADER', 'MULTILEADER', 'SOLID', '3DFACE', 'WIPEOUT', 'IMAGE', 'XLINE', 'RAY'):
@@ -178,10 +182,36 @@ if face:
     n, x0, x1, y0, y1 = face
     blocks['NUTF'] = prims(wn, n, mtx(1, 0, 0, 1, -(x0 + x1) / 2, -(y0 + y1) / 2))
 
+# ---------------- 90° 蜂巢鋼斜撐座（Spindle Connector 90）側視：u 自蜂巢鋼外緣（端板貼合面）沿斜撐方向，扁方管在 u < 0（插入蜂巢鋼縫），v 置中
+sc = find('Spindle_Connector', 'Spindle Connector')
+side = next((b.name for b in sc.blocks if b.name.startswith('A$C') and abs(ext(prims(sc, b.name, Matrix44()))[1] - ext(prims(sc, b.name, Matrix44()))[0] - 175) < 2), None)
+if side:
+    # 該視圖於 Spindle Connector 內插入點 (−25, −50)；端板貼蜂巢鋼面於 x = 70 → u = 95 − x，v = y − 50
+    blocks['SEAT90S'] = prims(sc, side, mtx(-1, 0, 0, 1, 95, -50))
+# 俯視（二片鐵內淨距 50 可見）：Spindle Connector 本身線條，端板貼蜂巢鋼面於 x = 70 → u = 70 − x
+blocks['SEAT90P'] = prims(sc, 'Spindle Connector', mtx(-1, 0, 0, 1, 70, 0))
+
+# ---------------- 矩形連接器（Right Angle Connector）：俯視 200×200、正視（貼蜂巢鋼端板之面）161×200
+rac = find('Right_Angle', None)
+for b in rac.blocks:
+    if not b.name.startswith('*U'): continue
+    vis = [q for q in b if not q.dxf.get('invisible', 0)]
+    if vis and all(q.dxftype() != 'INSERT' for q in vis):  # 俯視：本身線條（cm）
+        p0 = prims(rac, b.name, Matrix44()); x0, x1, y0, y1 = ext(p0)
+        blocks['RACP'] = prims(rac, b.name, mtx(10, 0, 0, 10, -(x0 + x1) / 2 * 10, -(y0 + y1) / 2 * 10))
+        break
+for b in rac.blocks:
+    if not b.name.startswith('A$C'): continue
+    p0 = prims(rac, b.name, Matrix44())
+    if not p0: continue
+    x0, x1, y0, y1 = ext(p0)
+    if abs((x1 - x0) - 161) < 2 and abs((y1 - y0) - 200) < 2:  # 正視（x 寬 161、y 深 200）
+        blocks['RACF'] = prims(rac, b.name, mtx(1, 0, 0, 1, -(x0 + x1) / 2, -(y0 + y1) / 2))
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, 'w') as fh:
     fh.write('/* 公司產品 CAD 圖塊（由 tools/build-cad-blocks.py 產生，勿手改；僅存於私有進階版） */\n')
     fh.write('self.__CAD_BLOCKS = ' + json.dumps(blocks, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print(len(blocks), 'blocks', sum(len(v) for v in blocks.values()), 'entities', os.path.getsize(OUT) // 1024, 'KB')
-for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF'):
+for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF'):
     if k in blocks: print(k, [round(v, 1) for v in ext(blocks[k])], len(blocks[k]))

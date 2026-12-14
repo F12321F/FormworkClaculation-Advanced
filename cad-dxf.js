@@ -359,6 +359,38 @@
       used.add(el);
       all.filter((q) => q.tagName === 'circle' && (has(q, 'nut') || has(q, 'tie'))).forEach((q) => { const r = boxOf(svg, q); if (r && Math.hypot(r.cx - b.cx, r.cy - b.cy) < 1 && r.w <= 82) used.add(q); });
     });
+    // ---- 90° 蜂巢鋼斜撐座（Spindle Connector 90）側視：端板 15×100、扁方管 80×40（插入蜂巢鋼縫）、二片鐵 80×50、Ø21 孔
+    const s90 = cls('seat90').filter((el) => el.tagName === 'rect');
+    s90.forEach((el) => {
+      if (has(el, 'plate')) return;
+      const b = boxOf(svg, el); if (!b) return;
+      const hz = near(b.w, 15, 2) && near(b.h, 100, 3), vt = near(b.h, 15, 2) && near(b.w, 100, 3);
+      if (!hz && !vt) return;
+      const tube = s90.find((q) => q !== el && !has(q, 'plate') && (() => { const r = boxOf(svg, q); return r && Math.hypot(r.cx - b.cx, r.cy - b.cy) < 80 && ((near(r.w, 80, 3) && near(r.h, 40, 3)) || (near(r.h, 80, 3) && near(r.w, 40, 3))); })());
+      const pl = s90.filter((q) => has(q, 'plate') && (() => { const r = boxOf(svg, q); return r && Math.hypot(r.cx - b.cx, r.cy - b.cy) < 80; })());
+      if (!tube && pl.length < 2) return;
+      const top = !tube; // 俯視（平面）：無扁方管（在蜂巢鋼內），見二片鐵
+      const t = tube ? boxOf(svg, tube) : null, pc = pl.map((q) => boxOf(svg, q)).reduce((a2, r) => [a2[0] + r.cx / pl.length, a2[1] + r.cy / pl.length], [0, 0]);
+      const d = top ? (hz ? [-Math.sign(pc[0] - b.cx), 0] : [0, -Math.sign(pc[1] - b.cy)]) : hz ? [Math.sign(t.cx - b.cx), 0] : [0, Math.sign(t.cy - b.cy)]; // 指向蜂巢鋼
+      const face = [b.cx + d[0] * (hz ? b.w : b.h) / 2, b.cy + d[1] * (hz ? b.w : b.h) / 2]; // 端板貼蜂巢鋼面
+      const U = [-d[0], -d[1]], V = [-U[1], U[0]];
+      const bn = top ? 'SEAT90P' : 'SEAT90S';
+      if (!BLK()[bn]) return;
+      if (!defs[bn]) defs[bn] = BLK()[bn];
+      put(bn, 'FW-BRACE', Maff(U[0], U[1], V[0], V[1], face[0], face[1]));
+      used.add(el); if (tube) used.add(tube);
+      const reach = { x0: Math.min(face[0], face[0] + U[0] * 100) - 55, x1: Math.max(face[0], face[0] + U[0] * 100) + 55, y0: Math.min(face[1], face[1] + U[1] * 100) - 55, y1: Math.max(face[1], face[1] + U[1] * 100) + 55 };
+      all.filter((q) => (has(q, 'seat90') && has(q, 'plate')) || has(q, 'seat90hole')).forEach((q) => { if (!used.has(q) && inside(reach, q, 0)) used.add(q); });
+    });
+    // ---- 矩形連接器（Right Angle Connector）：平面 200×200 俯視、立面 200×161 正視
+    cls('conn').filter((el) => el.tagName === 'rect').forEach((el) => {
+      const b = boxOf(svg, el); if (!b) return;
+      if (near(b.w, 200, 12) && near(b.h, 200, 12) && BLK().RACP) { if (!defs.RACP) defs.RACP = BLK().RACP; put('RACP', 'FW-CORNER', Maff(1, 0, 0, 1, b.cx, b.cy)); used.add(el); }
+      else if (BLK().RACF && ((near(b.w, 200, 12) && near(b.h, 161, 12)) || (near(b.w, 161, 12) && near(b.h, 200, 12)))) {
+        if (!defs.RACF) defs.RACF = BLK().RACF;
+        put('RACF', 'FW-CORNER', near(b.w, 161, 12) ? Maff(1, 0, 0, 1, b.cx, b.cy) : Maff(0, 1, 1, 0, b.cx, b.cy)); used.add(el);
+      }
+    });
     return { ins, used };
   }
 
