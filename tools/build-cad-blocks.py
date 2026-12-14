@@ -208,10 +208,122 @@ for b in rac.blocks:
     if abs((x1 - x0) - 161) < 2 and abs((y1 - y0) - 200) < 2:  # 正視（x 寬 161、y 深 200）
         blocks['RACF'] = prims(rac, b.name, mtx(1, 0, 0, 1, -(x0 + x1) / 2, -(y0 + y1) / 2))
 
+def vis_prims(doc, name, M):
+    return prims(doc, name, M)
+
+def find_circle(p):
+    return [q for q in p if q[0] == 'C']
+
+# ---------------- 可調斜撐桿（Push-Pull 1.0～1.7m）：螺桿端（眼孔為原點，沿 +x）、中管（x 0..900，置中）
+pp = find('Push-Pull', None)
+for b in pp.blocks:
+    if not b.name.startswith('A$C'): continue
+    p0 = prims(pp, b.name, Matrix44()); x0, x1, y0, y1 = ext(p0)
+    cs = find_circle(p0)
+    if cs and abs((x1 - x0) - 510) < 3:
+        hx, hy = cs[0][1], cs[0][2]
+        blocks['PPSCREW'] = prims(pp, b.name, mtx(1, 0, 0, 1, -hx, -hy))
+    elif abs((x1 - x0) - 900) < 3:
+        ax = [q for q in p0 if q[0] == 'L' and abs(q[2] - q[4]) < 0.01 and abs(q[3] - q[1]) > 800]
+        yc = ax[0][2] if ax else (y0 + y1) / 2
+        blocks['PPTUBE'] = prims(pp, b.name, mtx(1, 0, 0, 1, -x0, -yc))
+
+# ---------------- 斜撐底座（Spindle Foot）：側視（底板底面中心為原點，y 向上）、俯視（中心，x 為耳板方向＝斜撐方向）
+sf = find('Spindle_Foot', 'Spindle Foot')
+for b in sf.blocks:
+    if not b.name.startswith('*U'): continue
+    p0 = prims(sf, b.name, Matrix44())
+    if not p0: continue
+    x0, x1, y0, y1 = ext(p0)
+    if (y1 - y0) < 120 and 'SFS' not in blocks: blocks['SFS'] = prims(sf, b.name, mtx(1, 0, 0, 1, -(x0 + x1) / 2, -y0))
+    elif (y1 - y0) > 150 and 'SFT' not in blocks: blocks['SFT'] = prims(sf, b.name, mtx(1, 0, 0, 1, -(x0 + x1) / 2, -(y0 + y1) / 2))
+
+# ---------------- 蜂巢鋼緊結（Base Beam Clamp）側視：u 自蜂巢鋼外緣向外（插板插銷 u = −40），v 向上
+bc = find('Base_Beam_Clamp', 'Base Beam Clamp')
+blocks['CLAMPS'] = prims(bc, 'Base Beam Clamp', mtx(1, 0, 0, 1, -40, 0))
+
+# ---------------- 施工平台托架（Platform Bracket for 200x161 Base Beam）側視：u 自舌板端（插銷 u = 30），v 置中於托架高
+pf = find('Platform_Bracket', None)
+for b in pf.blocks:
+    if not b.name.startswith('A$C'): continue
+    p0 = prims(pf, b.name, Matrix44())
+    if not p0: continue
+    x0, x1, y0, y1 = ext(p0)
+    if abs((x1 - x0) - 800) < 5 and (y1 - y0) < 200:
+        cs = sorted(find_circle(p0), key=lambda q: q[1])
+        yc = cs[0][2] if cs else (y0 + y1) / 2
+        blocks['PLATBK'] = prims(pf, b.name, mtx(1, 0, 0, 1, -x0, -yc))
+
+# ---------------- L 型斜拉桿座（Triangle Plate）俯視：插銷孔為原點，u 沿蜂巢鋼軸（底板長端在 −u），v 向外（蜂巢鋼外緣 v = 40）
+tp = find('Triangle_Plate', None)
+for b in tp.blocks:
+    if not b.name.startswith('*U'): continue
+    vis = [q for q in b if not q.dxf.get('invisible', 0)]
+    p0 = prims(tp, b.name, Matrix44())
+    cs = find_circle(p0)
+    if not cs: continue
+    # 俯視：含斜板（斜線）＋插銷孔
+    if any(q[0] == 'L' and abs(q[1] - q[3]) > 5 and abs(q[2] - q[4]) > 5 for q in p0):
+        hx, hy = cs[0][1], cs[0][2]
+        blocks['DIAG'] = prims(tp, b.name, mtx(0, 10, 10, 0, -10 * hy, -10 * hx))  # u = 10(y − hy)，v = 10(x − hx)
+        break
+
+# ---------------- 槽鋼 75×40（公司圖 GB-75…蜂巢鋼用）：正視（75 面，Ø21 孔距端 100、200）、俯視（40 面）、斷面 C
+ch = find('', None) if False else None
+for f in sorted(glob.glob(os.path.join(SRC, '*.dxf'))):
+    d = ezdxf.readfile(f)
+    t = ' '.join(e.plain_text() for e in d.modelspace().query('MTEXT'))
+    if 'GB-75-B' in t and '蜂巢鋼用' in t: ch = d; break
+if ch:
+    ents = [e for e in ch.modelspace() if e.dxf.layer not in ('DIM',) and e.dxftype() in ('LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE')]
+    tmp = ch.blocks.new('__CH_ALL')
+    for e in ents: tmp.add_entity(e.copy())
+    allp = prims(ch, '__CH_ALL', Matrix44())
+    # 依區域分視圖：長 2000 之兩外框（高 75＝正視、高 40＝俯視），其餘為斷面
+    rects = [q for q in allp if q[0] == 'L' and abs(abs(q[3] - q[1]) - 2000) < 1]
+    ys = sorted(set(round(q[2], 1) for q in rects))
+    xL = min(min(q[1], q[3]) for q in rects); xR = xL + 2000
+    def region(y0, y1, xa=xL - 1, xb=xR + 1):
+        out = []
+        for q in allp:
+            if q[0] == 'L': xs_, ys_ = (q[1], q[3]), (q[2], q[4])
+            else: xs_, ys_ = (q[1] - q[3], q[1] + q[3]), (q[2] - q[3], q[2] + q[3])
+            if min(xs_) >= xa and max(xs_) <= xb and min(ys_) >= y0 - 1 and max(ys_) <= y1 + 1: out.append(q)
+        return out
+    # 正視：高 75 之框
+    groups = {}
+    for y in ys:
+        for y2 in ys:
+            if abs((y2 - y) - 75) < 0.6: groups['F'] = (y, y2)
+            if abs((y2 - y) - 40) < 0.6: groups['T'] = (y, y2)
+    if 'F' in groups:
+        y0, y1 = groups['F']; fp = region(y0, y1)
+        Mf = mtx(1, 0, 0, 1, -xL, -(y0 + y1) / 2)
+        blocks['CHF2000'] = [[q[0]] + [round(v, 2) for v in ([q[1] - xL, q[2] - (y0 + y1) / 2, q[3] - xL, q[4] - (y0 + y1) / 2] if q[0] == 'L' else [q[1] - xL, q[2] - (y0 + y1) / 2] + q[3:])] for q in fp]
+    if 'T' in groups:
+        y0, y1 = groups['T']; tpp = region(y0, y1)
+        # 腹板線（距一側 5）：y = 0 為腹板背面
+        web = [q for q in tpp if q[0] == 'L' and abs(abs(q[3] - q[1]) - 2000) < 1 and min(abs(q[2] - y0), abs(q[2] - y1)) > 1]
+        flip = web and abs(web[0][2] - y1) < abs(web[0][2] - y0)
+        blocks['CHT2000'] = [[q[0]] + [round(v, 2) for v in ([q[1] - xL, (y1 - q[2]) if flip else (q[2] - y0), q[3] - xL, (y1 - q[4]) if flip else (q[4] - y0)] if q[0] == 'L' else [q[1] - xL, (y1 - q[2]) if flip else (q[2] - y0)] + ([q[3]] + ([round((-q[5]) % 360, 2), round((-q[4]) % 360, 2)] if (flip and q[0] == 'A') else q[4:])))] for q in tpp]
+    # 斷面：x 範圍在長向視圖左側、寬 40 高 75 者（腹板在 x 小側）
+    secp = [q for q in allp if (q[1] if q[0] != 'L' else min(q[1], q[3])) < xL - 50]
+    if secp:
+        x0, x1, y0, y1 = ext(secp)
+        # 取寬 40、高 75 之斷面（直立 C）
+        cand = [q for q in secp]
+        vl = [q for q in cand if q[0] == 'L' and abs(q[1] - q[3]) < 0.01 and abs(abs(q[4] - q[2]) - 75) < 0.6]
+        if vl:
+            v0 = sorted(vl, key=lambda q: q[1])[0]
+            xa, ya, yb = v0[1], min(v0[2], v0[4]), max(v0[2], v0[4])
+            sec = region(ya, yb, xa - 1, xa + 41)
+            ax0 = xa; ym = (ya + yb) / 2
+            blocks['CHE'] = [[q[0]] + [round(v, 2) for v in ([q[1] - ax0, q[2] - ym, q[3] - ax0, q[4] - ym] if q[0] == 'L' else [q[1] - ax0, q[2] - ym] + q[3:])] for q in sec]
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, 'w') as fh:
     fh.write('/* 公司產品 CAD 圖塊（由 tools/build-cad-blocks.py 產生，勿手改；僅存於私有進階版） */\n')
     fh.write('self.__CAD_BLOCKS = ' + json.dumps(blocks, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print(len(blocks), 'blocks', sum(len(v) for v in blocks.values()), 'entities', os.path.getsize(OUT) // 1024, 'KB')
-for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF'):
+for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF', 'PPSCREW', 'PPTUBE', 'SFS', 'SFT', 'CLAMPS', 'PLATBK', 'DIAG', 'CHF2000', 'CHT2000', 'CHE'):
     if k in blocks: print(k, [round(v, 1) for v in ext(blocks[k])], len(blocks[k]))
