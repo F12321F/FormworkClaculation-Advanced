@@ -53,14 +53,17 @@ assert.strictEqual(mi.L.tieMode, 'inside');
 assert.ok(mi.rules.filter((r) => r.key.startsWith('tieclash')).every((r) => r.status === 'ok'));
 assert.ok(A.bom(mi, 1).items.some((it) => it.key === 'pvc'));
 
-// 柱角斜撐：預設依高度自動（8.5 m 柱可調斜撐桿撐不到 50% → 蜂巢鋼斜撐），列入數量表
-assert.strictEqual(m.brace.type, 'bb');
-assert.ok(m.brace.reach && m.brace.z >= 0.5 * m.L.H);
-assert.ok(m.brace.adjLen >= 285 && m.brace.adjLen <= 450);
-const bolt = b.items.find((it) => it.key === 'braceBolt');
-assert.strictEqual(bolt.qty, m.brace.n * (2 + m.brace.bbPieces.length - 1) * 4);
-assert.ok(b.items.some((it) => it.key === 'braceAdj') && b.items.some((it) => it.key === 'bracePin'));
-assert.ok(m.items.find((x) => x.key === 'brace').book === false);
+// 柱角斜撐：設計力改取模板頂側向力（行動版 eb8d2df）後預設可調斜撐桿即 OK；指定蜂巢鋼斜撐時列入數量表
+assert.strictEqual(m.brace.type, 'adj');
+assert.ok(m.brace.check.ratio <= 1);
+{ const mB = A.solve({ ...A.DEFAULTS, braceType: 'bb' }), bB = A.bom(mB, 1);
+  assert.strictEqual(mB.brace.type, 'bb');
+  assert.ok(mB.brace.reach && mB.brace.z >= 0.5 * mB.L.H);
+  assert.ok(mB.brace.adjLen >= 285 && mB.brace.adjLen <= 450);
+  const bolt = bB.items.find((it) => it.key === 'braceBolt');
+  assert.strictEqual(bolt.qty, mB.brace.n * (2 + mB.brace.bbPieces.length - 1) * 4);
+  assert.ok(bB.items.some((it) => it.key === 'braceAdj') && bB.items.some((it) => it.key === 'bracePin'));
+  assert.ok(mB.items.find((x) => x.key === 'brace').book === false); }
 // 可調斜撐桿撐不到目標高度 → 警示；手動接最上層 → 超出長度 NG
 const G0 = { prelap: 0, freeboard: 0 }; // 原幾何（行動版 8f5d5f1 預設改 0.05／0.1）
 const ma = A.solve({ ...A.DEFAULTS, ...G0, braceType: 'adj' });
@@ -72,7 +75,10 @@ assert.strictEqual(mb.rules.find((r) => r.key === 'brace').status, 'ng');
 const md = A.solve({ ...A.DEFAULTS, braceD: 800 });
 assert.ok(Math.abs(md.brace.len - Math.hypot(md.brace.h, 800)) < 1e-6 && md.brace.d === 800);
 assert.ok(md.brace.ang > 75 && md.rules.some((r) => r.key === 'braceAng' && r.status === 'warn'));
-assert.ok(Math.abs(md.brace.check.P - md.res.tie.force) < 1e-9); // 設計荷重取螺桿最大拉力（行動版 b1df087）
+{ const k = md.brace.check; // 設計荷重取模板頂側向力 q·b，對底座取力矩，P = H / cosθ（行動版 eb8d2df）
+  assert.strictEqual(k.qH, 1.5); assert.ok(Math.abs(k.H - k.qH * k.bTrib / 1000 * k.hTop / md.brace.h) < 1e-9);
+  assert.ok(Math.abs(k.P - k.H / Math.cos(md.brace.angRad)) < 1e-9);
+  const mp = A.solve({ ...A.DEFAULTS, braceD: 800, braceP0: 5 }); assert.strictEqual(mp.brace.check.P, 5); } // 指定 P0 取代
 
 // 報告編號格式
 assert.ok(/^SC-\d{8}-[0-9A-Z]{7}$/.test(A.reportId({ inp: A.DEFAULTS })));
@@ -154,7 +160,7 @@ assert.strictEqual(A.solve({ ...A.DEFAULTS, nutType: 'WN-94' }).tieOpt.plate.cod
 // 牆斜撐：每單元 2 排（單元兩端蜂巢鋼）；指定每排 2 支 → 下支、上下水平力相同
 assert.deepStrictEqual(w0.brace.x, w0.L.units.flatMap((u) => [u.bbX[0], u.bbX[u.bbX.length - 1]]));
 const wr2 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 6, D: 0.3, braceRowN: '2' });
-assert.ok(wr2.brace.lower && wr2.brace.perRow === 2 && wr2.brace.check.P === wr2.brace.lower.check.P);
+assert.ok(wr2.brace.lower && wr2.brace.perRow === 2 && wr2.brace.lower.check.P > wr2.brace.check.P) // 兩支各以全部側向力檢核，下支力臂短、軸力較大（行動版 eb8d2df）;
 assert.strictEqual(A.bom(wr2, 1).items.find((x) => x.key === 'braceBase').qty, 2 * A.bom(w0, 1).items.find((x) => x.key === 'braceBase').qty);
 // 槽鋼自動取 ≤ 單元寬之制式長；底端槽鋼加倍；斜拉每相鄰兩層 1 支
 assert.ok(w0.L.units.every((u) => u.segs[0].chan <= u.w));

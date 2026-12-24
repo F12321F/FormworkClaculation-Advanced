@@ -185,8 +185,9 @@
         <label id="bracePerRow">每面支數<select id="bracePer"><option value="auto" selected>自動（面寬 ≥ 1.0 m 或模板高 ≥ 6 m 取 2 支）</option><option value="1">1 支（面中央）</option><option value="2">2 支（靠兩側，可抗扭轉）</option></select></label>
         <label id="braceSideRow" hidden>撐斜撐側<select id="braceSides"><option value="1" selected>單側</option><option value="2">雙側</option></select></label>
         <label>斜撐與地面夾角 (°)<input type="number" id="braceAng" value="60" step="5" min="40" max="70" /></label>
-        <label>斜撐指定設計軸力 (kN，空白＝取螺桿最大拉力)<input type="number" id="braceP0" value="" step="1" min="0" placeholder="螺桿最大拉力" /></label>
-        <div class="hint">斜撐上端高度 ≥ 模板高 50%；設計荷重取螺桿最大拉力（保守），容許軸力依 AISC-ASD89 計算；鋼管／調整器 Fy 2520 kgf/cm²、E 2.1×10⁶ kgf/cm²（固定）。</div>
+        <label>斜撐側向設計力 (kN/m，作用於模板頂)<input type="number" id="braceQ" value="1.5" step="0.1" min="0" /></label>
+        <label>斜撐指定設計軸力 (kN，空白＝依側向力計算)<input type="number" id="braceP0" value="" step="1" min="0" placeholder="依側向力" /></label>
+        <div class="hint">斜撐上端高度 ≥ 模板高 50%；斜撐用於調整模板垂直度、抵抗風力及施工側推力，混凝土側壓由螺桿承受（兩面平衡），故設計軸力取側向力 q（預設 1.5 kN/m，ACI 347 建議之最小值，作用於模板頂）× 每支負擔寬度，對斜撐底座取力矩換算；容許軸力依 AISC-ASD89 計算；鋼管／調整器 Fy 2520 kgf/cm²、E 2.1×10⁶ kgf/cm²（固定）。</div>
         <p class="hint">可調斜撐桿 Ø60×4.0t：1.0～2.5 m；Ø76×4.5t：2.5～4.5 m。蜂巢鋼斜撐：蜂巢鋼 1～3 支＋兩端調整器（285～450 mm）。上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1。斜撐僅供垂直度調整，只於 App 檢核及數量表／Excel 顯示，不列入計算書。</p>
       </details>
       <details id="platSet">
