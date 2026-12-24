@@ -412,8 +412,8 @@ p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .drawing .bbstiff { stroke: #111; stroke-width: 1; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .drawing .conn.in { fill: #94a3b8; }
 .drawing .tbclip { stroke: #083344; stroke-width: .6; vector-effect: non-scaling-stroke; }
-.drawing .tbclip.bolt { fill: #64748b; }
-.drawing .tbclip.nut { fill: #334155; }
+.drawing .tbclip.tbbolt { fill: #64748b; }
+.drawing .tbclip.tbnut { fill: #334155; }
 .drawing .braceadj { stroke: #431407; stroke-width: .8; vector-effect: non-scaling-stroke; }
 .drawing .braceadj.screw { fill: #fdba74; }
 .drawing .braceadj.rib { fill: #c2410c; }
@@ -421,3 +421,5 @@ p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .drawing .braceadj.plate { fill: #57534e; }
 .drawing .braceadj.eye, .drawing .bracethread.eye { fill: #78716c; }
 .drawing .bracebase.ear { fill: #6b7280; }
+.drawing .platdeck { fill: #a78bfa; }
+.drawing .platpin { fill: #fff; stroke-width: 1.5; }

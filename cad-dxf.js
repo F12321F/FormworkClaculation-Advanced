@@ -375,26 +375,27 @@
       if (used.has(el)) return;
       const p = polyPts(svg, el); if (p.length !== 4) return;
       const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1]], e2 = [p[2][0] - p[1][0], p[2][1] - p[1][1]], l1 = Math.hypot(...e1), l2 = Math.hypot(...e2);
-      const thin = near(Math.min(l1, l2), 8, 1.5) && near(Math.max(l1, l2), 118, 3); if (!thin) return;
+      const tk = Math.min(l1, l2), thin = (near(tk, 8, 1.5) || near(tk, 10, 1.5)) && near(Math.max(l1, l2), 118, 3); if (!thin) return;
       const c = [(p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2];
       const sv = l1 < l2 ? e1 : e2, ln = Math.hypot(...sv), u = [sv[0] / ln, sv[1] / ln];
       // 頭部（66 寬）方向決定朝外
-      const head = nuts.find((q) => q !== el && !used.has(q) && (() => { const r = polyPts(svg, q); if (r.length !== 4) return false; const cc = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; return Math.hypot(cc[0] - c[0], cc[1] - c[1]) < 60; })());
+      const head = nuts.find((q) => q !== el && !used.has(q) && (() => { const r = polyPts(svg, q); if (r.length !== 4) return false; const cc = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; return Math.hypot(cc[0] - c[0], cc[1] - c[1]) < 90; })());
       let s2 = 1;
       if (head) { const r = polyPts(svg, head), cc = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; s2 = ((cc[0] - c[0]) * u[0] + (cc[1] - c[1]) * u[1]) >= 0 ? 1 : -1; }
-      const U = [u[0] * s2, u[1] * s2], V = [-U[1], U[0]], o = [c[0] - U[0] * 4, c[1] - U[1] * 4];
+      const U = [u[0] * s2, u[1] * s2], V = [-U[1], U[0]], off = tk > 9 ? 8 : 4, o = [c[0] - U[0] * off, c[1] - U[1] * off]; // 貼合面：底板 3～13（新畫法）或 0～8
       if (!defs.NUTS) defs.NUTS = BLK().NUTS;
       put('NUTS', 'FW-NUT', Maff(U[0], U[1], V[0], V[1], o[0], o[1]));
       used.add(el);
-      all.filter((q) => has(q, 'nut') && q.tagName === 'polygon' && !used.has(q)).forEach((q) => { const r = polyPts(svg, q); const cc = r.reduce((a2, v) => [a2[0] + v[0] / r.length, a2[1] + v[1] / r.length], [0, 0]); if (Math.hypot(cc[0] - c[0], cc[1] - c[1]) < 70) used.add(q); });
+      all.filter((q) => (has(q, 'nut') || has(q, 'tie')) && q.tagName === 'polygon' && !used.has(q)).forEach((q) => { const r = polyPts(svg, q); const cc = r.reduce((a2, v) => [a2[0] + v[0] / r.length, a2[1] + v[1] / r.length], [0, 0]); const t = (cc[0] - o[0]) * U[0] + (cc[1] - o[1]) * U[1], d = Math.abs((cc[0] - o[0]) * V[0] + (cc[1] - o[1]) * V[1]); if (t > -5 && t < 95 && d < 60 && (has(q, 'nut') || Math.hypot(r[0][0] - r[2][0], r[0][1] - r[2][1]) < 100)) used.add(q); });
     });
     // ---- 盤帽 WN-92P 正視（底板 118×118＋錐座 Ø80＋頭部 Ø66＋螺桿 Ø17）
-    cls('nut').filter((el) => el.tagName === 'rect').forEach((el) => {
+    cls('nut').filter((el) => el.tagName === 'rect' || (el.tagName === 'polygon' && polyPts(svg, el).length === 8)).forEach((el) => {
+      if (used.has(el)) return;
       const b = boxOf(svg, el); if (!b || !near(b.w, 118, 3) || !near(b.h, 118, 3)) return;
       if (!defs.NUTF) defs.NUTF = BLK().NUTF;
       put('NUTF', 'FW-NUT', Maff(1, 0, 0, 1, b.cx, b.cy));
       used.add(el);
-      all.filter((q) => q.tagName === 'circle' && (has(q, 'nut') || has(q, 'tie'))).forEach((q) => { const r = boxOf(svg, q); if (r && Math.hypot(r.cx - b.cx, r.cy - b.cy) < 1 && r.w <= 82) used.add(q); });
+      all.filter((q) => q.tagName === 'circle' && (has(q, 'nut') || has(q, 'tie') || has(q, 'bbhole'))).forEach((q) => { const r = boxOf(svg, q); if (r && Math.hypot(r.cx - b.cx, r.cy - b.cy) < 70 && r.w <= 86 && (has(q, 'bbhole') ? r.w < 10 : Math.hypot(r.cx - b.cx, r.cy - b.cy) < 1)) used.add(q); });
     });
     // ---- 90° 蜂巢鋼斜撐座（Spindle Connector 90）側視：端板 15×100、扁方管 80×40（插入蜂巢鋼縫）、二片鐵 80×50、Ø21 孔
     const s90 = cls('seat90').filter((el) => el.tagName === 'rect');
@@ -512,13 +513,13 @@
     });
     // ---- 蜂巢鋼緊結（Base Beam Clamp）斷面：插板（縫內）＋扣環 r36
     cls('clamp').filter((el) => el.tagName === 'rect' && has(el, 'hid')).forEach((el) => {
-      const b = boxOf(svg, el); if (!b || !near(b.w, 79, 3) || !near(b.h, 70, 3) || !use('CLAMPS')) return;
+      const b = boxOf(svg, el); if (!b || !use('CLAMPS')) return; const nw = near(b.w, 75, 3) && near(b.h, 100, 3); if (!nw && !(near(b.w, 79, 3) && near(b.h, 70, 3))) return;
       const ring = cls('clamp').find((q) => q.tagName === 'circle' && (() => { const r = boxOf(svg, q); return r && near(r.w, 72, 3) && Math.abs(r.cy - b.cy) < 2 && Math.abs(r.cx - b.cx) < 140; })());
       if (!ring) return;
-      const g = boxOf(svg, ring).cx > b.cx ? 1 : -1, face = g > 0 ? b.x1 + 6 : b.x0 - 6;
+      const g = boxOf(svg, ring).cx > b.cx ? 1 : -1, face = g > 0 ? b.x1 + (nw ? 0 : 6) : b.x0 - (nw ? 0 : 6);
       put('CLAMPS', 'FW-PIPE', Maff(g, 0, 0, -1, face, b.cy));
       const zone = { x0: Math.min(face - g * 90, face + g * 100), x1: Math.max(face - g * 90, face + g * 100), y0: b.cy - 80, y1: b.cy + 60 };
-      all.filter((q) => has(q, 'clamp') && !used.has(q)).forEach((q) => { if (inside(zone, q, 0)) used.add(q); });
+      all.filter((q) => (has(q, 'clamp') || (q.tagName === 'circle' && has(q, 'bbhole') && +q.getAttribute('r') < 6)) && !used.has(q)).forEach((q) => { if (inside(zone, q, 0)) used.add(q); });
     });
     // ---- 施工平台托架（Platform Bracket for 200×161 Base Beam）側視
     all.filter((el) => el.tagName === 'polygon' && has(el, 'platbk')).forEach((el) => {
@@ -526,7 +527,16 @@
       const g = Math.sign(p[1][0] - p[0][0]) || 1, xe = p[0][0], xEnd = p[1][0], ym = (p[0][1] + p[3][1]) / 2;
       put('PLATBK', 'FW-PLATFORM', Maff(g, 0, 0, -1, xe, ym)); used.add(el);
       const zone = { x0: Math.min(xe, xEnd + g * 100), x1: Math.max(xe, xEnd + g * 100), y0: ym - 200, y1: ym + 60 };
-      all.filter((q) => (has(q, 'platstop') || (has(q, 'plat') && q.tagName === 'circle') || has(q, 'platseat')) && !used.has(q)).forEach((q) => { if (inside(zone, q, 0)) used.add(q); });
+      all.filter((q) => (has(q, 'platstop') || has(q, 'platdeck') || (has(q, 'plat') && q.tagName === 'circle') || has(q, 'platseat')) && !used.has(q)).forEach((q) => { if (inside(zone, q, 0)) used.add(q); });
+    });
+    // 托架管畫成矩形（新畫法）：立桿套管所在側為外端，另一側為舌板端
+    all.filter((el) => el.tagName === 'rect' && has(el, 'platbk')).forEach((el) => {
+      const b = boxOf(svg, el); if (!b || !use('PLATBK')) return;
+      const seat = all.find((q) => has(q, 'platseat') && (() => { const r = boxOf(svg, q); return r && Math.abs(r.cy - b.cy) < 120 && (Math.abs(r.x0 - b.x1) < 70 || Math.abs(r.x1 - b.x0) < 70); })());
+      const g = seat ? (boxOf(svg, seat).cx > b.cx ? 1 : -1) : 1, xe = g > 0 ? b.x0 : b.x1, xEnd = g > 0 ? b.x1 : b.x0;
+      put('PLATBK', 'FW-PLATFORM', Maff(g, 0, 0, -1, xe, b.cy)); used.add(el);
+      const zone = { x0: Math.min(xe, xEnd + g * 100), x1: Math.max(xe, xEnd + g * 100), y0: b.cy - 200, y1: b.cy + 60 };
+      all.filter((q) => (has(q, 'platstop') || has(q, 'platdeck') || (has(q, 'plat') && q.tagName === 'circle') || has(q, 'platseat')) && !used.has(q)).forEach((q) => { if (inside(zone, q, 0)) used.add(q); });
     });
     // ---- L 型斜拉桿座（Triangle Plate）俯視：扁方管 60×80 定插銷原點與軸向
     all.filter((el) => el.tagName === 'polygon' && has(el, 'diagseat') && has(el, 'tube')).forEach((el) => {
@@ -547,7 +557,7 @@
       const b = boxOf(svg, el); if (!b) return;
       const horiz = b.w >= b.h, Lt = horiz ? b.w : b.h, S = horiz ? b.h : b.w;
       if (Lt >= 250) {
-        if (near(S, 75, 4)) { const name = lenBlock(defs, 'CHF', Lt); if (!name) return; put(name, 'FW-CHANNEL', horiz ? Maff(1, 0, 0, 1, b.x0, b.cy) : Maff(0, 1, 1, 0, b.cx, b.y0)); used.add(el); }
+        if (near(S, 75, 4)) { const name = lenBlock(defs, 'CHF', Lt); if (!name) return; put(name, 'FW-CHANNEL', horiz ? Maff(1, 0, 0, 1, b.x0, b.cy) : Maff(0, 1, 1, 0, b.cx, b.y0)); used.add(el); all.filter((q) => q.tagName === 'circle' && has(q, 'bbhole') && !used.has(q) && near(+q.getAttribute('r'), 10.5, 1)).forEach((q) => { if (inside(b, q, 0)) used.add(q); }); }
         else if (near(S, 40, 4)) {
           const name = lenBlock(defs, 'CHT', Lt); if (!name) return; const q = nearBox(b);
           // 腹板背面（局部 y = 0）朝向蜂巢鋼／連接器
