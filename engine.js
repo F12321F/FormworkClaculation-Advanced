@@ -38,7 +38,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 350,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceP0: 0, braceQ: 1.5, platLive: 2.45, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -1102,6 +1102,12 @@
     if (L.quantities.ties > 0) {
       items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
       items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * (L.oneSide ? 1 : 2), unit: '個', note: `${L.oneSide ? '每支螺桿外端 1' : '每支螺桿兩端各 1'}${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
+    }
+    // 牆模系統單元（同行動版 39e05ea）：相鄰單元接縫以跨片續接螺桿（橫穿兩單元端部直立蜂巢鋼）＋兩端盤帽拉緊，每縫預設 3 層，每面皆計
+    if (L.wall && L.units && L.units.length > 1) {
+      const seams = (L.units.length - 1) * (L.oneSide ? 1 : 2), lv = Math.max(1, Math.round(+m.inp.seamLv || 3)), len = +m.inp.seamLen || 1200;
+      items.push({ key: 'seamRod', name: '跨片續接螺桿', spec: `鋼筋牙 Ø17 長 ${len} mm`, qty: seams * lv, unit: '支', note: `單元接縫 ${L.units.length - 1} 處 × ${L.oneSide ? 1 : 2} 面 = ${seams} 縫，每縫 ${lv} 層` });
+      items.push({ key: 'seamNut', name: '跨片續接盤帽 WN-92P（墊板＋螺帽）', spec: '鋼筋牙 Ø17（與續接螺桿同牙型），底板 118×118', qty: seams * lv * 2, unit: '個', note: '每支續接螺桿兩端各 1' });
     }
     // L 型柱模：矩形連接器、斜拉桿座、角隅斜拉螺桿＋盤帽（同行動版）
     if (L.corner) {

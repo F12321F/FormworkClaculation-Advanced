@@ -290,3 +290,17 @@ console.log('brace-first platform tests passed');
   assert.ok(c3.L.secZ.slice(1).every((z, i) => z - c3.L.secZ[i] <= 200 + 1e-6));
   console.log('graded top beam tests passed');
 }
+
+// 牆模跨片續接螺桿＋盤帽（行動版 39e05ea）：接縫數 ×（單面 1／雙面 2）× 每縫層數
+{
+  const q = (mm, k) => (A.bom(mm, 1).items.find((x) => x.key === k) || {}).qty;
+  const w6 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 7.32, D: 0.3 });
+  const n = w6.L.units.length; assert.ok(n === 3);
+  assert.strictEqual(q(w6, 'seamRod'), (n - 1) * 2 * 3); assert.strictEqual(q(w6, 'seamNut'), (n - 1) * 2 * 3 * 2);
+  const w1 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 7.32, D: 0.3, wallType: 1, seamLv: 4, seamLen: 900 });
+  assert.strictEqual(q(w1, 'seamRod'), (n - 1) * 4);
+  assert.ok(/長 900 mm/.test(A.bom(w1, 1).items.find((x) => x.key === 'seamRod').spec));
+  assert.strictEqual(q(A.solve({ ...A.DEFAULTS, element: 'wall', B: 2.44, D: 0.3 }), 'seamRod'), undefined);
+  assert.strictEqual(q(A.solve(A.DEFAULTS), 'seamRod'), undefined);
+  console.log('wall seam splice rod tests passed');
+}
