@@ -35,7 +35,7 @@
     element: 'column', B: 1.3, D: 1.3, htotal: 6.3, prepour: 0.2, prelap: 0.05, freeboard: 0.1,
     rate: 2.0, temp: 25, density: 2400, chemistry: 'plain', hydro: false, factor: 1.0,
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'C', plyTerm: 'short', plyBasis: 'default', plyFb: 140, plyFv: 12, plyE: 70000,
-    secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 350,
+    secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 430,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceP0: 0, platLive: 2.45, braceD: 0, braceSp: 2400,
     s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
@@ -144,7 +144,7 @@
       if (inp.s1auto) s1max = Math.max(50, floor10(Math.min(s1max, sSpan, sCant)));
       // 依側壓分段（同行動版 22cea4e、43f0c73）：列距（下緣 z）≤ 該高度側壓下之合板、上頂樑跨距、單元端懸臂容許值，且 ≤ 分段列距上限 s1cap
       if (inp.s1auto && pDist && inp.s1grade !== false) {
-        const cap = Math.max(s1max, +inp.s1cap || 350); // 分段列距上限（預設 350）
+        const cap = Math.max(s1max, +inp.s1cap || 430); // 分段列距上限（預設 430）
         base.s1fn = (z) => {
           const pk = Math.max(pz(z), 0.5) / 1000;
           const ply = D.maxSpan(plywood, (pk * plywood.b) / warn, coef, deflPly);
