@@ -275,6 +275,8 @@ console.log('brace-first platform tests passed');
   assert.strictEqual(dw.L.secZ.length, 19); assert.strictEqual(du.L.secZ.length, 19);
   // 分段列距上限 s1cap（行動版 43f0c73，預設 350）：上限越小列數越多，且各列距不超過上限
   assert.strictEqual(g.L.secZ.length, 29);
+  // 列距尾數取 5 或 0（行動版 0f74445）
+  assert.ok(gaps.every((d) => Math.abs(d / 5 - Math.round(d / 5)) < 1e-6), '列距須為 5 mm 整數倍');
   const c3 = A.solve({ ...W, s1cap: 200 });
   assert.ok(c3.L.secZ.length > g.L.secZ.length);
   assert.ok(c3.L.secZ.slice(1).every((z, i) => z - c3.L.secZ[i] <= 200 + 1e-6));
