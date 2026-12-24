@@ -331,10 +331,36 @@ for b in bj.blocks:
     elif abs((x1 - x0) - 300) < 2 and find_circle(p0) and 'JACKR' not in blocks:
         c = find_circle(p0)[0]; blocks['JACKR'] = prims(bj, b.name, mtx(1, 0, 0, 1, -c[1], -c[2]))
 
+# ---------------- Top Beam Clip（公司組裝圖「蜂巢鋼與 topbeam_clip 固定」）
+#   CLIPF：上頂樑斷面＋蜂巢鋼側視時之 clip（Top BeamClip2，置中於上頂樑）：原點＝上頂樑寬度中心、貼蜂巢鋼面，+y 朝上頂樑
+#   CLIP2：蜂巢鋼端視＋上頂樑側視時之 clip（ForBaseBm，蜂巢鋼兩側各 1）：原點＝蜂巢鋼寬度中心、貼上頂樑面，+y 朝上頂樑
+asm = None
+for f in sorted(glob.glob(os.path.join(SRC, '*.dxf'))):
+    if 'clip' not in os.path.basename(f).lower(): continue
+    d = ezdxf.readfile(f)
+    if 'BBSN' in d.blocks and 'TBsect' in d.blocks and 'Top BeamClipForBaseBm' in d.blocks: asm = d; break
+if asm:
+    ms = list(asm.modelspace().query('INSERT'))
+    def visnames(n):
+        return [q.dxf.name for q in asm.blocks.get(n) if q.dxftype() == 'INSERT' and not q.dxf.get('invisible', 0)]
+    tbs = next(e for e in ms if e.dxf.name == 'TBsect'); bbs = next(e for e in ms if e.dxf.name == 'BBSN')
+    k = 10.0  # 模型空間 cm、插入比例 0.1 → mm
+    tx, ty = tbs.dxf.insert.x, tbs.dxf.insert.y
+    cf = min((e for e in ms if e.dxf.name.startswith('*U') and 'Top BeamClip2' in visnames(e.dxf.name)), key=lambda e: abs(e.dxf.insert.x - tx))
+    ox, oy = tx + 2.5, ty  # 上頂樑寬 50 之中心、斷面底（縫側）＝貼蜂巢鋼面
+    blocks['CLIPF'] = prims(asm, cf.dxf.name, mtx(1, 0, 0, 1, (cf.dxf.insert.x - ox) * k, (cf.dxf.insert.y - oy) * k))
+    side = [e for e in ms if e.dxf.name.startswith('*U') and 'Top BeamClipForBaseBm' in visnames(e.dxf.name)]
+    bx, by = bbs.dxf.insert.x, ty  # 蜂巢鋼中心、上頂樑底面
+    pair = []
+    for e in side:
+        sx = 1 if e.dxf.xscale > 0 else -1
+        pair += prims(asm, e.dxf.name, mtx(sx, 0, 0, 1, (e.dxf.insert.x - bx) * k, (e.dxf.insert.y - by) * k))
+    blocks['CLIP2'] = pair
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, 'w') as fh:
     fh.write('/* 公司產品 CAD 圖塊（由 tools/build-cad-blocks.py 產生，勿手改；僅存於私有進階版） */\n')
     fh.write('self.__CAD_BLOCKS = ' + json.dumps(blocks, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print(len(blocks), 'blocks', sum(len(v) for v in blocks.values()), 'entities', os.path.getsize(OUT) // 1024, 'KB')
-for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF', 'PPSCREW', 'PPTUBE', 'SFS', 'SFT', 'CLAMPS', 'PLATBK', 'DIAG', 'CHF2000', 'CHT2000', 'CHE', 'JACKB', 'JACKR'):
+for k in ('BBF300', 'BBS300', 'BBE', 'TBF1200', 'TBS1200', 'TBE', 'NUTS', 'NUTF', 'SEAT90S', 'SEAT90P', 'RACP', 'RACF', 'PPSCREW', 'PPTUBE', 'SFS', 'SFT', 'CLAMPS', 'PLATBK', 'DIAG', 'CHF2000', 'CHT2000', 'CHE', 'JACKB', 'JACKR', 'CLIPF', 'CLIP2'):
     if k in blocks: print(k, [round(v, 1) for v in ext(blocks[k])], len(blocks[k]))

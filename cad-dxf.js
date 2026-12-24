@@ -235,11 +235,14 @@
       const [a, b, c, d, e, f] = M;
       if (a * d - b * c > 0 && !/^(PLATBK|CLAMPS|DIAG|SFS|CHT|CHE)/.test(name)) { // 不對稱且無文字之圖塊允許鏡射插入
         if (/^TBE$/.test(name)) M = [-a, -b, c, d, e + 50 * a, f + 50 * b];
+        else if (/^CLIP/.test(name)) M = [-a, -b, c, d, e, f]; // 沿寬度中心左右對稱
         else if (/^TBS/.test(name)) { const u0 = +name.slice(3) / 2; M = [-a, -b, c, d, e + 2 * u0 * a, f + 2 * u0 * b]; }
         else M = [a, b, -c, -d, e, f];
       }
+      if (ins.some((q) => q.name === name && q.M.every((v, i) => Math.abs(v - M[i]) < 0.5))) return; // 同位置重複（如搭接段兩支上頂樑）只插一次
       ins.push({ name, layer, M });
     };
+    const use = (B) => { if (!BLK()[B]) return false; if (!defs[B]) defs[B] = BLK()[B]; return true; };
     // 沿 (x0,y0) 單位向 (ux,uy) 為長度軸、(vx,vy) 為橫向軸之仿射
     const Maff = (ux, uy, vx, vy, ex, ey) => [ux, uy, vx, vy, ex, ey];
     const L = model && model.L, K = L && L.corner;
@@ -305,6 +308,23 @@
       // BBE：x 寬度（161）、y 深度（200）
       put('BBE', 'FW-BASEBEAM', near(w, 161, 25) ? Maff(1, 0, 0, 1, cx, cy) : Maff(0, 1, 1, 0, cx, cy));
       if (!defs.BBE) defs.BBE = BLK().BBE;
+      // Top Beam Clip（公司組裝圖）：蜂巢鋼端視貼上頂樑側視時，蜂巢鋼兩側翼板各 1 組
+      if (BLK().CLIP2) {
+        const vert = near(w, 161, 25); // 深度方向為 SVG y
+        cls('sec').filter((q) => q.tagName === 'rect').forEach((q) => {
+          const r = boxOf(svg, q); if (!r) return;
+          const S2 = Math.min(r.w, r.h); if (!near(S2, 135, 15)) return;
+          if (vert) {
+            if (!(r.x0 < G.x0 + 5 && r.x1 > G.x1 - 5)) return;
+            const dn = Math.abs(r.y0 - G.y1) < 6, upv = Math.abs(r.y1 - G.y0) < 6; if (!dn && !upv) return;
+            use('CLIP2'); put('CLIP2', 'FW-CLIP', dn ? Maff(1, 0, 0, 1, cx, G.y1) : Maff(1, 0, 0, -1, cx, G.y0));
+          } else {
+            if (!(r.y0 < G.y0 + 5 && r.y1 > G.y1 - 5)) return;
+            const rt = Math.abs(r.x0 - G.x1) < 6, lf = Math.abs(r.x1 - G.x0) < 6; if (!rt && !lf) return;
+            use('CLIP2'); put('CLIP2', 'FW-CLIP', rt ? Maff(0, 1, 1, 0, G.x1, cy) : Maff(0, 1, -1, 0, G.x0, cy));
+          }
+        });
+      }
       G.els.forEach((el) => used.add(el)); eat(G, bbParts, 2);
     });
     // ---- 上頂樑：長向（正視 50 面／側視 135 面）
@@ -343,6 +363,9 @@
       if (!defs.TBE) defs.TBE = BLK().TBE;
       put('TBE', 'FW-TOPBEAM', M);
       used.add(el); if (tin) used.add(tin);
+      // Top Beam Clip（公司組裝圖）：取代上頂樑斷面旁之示意小方塊，一組置中於上頂樑、貼蜂巢鋼面
+      const clips = cls('tbclip').filter((q) => q.tagName === 'rect' && !used.has(q) && (() => { const r = boxOf(svg, q); return r && r.cx > x - 45 && r.cx < x + w + 45 && r.cy > y - 45 && r.cy < y + h + 45; })());
+      if (clips.length && use('CLIPF')) { const [a, b, c, d, e, f2] = M; put('CLIPF', 'FW-CLIP', [a, b, c, d, e + 25 * a, f2 + 25 * b]); clips.forEach((q) => used.add(q)); }
     });
     // ---- 盤帽 WN-92P 側視（底板 8×118＋錐座＋頭部；可任意角度）
     const nuts = cls('nut').filter((el) => el.tagName === 'polygon');
@@ -404,7 +427,6 @@
       }
     });
     const ctr = (pts) => pts.reduce((a2, v) => [a2[0] + v[0] / pts.length, a2[1] + v[1] / pts.length], [0, 0]);
-    const use = (B) => { if (!BLK()[B]) return false; if (!defs[B]) defs[B] = BLK()[B]; return true; };
     /** bar()：起點、終點、寬 */
     const barOf = (el) => { const p = polyPts(svg, el); if (p.length !== 4) return null; const s0 = [(p[0][0] + p[3][0]) / 2, (p[0][1] + p[3][1]) / 2], e0 = [(p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2]; return { s: s0, e: e0, w: Math.hypot(p[0][0] - p[3][0], p[0][1] - p[3][1]), l: Math.hypot(e0[0] - s0[0], e0[1] - s0[1]) }; };
     const axisM = (s0, e0) => { const l = Math.hypot(e0[0] - s0[0], e0[1] - s0[1]) || 1, ux = (e0[0] - s0[0]) / l, uy = (e0[1] - s0[1]) / l; return [ux, uy, -uy, ux, s0[0], s0[1]]; };
