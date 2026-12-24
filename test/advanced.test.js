@@ -260,3 +260,23 @@ console.log('beam clip tests passed');
   const w3 = A.solve({ ...A.DEFAULTS, element: 'wall', B: 7.32, D: 0.3, platLv: '3', platGapMax: 3000 });
   assert.ok(w3.plat.z.length >= w2.plat.z.length); }
 console.log('brace-first platform tests passed');
+
+// 牆模上頂樑依側壓分段配置（行動版 22cea4e）：下密上疏、列數少於等距配置
+{
+  const W = { ...A.DEFAULTS, element: 'wall', B: 2.44, D: 0.3, htotal: 5.9, freeboard: 0.05, hydro: true };
+  const g = A.solve(W), u = A.solve({ ...W, s1grade: false });
+  assert.ok(g.L.s1graded && !u.L.s1graded);
+  assert.ok(g.L.secZ.length < u.L.secZ.length, '分段配置列數須少於等距');
+  const Z = g.L.secZ, gaps = Z.slice(1).map((z, i) => z - Z[i]);
+  assert.ok(gaps[gaps.length - 2] >= gaps[1], '下密上疏');
+  assert.ok(g.cases.plywood && g.cases.secondary.s1 > 0);
+  assert.ok(/^列距依側壓分段 \d+～\d+，下密上疏$/.test(A.s1Tx(g.L)));
+  const dw = A.solve({ ...A.DEFAULTS, element: 'wall' }), du = A.solve({ ...A.DEFAULTS, element: 'wall', s1grade: false });
+  assert.strictEqual(dw.L.secZ.length, 19); assert.strictEqual(du.L.secZ.length, 19);
+  // 分段列距上限 s1cap（行動版 43f0c73，預設 350）：上限越小列數越多，且各列距不超過上限
+  assert.strictEqual(g.L.secZ.length, 29);
+  const c3 = A.solve({ ...W, s1cap: 200 });
+  assert.ok(c3.L.secZ.length > g.L.secZ.length);
+  assert.ok(c3.L.secZ.slice(1).every((z, i) => z - c3.L.secZ[i] <= 200 + 1e-6));
+  console.log('graded top beam tests passed');
+}

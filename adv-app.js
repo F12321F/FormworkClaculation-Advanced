@@ -42,7 +42,7 @@
       rate: num('rate'), temp: num('temp'), density: num('density'), chemistry: $('chemistry').value, hydro: $('hydro').checked,
       factor: num('factor') || 1, plySize: $('plySize').value, plyThk: +$('plyThk').value, plyOrient: $('plyOrient').value,
       plyGrade: $('plyGrade').value, plyTerm: $('plyTerm').value, plyBasis: $('plyBasis').value, plyFb: num('plyFb') || 0, plyFv: num('plyFv') || 0, plyE: num('plyE') || 0, secType: $('secType').value, secThk: num('secThk'),
-      s1auto: $('s1auto').checked, s1: num('s1'), priType: $('priType').value, s2auto: $('s2auto').checked,
+      s1auto: $('s1auto').checked, s1: num('s1'), s1grade: $('s1grade').checked, s1cap: num('s1cap'), priType: $('priType').value, s2auto: $('s2auto').checked,
       s2round: num('s2round'), s2: num('s2'), botMin: num('botMin') || 0, botMax: num('botMax') || Infinity,
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
@@ -101,7 +101,7 @@
     $('plyCustomRow').hidden = inp.plyBasis !== 'custom'; $('plyGradeRow').hidden = $('plyTermRow').hidden = inp.plyBasis !== 'code';
     const one = isWall && inp.wallType === 1; $('oneSideSet').hidden = !one;
     $('platSideRow').hidden = !isWall || one; $('platSet').hidden = !isWall; // 施工平台只提供牆模
-    $('unitSet').hidden = !isWall; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
+    $('unitSet').hidden = !isWall; $('s1gradeRow').hidden = !isWall; $('s1capRow').hidden = !isWall || !$('s1grade').checked; $('s2Rows').hidden = isWall; $('s2capRow').hidden = isWall;
     $('braceLegend').textContent = isWall ? '牆模斜撐' : '柱角斜撐';
     $('braceFaceRow').hidden = isWall; $('bracePerRow').hidden = isWall; $('braceSideRow').hidden = !isWall || one; $('braceSpRow').hidden = !isWall;
     $('s3Row').hidden = !(isWall || inp.tieMode !== 'outside');
@@ -201,7 +201,7 @@
       <div class="chips">${m.items.map((x) => `<span class="chip ${x.status}" data-focus="${x.key}">${x.label} ${fmt(x.ratio * 100, 0)}%<small>${x.ctrl}</small></span>`).join('')}
         ${ng.map((r) => `<span class="chip ${r.status}">${esc(r.label)}</span>`).join('')}</div>
       <div class="sum-qty"><span><b>${q('ply')}</b> 片夾板</span><span><b>${q('sec')}</b> 支次墊條</span><span><b>${q('pri')}</b> 支主墊條</span><span><b>${q('tie')}</b> 支繫桿</span>
-        <span>${L.wall ? `上頂樑 ${L.secZ.length} 列・直立蜂巢鋼 ${L.priX.length} 支・螺桿每支 ${L.levels} 支・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm` : `主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm`}</span>
+        <span>${L.wall ? `上頂樑 ${L.secZ.length} 列（${A.s1Tx(L)}）・直立蜂巢鋼 ${L.priX.length} 支・螺桿每支 ${L.levels} 支・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm` : `主墊條 ${L.levels} 層・s₁ ${Math.round(L.s1act)}・s₂ ${Math.round(L.s2act)}・s₃ ${Math.round(L.s3act)} mm`}</span>
         <span>繫桿${m.isWall ? '' : L.corner ? (L.tieMode === 'inside' ? 'L 型＋穿柱' : 'L 型角隅斜拉') : L.tieMode === 'inside' ? '柱內（穿柱）' : '柱外'}${m.brace && m.brace.top ? `・${m.brace.label} × ${m.brace.n}` : ''}</span><span>報告編號 <b class="rid">${reportId()}</b></span></div>`;
   }
 

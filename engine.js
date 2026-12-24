@@ -35,7 +35,7 @@
     element: 'column', B: 1.3, D: 1.3, htotal: 6.3, prepour: 0.2, prelap: 0.05, freeboard: 0.1,
     rate: 2.0, temp: 25, density: 2400, chemistry: 'plain', hydro: false, factor: 1.0,
     plySize: '1220x2440', plyThk: 18, plyOrient: 'vertical', plyGrade: 'C', plyTerm: 'short', plyBasis: 'default', plyFb: 140, plyFv: 12, plyE: 70000,
-    secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250,
+    secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 350,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceP0: 0, platLive: 2.45, braceD: 0, braceSp: 2400,
     s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
@@ -142,6 +142,17 @@
       const sCant = cant > 0 ? (D.maxLoad(secondary, cant, D.SUPPORT.cantilever, D.cantDefl(deflSteel)) * warn) / q : Infinity;
       unitInfo = { arr, used, span, cant, sSpan, sCant, s1ply: s1max, uType, uMain, manual: !!manualU, badU, sug };
       if (inp.s1auto) s1max = Math.max(50, floor10(Math.min(s1max, sSpan, sCant)));
+      // 依側壓分段（同行動版 22cea4e、43f0c73）：列距（下緣 z）≤ 該高度側壓下之合板、上頂樑跨距、單元端懸臂容許值，且 ≤ 分段列距上限 s1cap
+      if (inp.s1auto && pDist && inp.s1grade !== false) {
+        const cap = Math.max(s1max, +inp.s1cap || 350); // 分段列距上限（預設 350）
+        base.s1fn = (z) => {
+          const pk = Math.max(pz(z), 0.5) / 1000;
+          const ply = D.maxSpan(plywood, (pk * plywood.b) / warn, coef, deflPly);
+          const sp = span > 0 ? (D.maxLoad(secondary, span, coef, deflSteel) * warn) / pk : Infinity;
+          const ct = cant > 0 ? (D.maxLoad(secondary, cant, D.SUPPORT.cantilever, D.cantDefl(deflSteel)) * warn) / pk : Infinity;
+          return Math.max(50, Math.floor(Math.min(cap, ply, sp, ct) / 10) * 10);
+        };
+      } else delete base.s1fn;
       // 單面牆模螺桿長度：空白 = 自動（外露盤帽 120＋蜂巢鋼＋上頂樑＋夾板，伸入牆內至牆厚 − 保護層 50，至少 150；取 50 mm 倍數）
       const tStack = 120 + primary.depth + secondary.depth + t, Dmm = inp.D * 1000;
       const tieAuto = Math.max(Math.ceil((tStack + 150) / 50) * 50, Math.floor((tStack + Dmm - 50) / 50) * 50);
@@ -202,8 +213,8 @@
         const cs = isWall ? governingWall(L, pz) : governing(L, pz);
         const tieWd = isWall ? L.tribMax : tieW;
         const rs = [
-          D.checkBeam(cs.secondary.q / 1000 * L.s1act, cs.secondary.L, secondary, coef, deflSteel).ratio,
-          D.checkBeam(cs.cantilever.q / 1000 * L.s1act, cs.cantilever.L, secondary, D.SUPPORT.cantilever, D.cantDefl(deflSteel)).ratio,
+          D.checkBeam(cs.secondary.q / 1000 * (cs.secondary.s1 || L.s1act), cs.secondary.L, secondary, coef, deflSteel).ratio,
+          D.checkBeam(cs.cantilever.q / 1000 * (cs.cantilever.s1 || L.s1act), cs.cantilever.L, secondary, D.SUPPORT.cantilever, D.cantDefl(deflSteel)).ratio,
           D.checkBeam(cs.primary.q / 1000 * cs.primary.trib, cs.primary.L || L.s3act, primary, coefPri, deflSteel).ratio,
           tieCap > 0 ? (tieShare * cs.tie.q / 1000 * cs.tie.trib * tieWd / 1000) / tieCap : 0,
           cs.priCantilever ? D.checkBeam(cs.priCantilever.q / 1000 * cs.primary.trib, cs.priCantilever.L, primary, D.SUPPORT.cantilever, D.cantDefl(deflSteel)).ratio : 0,
@@ -290,9 +301,23 @@
     let gx = 0;
     if (L.units) gx = L.secSpan;
     else for (let i = 1; i < X.length; i++) gx = Math.max(gx, X[i] - X[i - 1]);
-    const sec = { q: p0, L: gx || L.s2act, label: `${L.units ? '單元內' : ''}直立蜂巢鋼最大間距 ${Math.round(gx)} mm，底部 p = ${f1(p0)} kPa` };
+    // 上頂樑負擔寬度：各列（上下半距）× 負擔範圍下緣壓力，取 p·b 最大者；合板跨距：取 p·s² 最大之列距（同行動版 22cea4e）
+    const SZ = L.secZ || [];
+    let tb = { q: p0, b: L.s1act, label: '' }, ply = null;
+    if (L.s1graded && SZ.length > 1) {
+      tb = null;
+      SZ.forEach((z, i) => {
+        const lo = i === 0 ? 0 : (z + SZ[i - 1]) / 2, hi = i === SZ.length - 1 ? H : (z + SZ[i + 1]) / 2, pk = pz(lo), b = hi - lo;
+        if (!tb || pk * b > tb.q * tb.b) tb = { q: pk, b, label: `距底 ${Math.round(z)} 之上頂樑，負擔 ${Math.round(b)} mm` };
+      });
+      for (let i = 1; i < SZ.length; i++) {
+        const g = SZ[i] - SZ[i - 1], pk = pz(SZ[i - 1]);
+        if (!ply || pk * g * g > ply.q * ply.L * ply.L) ply = { q: pk, L: g, label: `上頂樑列距 ${Math.round(SZ[i - 1])}～${Math.round(SZ[i])}，p = ${f1(pk)} kPa` };
+      }
+    }
+    const sec = { q: tb.q, s1: tb.b, L: gx || L.s2act, label: `${L.units ? '單元內' : ''}直立蜂巢鋼最大間距 ${Math.round(gx)} mm，${tb.label ? `${tb.label}，` : '底部 '}p = ${f1(tb.q)} kPa` };
     const aC = Math.max(L.bottomGap, L.topGap);
-    const cant = { q: p0, L: aC, label: `上頂樑${L.units ? '單元端' : '牆端'}懸臂 ${Math.round(aC)} mm，p = ${f1(p0)} kPa` };
+    const cant = { q: tb.q, s1: tb.b, L: aC, label: `上頂樑${L.units ? '單元端' : '牆端'}懸臂 ${Math.round(aC)} mm，p = ${f1(tb.q)} kPa` };
     let pri = null;
     for (let i = 1; i < Z.length; i++) {
       const g = Z[i] - Z[i - 1], pk = pz(Z[i - 1]);
@@ -309,7 +334,15 @@
       const pk = pz(lo), trib = hi - lo;
       if (!tie || pk * trib > tie.q * tie.trib) tie = { q: pk, trib, label: `第 ${i + 1} 支（距底 ${Math.round(z)}），p = ${f1(pk)} kPa` };
     });
-    return { secondary: sec, cantilever: cant, primary: pri, priCantilever: pc, tie };
+    return { secondary: sec, cantilever: cant, primary: pri, priCantilever: pc, tie, plywood: ply };
+  }
+
+  /** 上頂樑列距文字：分段配置時列出下段～上段範圍（同行動版 s1Tx） */
+  function s1Tx(L, u = '') {
+    const Z = L.secZ || [];
+    if (!L.s1graded || Z.length < 3) return `列距 ≤ ${Math.round(L.s1act)}${u}`;
+    const g = Z.slice(1).map((z, i) => z - Z[i]).filter((x) => x > 60);
+    return `列距依側壓分段 ${Math.round(Math.min(...g))}～${Math.round(L.s1act)}${u}，下密上疏`;
   }
 
   /** 重新計算配置之衍生量（間距、負擔寬度、數量） */
@@ -462,8 +495,9 @@
     // 端部懸臂分別檢核（底部、頂部）
     if (L.wall) {
       // 牆：上頂樑左、右牆端懸臂（取底部 Pmax）
-      m.cantBot = D.checkBeam(m.pz(0) / 1000 * L.s1act, L.bottomGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel)); m.cantBot.p = m.pz(0);
-      m.cantTop = D.checkBeam(m.pz(0) / 1000 * L.s1act, L.topGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel)); m.cantTop.p = m.pz(0);
+      const cc = m.cases.cantilever, b1 = cc.s1 || L.s1act; // 分段配置時取 p·負擔寬度最大之列
+      m.cantBot = D.checkBeam(cc.q / 1000 * b1, L.bottomGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel)); m.cantBot.p = cc.q;
+      m.cantTop = D.checkBeam(cc.q / 1000 * b1, L.topGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel)); m.cantTop.p = cc.q;
     } else {
       const ztop = L.priZ[L.priZ.length - 1];
       m.cantBot = D.checkBeam(m.pz(0) / 1000 * L.s1act, L.bottomGap, m.secondary, D.SUPPORT.cantilever, D.cantDefl(m.deflSteel));
@@ -1105,7 +1139,7 @@
     return `SC-${ds}-${h.toString(36).toUpperCase().padStart(7, '0')}`;
   }
 
-  const api = { DEFAULTS, reportId, pickBraceX, governing, governingWall, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
+  const api = { DEFAULTS, reportId, pickBraceX, governing, governingWall, s1Tx, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FormworkAdv = api;
 })(typeof self !== 'undefined' ? self : this);

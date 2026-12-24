@@ -22,7 +22,7 @@
     const priPieces = L.corner ? `${pj(L.corner.beams[0].pieces)}（X）、${pj(L.corner.beams[2].pieces)}（Y）` : pj(L.pri.pieces);
     return {
       ply: [`${thkName} t=${t}`, `${m.size.w}×${m.size.l}（${orientName}）`],
-      sec: [`次墊條 ${shortName(m.secondary)}`, `間距 ≤ ${Math.round(L.s1act)}`, `長 ${secPieces}`],
+      sec: [`次墊條 ${shortName(m.secondary)}`, L.s1graded ? `間距 ${root.FormworkAdv.s1Tx(L).replace(/^列距依側壓分段 |，下密上疏$/g, '')}` : `間距 ≤ ${Math.round(L.s1act)}`, `長 ${secPieces}`],
       pri: [`主墊條 ${shortName(m.primary)}`, `間距 ≤ ${Math.round(L.s2act)}`, `長 ${priPieces}`],
       tie: [m.tieOpt ? `螺桿${m.tieOpt.code} Ø${m.tieOpt.dia}` : '繫桿', `長${L.oneSide ? '' : '約'} ${Math.ceil(L.tieLen / 50) * 50}`],
       nut: m.tieOpt && m.tieOpt.plate ? [`盤帽 ${m.tieOpt.plate.code}`, `${m.tieOpt.thread} Ø${m.tieOpt.dia}`] : ['盤帽／螺帽'],

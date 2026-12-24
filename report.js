@@ -343,8 +343,8 @@
     // 構件檢核各節（每節另起一頁，如 Excel 之 DESIGN CALCULATION SHEET）
     const sheet = (title, body) => pages.push(rhHtml + H3(title) + body);
     const plyM = mem('plywood'), secM = mem('secondary'), priM = mem('primary');
-    sheet(`檢核${plyNm}`, xlMember(m, plyM, { isPly: true, coef: m.coef, trib: 1000, spanTxt: L.wall ? '上頂樑列距' : '次墊條間距' }));
-    sheet(`檢核${xlName(m.secondary)}${L.wall ? '（橫放）' : ''}`, xlMember(m, secM, { coef: m.coef, trib: L.s1act, spanTxt: L.wall ? '直立蜂巢鋼最大間距' : '主墊條最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label }));
+    sheet(`檢核${plyNm}`, xlMember(m, plyM, { isPly: true, coef: m.coef, trib: 1000, ...(m.cases && m.cases.plywood ? { p: m.cases.plywood.q, loc: m.cases.plywood.label } : {}), spanTxt: L.wall ? '上頂樑列距' : '次墊條間距' }));
+    sheet(`檢核${xlName(m.secondary)}${L.wall ? '（橫放）' : ''}`, xlMember(m, secM, { coef: m.coef, trib: m.cases.secondary.s1 || L.s1act, spanTxt: L.wall ? '直立蜂巢鋼最大間距' : '主墊條最大間距', p: m.cases.secondary.q, loc: m.cases.secondary.label }));
     let priBody = xlMember(m, priM, { coef: m.coefPri, trib: m.cases.primary.trib, spanTxt: L.wall ? '控制之螺桿間距' : L.corner ? '相鄰面蜂巢鋼中心間距' : L.tieMode === 'inside' ? '螺桿間距' : '繫桿間距', p: m.cases.primary.q, loc: m.cases.primary.label }) + spliceHtml(m);
     priBody += L.wall
       ? `<table class="t sm"><tr><th>蜂巢鋼</th><th>距牆端 x (mm)</th><th>左側間距 (mm)</th><th>負擔寬度 (mm)</th><th>使用率</th><th>判定</th></tr>${m.priInfo.map((q) => `<tr><td>${q.i + 1}</td><td>${n2(q.x, 0)}</td><td>${n2(q.left, 0)}</td><td>${n2(q.trib, 0)}</td><td>${n2(q.ratio * 100, 1)}%</td><td>${ST[q.status]}</td></tr>`).join('')}</table>`
@@ -366,7 +366,7 @@
     // 端部懸臂
     const cm = mem('cantilever');
     if (cm) sheet(`檢核${xlName(m.secondary)}端部懸臂`, `<p class="xlpara">${L.wall ? (L.units ? `上頂樑於各單元最外側直立蜂巢鋼以外以懸臂檢核，<br>最大懸臂 a = ${n2(L.secCant, 0)} mm。` : `上頂樑於牆端以懸臂檢核：<br>左端 a = ${n2(L.bottomGap, 0)} mm、右端 a = ${n2(L.topGap, 0)} mm，取大者。`) : `模板上下端最外層主墊條以外之次墊條以懸臂檢核：<br>底部 a = ${n2(L.bottomGap, 0)} mm（p = ${n2(m.cantBot.p, 2)} kN/m²）、頂部 a = ${n2(L.topGap, 0)} mm（p = ${n2(m.cantTop.p, 2)} kN/m²）${L.sec.total > L.H ? `，上頂樑另伸出模板頂 ${n2(L.sec.total - L.H, 0)} mm 不受力` : ''}，取大者。`}</p>`
-      + xlMember(m, cm, { coef: D.SUPPORT.cantilever, trib: L.s1act, spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }));
+      + xlMember(m, cm, { coef: D.SUPPORT.cantilever, trib: m.cases.cantilever.s1 || L.s1act, spanTxt: '懸臂長', p: m.cases.cantilever.q, loc: m.cases.cantilever.label }));
     const pcm = L.wall ? mem('priCantilever') : null;
     if (pcm) sheet(`檢核${xlName(m.primary)}端部懸臂`, `<p class="xlpara">直立蜂巢鋼於最下、最上支螺桿以外以懸臂檢核：<br>底部 a = ${n2(L.tieGapBot, 0)} mm、頂部 a = ${n2(L.tieGapTop, 0)} mm，取 p·a² 大者。</p>`
       + xlMember(m, pcm, { coef: D.SUPPORT.cantilever, trib: m.cases.primary.trib, spanTxt: '懸臂長', p: m.cases.priCantilever.q, loc: m.cases.priCantilever.label }));
