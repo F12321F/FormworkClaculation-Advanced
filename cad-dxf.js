@@ -541,9 +541,12 @@
     // ---- L 型斜拉桿座（Triangle Plate）俯視：扁方管 60×80 定插銷原點與軸向
     all.filter((el) => el.tagName === 'polygon' && has(el, 'diagseat') && has(el, 'tube')).forEach((el) => {
       const p = polyPts(svg, el); if (p.length !== 4 || !use('DIAG')) return;
-      const U = [(p[1][0] - p[0][0]) / 60, (p[1][1] - p[0][1]) / 60], V = [(p[3][0] - p[0][0]) / 80, (p[3][1] - p[0][1]) / 80], O = [(p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2];
+      // 扁方管 u ±30；v −35～40（公司 2D 圖塊，新畫法）或 −40～40（舊）：插銷原點 = p0 + 30U + |v0|·V
+      const hV = Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1]) || 1, v0 = near(hV, 75, 2) ? 35 : 40;
+      const U = [(p[1][0] - p[0][0]) / 60, (p[1][1] - p[0][1]) / 60], V = [(p[3][0] - p[0][0]) / hV, (p[3][1] - p[0][1]) / hV], O = [p[0][0] + 30 * U[0] + v0 * V[0], p[0][1] + 30 * U[1] + v0 * V[1]];
       put('DIAG', 'FW-CORNER', [U[0], U[1], V[0], V[1], O[0], O[1]]);
-      all.filter((q) => has(q, 'diagseat') && q.tagName === 'polygon' && !used.has(q)).forEach((q) => { const c = ctr(polyPts(svg, q)); if (Math.hypot(c[0] - O[0], c[1] - O[1]) < 220) used.add(q); });
+      all.filter((q) => has(q, 'diagseat') && q.tagName === 'polygon' && !used.has(q)).forEach((q) => { const c = ctr(polyPts(svg, q)); if (Math.hypot(c[0] - O[0], c[1] - O[1]) < 280) used.add(q); });
+      all.filter((q) => q.tagName === 'circle' && has(q, 'seat90hole') && !used.has(q)).forEach((q) => { const r = boxOf(svg, q); if (r && Math.hypot(r.cx - O[0], r.cy - O[1]) < 3) used.add(q); });
     });
     // ---- 槽鋼 75×40（公司圖 GB-75…蜂巢鋼用）
     const nearBox = (b) => priBoxes.concat(cls('conn').map((q) => boxOf(svg, q)).filter(Boolean)).sort((p, r) => Math.hypot(p.cx - b.cx, p.cy - b.cy) - Math.hypot(r.cx - b.cx, r.cy - b.cy))[0];
