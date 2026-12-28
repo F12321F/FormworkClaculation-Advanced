@@ -14,6 +14,7 @@
     ['FW-TOPBEAM', 4, 'CONTINUOUS', '次墊條／上頂樑', ['sec', 'tbs', 'tbring', 'tbhole', 'tbslot']],
     ['FW-BASEBEAM', 5, 'CONTINUOUS', '主墊條／蜂巢鋼', ['pri', 'priend', 'splice', 'bbslot', 'bbplate', 'bbring', 'bbhole', 'bbpin', 'bbstiff']],
     ['FW-BASEBEAM-H', 5, 'DASHED', '主墊條／蜂巢鋼（另一層，虛線）', []],
+    ['FW-BBFOOT', 42, 'CONTINUOUS', '蜂巢鋼底端墊高（楔木／下調整座）', ['bbfoot']],
     ['FW-TIE', 1, 'CONTINUOUS', '螺桿', ['tie', 'rod']],
     ['FW-NUT', 1, 'CONTINUOUS', '盤帽', ['nut']],
     ['FW-SLEEVE', 8, 'CONTINUOUS', 'PVC 套管', ['sleeve']],

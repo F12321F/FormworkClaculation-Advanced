@@ -119,6 +119,9 @@ svg text { fill: var(--fg); font-family: system-ui, "Noto Sans TC", "Microsoft J
 .drawing .sec.alt { fill: #60a5fa; stroke: #2563eb; }
 .drawing .pri { fill: var(--pri); fill-opacity: .85; stroke: #374151; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .drawing .pri.other { fill-opacity: .25; stroke-dasharray: 6 4; }
+.drawing .bbfoot { fill: #b45309; stroke: #451a03; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.drawing .bbfoot.wedge { fill: #d6a35c; }
+.drawing .bbfoot.screw { fill: #78716c; }
 .drawing .priend { fill: none; stroke: var(--pri); stroke-dasharray: 5 4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .drawing .splice { stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .drawing .secjoint { stroke: #fff; stroke-width: 2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }

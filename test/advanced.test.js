@@ -304,3 +304,21 @@ console.log('brace-first platform tests passed');
   assert.strictEqual(q(A.solve(A.DEFAULTS), 'seamRod'), undefined);
   console.log('wall seam splice rod tests passed');
 }
+
+// 牆模直立蜂巢鋼底端搭設（行動版 1357728）：楔木（預設）／下調整座／落地
+{
+  const W = { ...A.DEFAULTS, element: 'wall', B: 2.44, D: 0.3, prepour: 0.3, prelap: 0.05, htotal: 6.215, freeboard: 0.215, hydro: true };
+  const it = (mm) => A.bom(mm, 1).items, q = (mm, k) => (it(mm).find((x) => x.key === k) || {}).qty;
+  const sumBB = (mm) => it(mm).filter((x) => x.key === 'pri').reduce((s, x) => s + (+String(x.spec).slice(2)) * x.qty, 0);
+  const wd = A.solve(W), jk = A.solve({ ...W, bbFoot: 'jack' }), gd = A.solve({ ...W, bbFoot: 'ground' });
+  assert.strictEqual(wd.L.bbFoot, 'wedge'); assert.strictEqual(wd.L.footGap, 250);
+  assert.strictEqual(q(wd, 'bbWedge'), 'by site'); assert.strictEqual(q(wd, 'bbJack'), undefined);
+  assert.strictEqual(q(jk, 'bbJack'), jk.L.priX.length * 2); assert.strictEqual(q(jk, 'bbWedge'), undefined);
+  assert.strictEqual(q(gd, 'bbJack'), undefined); assert.strictEqual(q(gd, 'bbWedge'), undefined);
+  assert.strictEqual(Math.round(gd.L.priZ0), -250); assert.ok(Math.abs(wd.L.priZ0) < 1e-9);
+  assert.ok(sumBB(gd) > sumBB(wd), '落地時蜂巢鋼須延伸至地面');
+  assert.ok(gd.L.pri.total >= gd.L.H + 250);
+  const one = A.solve({ ...W, wallType: 1, bbFoot: 'jack' }); assert.strictEqual(q(one, 'bbJack'), one.L.priX.length);
+  assert.strictEqual(q(A.solve({ ...W, prepour: 0, prelap: 0 }), 'bbWedge'), undefined); // 無墊高則不列
+  console.log('wall BB foot tests passed');
+}

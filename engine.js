@@ -38,7 +38,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 350,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceP0: 0, braceQ: 1.5, platLive: 2.45, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, bbFoot: 'wedge', chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -157,7 +157,7 @@
       const tStack = 120 + primary.depth + secondary.depth + t, Dmm = inp.D * 1000;
       const tieAuto = Math.max(Math.ceil((tStack + 150) / 50) * 50, Math.floor((tStack + Dmm - 50) / 50) * 50);
       Object.assign(base, { tieLenAuto: tieAuto, tieLenManual: +inp.tieLenIn > 0, oneSide: +inp.wallType === 1, tieLenIn: +inp.tieLenIn > 0 ? +inp.tieLenIn : tieAuto, s1max, wallUnits: M.WALL_UNITS, mainUnit: uMain, unitList: arr.list, unitType: uType, pipeMax: inp.pipeMax || M.WALL_UNIT_PARTS.pipeMax,
-        chanBoltsPer: M.WALL_UNIT_PARTS.channel.boltsPer, clampPins: M.WALL_UNIT_PARTS.clamp.pins, chanBottom: !!inp.chanBottom, unitOverride: inp.unitOverride || {},
+        chanBoltsPer: M.WALL_UNIT_PARTS.channel.boltsPer, clampPins: M.WALL_UNIT_PARTS.clamp.pins, chanBottom: !!inp.chanBottom, unitOverride: inp.unitOverride || {}, bbFoot: inp.bbFoot || 'wedge', footGap: Math.max(0, Math.round(((inp.prepour || 0) - lap) * 1000)),
         unitParts: { lens: M.WALL_UNIT_PARTS.lens, diagDef: M.WALL_UNIT_PARTS.diag.def, couplerMargin: M.WALL_UNIT_PARTS.couplerMargin, chanStd: M.WALL_UNIT_PARTS.channel.std, chanPitch: M.WALL_UNIT_PARTS.channel.pitch, chanShift: M.WALL_UNIT_PARTS.channel.shift, pipeStd: M.WALL_UNIT_PARTS.pipe.std } });
       base.aPriFor = (tw) => {
         const lim = (pk, sp) => Math.max(100, Math.min(1000, aPriC(pk, tw), tieLim(pk, tw) - sp / 2));
@@ -1029,6 +1029,12 @@
       const w = primary.unitWeights ? primary.unitWeights[l] * n : (primary.kg ? primary.kg * l / 1000 * n : null);
       items.push({ key: 'pri', name: `主墊條 ${shortName(primary)}`, spec: primary.lengths ? `BB${l}` : `L = ${Math.round(l)} mm`, qty: n, unit: '支', note: w ? `約 ${w.toFixed(0)} kg` : '' });
     });
+    // 牆模直立蜂巢鋼懸空搭設（同行動版 1357728）：底端與地面間以楔木（預設）或蜂巢鋼下調整座墊高
+    if (L.wall && L.bbFoot && L.bbFoot !== 'ground' && L.footGap > 0) {
+      const nBB = L.priX.length * (L.oneSide ? 1 : 2);
+      if (L.bbFoot === 'jack') items.push({ key: 'bbJack', name: '蜂巢鋼下調整座', spec: `墊高約 ${L.footGap} mm（規格依公司型錄）`, qty: nBB, unit: '個', note: `每支直立蜂巢鋼底端 1 個（${L.priX.length} 支 × ${L.oneSide ? 1 : 2} 面），調整模板高程` });
+      else items.push({ key: 'bbWedge', name: '楔木', spec: `墊高約 ${L.footGap} mm`, qty: 'by site', unit: '', note: `現場自備；每支直立蜂巢鋼底端 1 處（${nBB} 處），對楔調整模板高程` });
+    }
     if (L.splices > 0) items.push({ key: 'bolt', name: '蜂巢鋼螺栓組（主墊條續接）', spec: M.BASEBEAM_SPLICE.spec, qty: L.splices * M.BASEBEAM_SPLICE.bolts, unit: '組', note: `續接處 ${L.splices} 處 × ${M.BASEBEAM_SPLICE.bolts} 組` });
     if (L.sec.laps.length && L.faces.some((f) => (L.wall ? f.grid.jointZ : f.grid.jointX).length)) {
       items.push({ key: 'timber', name: '角木補強', spec: '夾板接縫處', qty: 'by site', unit: '', note: '上頂樑錯開段之夾板接縫補強，現場自備（不計數量）' });
