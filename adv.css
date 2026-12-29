@@ -427,3 +427,18 @@ p.xc { font-weight: 700; margin: 2mm 0 3mm; }
 .drawing .bracebase.ear { fill: #6b7280; }
 .drawing .platdeck { fill: #a78bfa; }
 .drawing .platpin { fill: #fff; stroke-width: 1.5; }
+
+/* 介面分頁（進階版，只影響畫面；列印另由 #viewDesign 隱藏） */
+.in-tabs, .res-tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 .5rem; }
+.in-tabs .itab, .res-tabs .rtab { font-size: .8rem; padding: .22rem .55rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--fg); cursor: pointer; }
+.in-tabs .itab.on, .res-tabs .rtab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.in-tabs .itab[hidden] { display: none; }
+.res-tabs { position: sticky; top: 62px; z-index: 5; background: var(--card); padding: .3rem 0; margin-top: .3rem; }
+.inputs details.tab-off { display: none; }
+.center .rt-off { position: absolute !important; left: -100000px; top: 0; width: 900px; opacity: 0; pointer-events: none; }
+body.rt-single .draw-grid { grid-template-columns: 1fr; }
+body.rt-single .zoombox { height: max(620px, calc(100vh - 230px)); }
+.rbadge { font-size: .72rem; margin-left: .15rem; font-weight: 700; }
+.rbadge.ok { color: var(--ok); } .rbadge.warn { color: var(--warn); } .rbadge.ng { color: var(--err); }
+.rtab.on .rbadge { color: #fff; }
+@media print { .in-tabs, .res-tabs { display: none !important; } }

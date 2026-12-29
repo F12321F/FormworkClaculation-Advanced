@@ -31,8 +31,9 @@
   <!-- ======================= 設計畫面 ======================= -->
   <main id="viewDesign" class="design">
     <aside class="inputs" id="inputs">
+      <div class="in-tabs" id="inTabs" role="tablist"></div>
       <div class="field-legend"><span><i class="m"></i>可手動輸入</span><span><i class="a"></i>預設值／自動值</span></div>
-      <details open>
+      <details open data-tab="proj">
         <summary>工程資訊（計算書封面）</summary>
         <label>工程名稱<input type="text" id="projName" placeholder="例：○○新建工程" /></label>
         <label>副標題／區域<input type="text" id="projSub" placeholder="選填" /></label>
@@ -46,7 +47,7 @@
         <label>校核者<input type="text" id="projCheck" placeholder="選填" /></label>
         <label>核准者<input type="text" id="projApprove" placeholder="選填" /></label>
       </details>
-      <details open>
+      <details open data-tab="struct">
         <summary>結構</summary>
         <div class="seg">
           <label><input type="radio" name="element" value="column" checked /><span>柱模</span></label>
@@ -90,7 +91,7 @@
         <div class="derived">淨澆置高度 h = <b id="hnet">—</b> m　模板高 = <b id="hform">—</b> m</div>
         <div class="hint">淨澆置高度 = 全高度 − 預澆置 − 模板頂高出；模板高 = 淨澆置高度 + 模板頂高出 + 下搭。例：模板 4.35 m 下搭 0.15 m、頂高出 0.20 m → 澆置 4.00 m。</div>
       </details>
-      <details open>
+      <details open data-tab="pour">
         <summary>澆置與混凝土</summary>
         <label>澆置速率 R (m/h)<input type="number" id="rate" value="2.0" step="0.1" min="0" /></label>
         <label>澆置溫度 T (°C)<input type="number" id="temp" value="25" step="1" /></label>
@@ -99,7 +100,7 @@
         <label class="chk"><input type="checkbox" id="hydro" /> 採全液壓（自充填等）</label>
         <label>載重係數<input type="number" id="factor" value="1.0" step="0.05" min="0" /></label>
       </details>
-      <details>
+      <details data-tab="ply">
         <summary>合板</summary>
         <label>尺寸 (mm)<select id="plySize" data-geo></select></label>
         <label>厚度<select id="plyThk" data-geo></select></label>
@@ -114,7 +115,7 @@
         <label id="plyTermRow" hidden>容許應力<select id="plyTerm"><option value="short">短期（長期 × 2）</option><option value="long">長期</option></select></label>
         <div id="plyAllow" class="hint"></div>
       </details>
-      <details>
+      <details data-tab="member">
         <summary>墊條與繫桿</summary>
         <label>次墊條<select id="secType"></select></label>
         <label id="secThkRow">管厚 t (mm)<select id="secThk"></select></label>
@@ -155,7 +156,7 @@
         <label>盤帽<select id="nutType"><option value="WN-92P" selected>WN-92P</option><option value="WN-94">WN-94</option></select></label>
         <label id="tieCapRow" hidden>自訂容許拉力 (kN)<input type="number" id="tieCap" step="1" min="0" /></label>
       </details>
-      <details id="unitSet" open hidden>
+      <details id="unitSet" open hidden data-tab="unit">
         <summary>牆模單元（系統模）</summary>
         <label>牆模型式<select id="wallType" data-geo><option value="2" selected>雙面對拉</option><option value="1">單面焊鋼筋</option></select></label>
         <div id="oneSideSet" hidden>
@@ -183,7 +184,7 @@
         <div class="unit-ov"><table class="ptable" id="unitOv"><thead><tr><th>單元</th><th>槽鋼</th><th>水平鋼管</th><th>斜拉鋼管</th></tr></thead><tbody><tr id="uo1220"><td>1.22 m</td><td><select id="chan1220"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="pipe1220"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="diag1220"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td></tr><tr id="uo2440"><td>2.44 m</td><td><select id="chan2440"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="pipe2440"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="diag2440"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td></tr><tr id="uo3050"><td>3.05 m</td><td><select id="chan3050"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="pipe3050"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="diag3050"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td></tr><tr id="uo3660"><td>3.66 m</td><td><select id="chan3660"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="pipe3660"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td><td><select id="diag3660"><option value="0" selected>自動</option><option value="1000">1.0 m</option><option value="1500">1.5 m</option><option value="2000">2.0 m</option><option value="2500">2.5 m</option><option value="3000">3.0 m</option><option value="3500">3.5 m</option><option value="4000">4.0 m</option></select></td></tr></tbody></table></div>
         <div id="unitInfo" class="hint"></div>
       </details>
-      <details id="braceSet">
+      <details id="braceSet" data-tab="brace">
         <summary id="braceLegend">柱角斜撐</summary>
         <label>斜撐<select id="braceType"><option value="auto" selected>依高度自動</option><option value="none">不設</option><option value="adj">可調斜撐桿</option><option value="bb">蜂巢鋼斜撐</option></select></label>
         <label>斜撐水平距 (mm，空白＝依夾角)<input type="number" id="braceD" value="" step="100" min="0" placeholder="依夾角" /></label>
@@ -197,7 +198,7 @@
         <div class="hint">斜撐上端高度 ≥ 模板高 50%；斜撐用於調整模板垂直度、抵抗風力及施工側推力，混凝土側壓由螺桿承受（兩面平衡），故設計軸力取側向力 q（預設 1.5 kN/m，ACI 347 建議之最小值，作用於模板頂）× 每支負擔寬度，對斜撐底座取力矩換算；容許軸力依 AISC-ASD89 計算；鋼管／調整器 Fy 2520 kgf/cm²、E 2.1×10⁶ kgf/cm²（固定）。</div>
         <p class="hint">可調斜撐桿 Ø60×4.0t：1.0～2.5 m；Ø76×4.5t：2.5～4.5 m。蜂巢鋼斜撐：蜂巢鋼 1～3 支＋兩端調整器（285～450 mm）。上端 90° 蜂巢鋼斜撐座＋六角插銷 ×2，下端斜撐底座＋六角插銷 ×1。斜撐僅供垂直度調整，只於 App 檢核及數量表／Excel 顯示，不列入計算書。</p>
       </details>
-      <details id="platSet">
+      <details id="platSet" data-tab="plat">
         <summary>施工平台（牆模）</summary>
         <label>層數<select id="platLv"><option value="auto" selected>預設</option><option value="0">不設</option><option value="1">1 層</option><option value="2">2 層</option><option value="3">3 層</option><option value="4">4 層</option><option value="5">5 層</option></select></label>
         <label>層距下限 (mm)<input type="number" id="platGapMin" value="1800" step="100" min="1000" /></label>
@@ -207,7 +208,7 @@
         <label>平台活載重 (kPa)<input type="number" id="platLive" value="2.45" step="0.05" min="0" /></label>
         <div id="platInfo" class="hint"></div>
       </details>
-      <details>
+      <details data-tab="chk">
         <summary>檢核設定</summary>
         <label>合板／次墊條支承<select id="support"><option value="continuous">連續梁（三跨以上）</option><option value="simple">簡支梁</option></select></label>
         <label>合板撓度上限 (mm)<input type="number" id="plyDeflAbs" value="3" step="0.5" min="0" /></label>
@@ -223,30 +224,35 @@
 
     <section class="center">
       <div class="summary" id="summary"></div>
-      <div class="dwg-edit"><button type="button" id="dUndo" title="復原（Ctrl+Z）">↶ 復原</button><button type="button" id="dRedo" title="重做（Ctrl+Y／Ctrl+Shift+Z）">↷ 重做</button><span id="dEditMsg" class="hint"></span></div>
-      <div class="drawbox planbox">
+      <div class="res-tabs" id="resTabs" role="tablist"></div>
+      <div class="dwg-edit" data-rt="dwg plan elev sect"><button type="button" id="dUndo" title="復原（Ctrl+Z）">↶ 復原</button><button type="button" id="dRedo" title="重做（Ctrl+Y／Ctrl+Shift+Z）">↷ 重做</button><span id="dEditMsg" class="hint"></span></div>
+      <div class="drawbox planbox" data-rt="dwg plan">
         <div class="dhead"><h3>平面圖</h3><div class="ztools" id="planTools"></div></div>
         <div class="zoombox short"><svg id="plan" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
       </div>
-      <div class="draw-grid">
-        <div class="drawbox">
+      <div class="draw-grid" data-rt="dwg elev sect">
+        <div class="drawbox" data-rt="dwg elev">
           <div class="dhead"><h3>立面圖 <select id="faceSel" title="檢視之模板面"></select></h3><div class="ztools" id="elevTools"></div></div>
           <div class="zoombox"><svg id="elev" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
         </div>
-        <div class="drawbox">
+        <div class="drawbox" data-rt="dwg sect">
           <div class="dhead"><h3>斷面圖</h3><div class="ztools" id="sectTools"></div></div>
           <div class="zoombox"><svg id="sect" class="zsvg drawing" preserveAspectRatio="xMidYMid meet"></svg></div>
         </div>
       </div>
-      <p class="hint">點選圖上構件即可修改：<b>主墊條</b>可上下拖曳調整高度、增減層數；<b>斜撐</b>可點選改接其他層主墊條；<b>次墊條</b>可拖曳上段調整搭接位置、修改分段長度或位置；點選合板、繫桿可更換構件。點兩下圖面空白處啟用縮放。</p>
+      <p class="hint" data-rt="dwg plan elev sect">點選圖上構件即可修改：<b>主墊條</b>可上下拖曳調整高度、增減層數；<b>斜撐</b>可點選改接其他層主墊條；<b>次墊條</b>可拖曳上段調整搭接位置、修改分段長度或位置；點選合板、繫桿可更換構件。點兩下圖面空白處啟用縮放。</p>
 
+      <div data-rt="chk">
       <h3>設計檢核 <span id="badge" class="badge"></span></h3>
       <p class="legend-status"><span class="st ok">OK</span> 使用率 ≤ <b class="wp">90</b>%　<span class="st warn">⚠ 警示</span> <b class="wp">90</b>%～100%　<span class="st ng">NG</span> &gt; 100%</p>
       <div class="table-wrap"><table class="dtable" id="chkTable"></table></div>
       <h3>配置規則檢核</h3>
       <div class="table-wrap"><table class="dtable" id="ruleTable"></table></div>
+      </div>
+      <div data-rt="bom">
       <h3>材料數量表</h3>
       <div class="table-wrap"><table class="dtable" id="bomTable"></table></div>
+      </div>
     </section>
 
     <aside class="panel" id="panel">
@@ -299,5 +305,6 @@
   <script src="assets/cad/blocks.js"></script>
   <script src="cad-dxf.js"></script>
   <script src="adv-app.js"></script>
+  <script src="adv-tabs.js"></script>
 </body>
 </html>
