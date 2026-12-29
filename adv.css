@@ -472,3 +472,24 @@ body.fm-open { overflow: hidden; }
 .dpage.tf .tfsvg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dpage.tf .tfdraw { position: absolute; display: flex; align-items: center; justify-content: center; }
 .dpage.tf .tfdraw svg { width: 100%; height: 100%; }
+
+/* 剪力、彎矩、變形圖（計算書構件檢核頁，同行動版 diagrams.js） */
+.bmwrap { margin: 3mm auto 0; max-width: 150mm; break-inside: avoid; page-break-inside: avoid; }
+.bmfig { margin: 0; }
+.bmfig figcaption { font-size: 9pt; margin-bottom: 1mm; color: #333; }
+.bmsvg { width: 100%; height: auto; display: block; }
+.bmsvg text { font-family: inherit; }
+.bm-beam { stroke: #334155; stroke-width: 4; }
+.bm-load { stroke: #2563eb; stroke-width: 1; }
+.bm-sup { fill: #fff; stroke: #334155; stroke-width: 1.2; }
+.bm-fix { fill: #94a3b8; stroke: #334155; }
+.bm-axis { stroke: #334155; stroke-width: 1; }
+.bm-area { stroke-width: 1.4; }
+.bm-area.v { fill: rgba(22,163,74,.18); stroke: #15803d; }
+.bm-area.m { fill: rgba(37,99,235,.18); stroke: #1d4ed8; }
+.bm-area.d { fill: rgba(234,88,12,.15); stroke: #c2410c; }
+.bm-t { font-size: 10px; fill: #475569; }
+.bm-n { font-size: 11px; font-weight: 700; fill: #0f172a; }
+.bm-u { font-size: 9.5px; fill: #64748b; }
+.bm-v { font-size: 10px; font-weight: 700; fill: #0f172a; }
+.bm-max { font-size: 9.5px; fill: #64748b; }
