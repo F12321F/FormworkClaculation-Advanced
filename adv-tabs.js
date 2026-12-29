@@ -73,3 +73,22 @@
 
   window.__advTabs = { setIn: (k) => { inCur = k; applyIn(); }, setRes: (k) => { rCur = k; applyRes(); } };
 })();
+
+// ------------------------------------------------------------ 計算依據視窗（同行動版 406471d）
+(function () {
+  'use strict';
+  const fm = document.getElementById('formula'), btn = document.getElementById('btnFormula');
+  if (!fm || !btn) return;
+  const open = (v) => {
+    if (v) {
+      const r = window.__adv && window.__adv.model && window.__adv.model.r;
+      fm.querySelectorAll('.ftable tr[data-f]').forEach((tr) => tr.classList.toggle('active', !!r && tr.dataset.f === r.formulaKey));
+      document.getElementById('fmUsed').textContent = r && r.formulaLabel ? `本案採用：${r.formulaLabel}` : '';
+    }
+    fm.classList.toggle('open', v); document.body.classList.toggle('fm-open', v);
+  };
+  btn.addEventListener('click', () => open(true));
+  document.getElementById('fmClose').addEventListener('click', () => open(false));
+  fm.addEventListener('click', (e) => { if (e.target === fm) open(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fm.classList.contains('open')) open(false); });
+})();
