@@ -493,3 +493,14 @@ body.fm-open { overflow: hidden; }
 .bm-u { font-size: 9.5px; fill: #64748b; }
 .bm-v { font-size: 10px; font-weight: 700; fill: #0f172a; }
 .bm-max { font-size: 9.5px; fill: #64748b; }
+
+/* 手動計算模式（同行動版 50829b4） */
+.calc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; margin-bottom: .5rem; }
+.calc-bar #btnCalc { font-weight: 700; }
+.calc-auto { display: inline-flex; align-items: center; gap: .25rem; font-size: .85rem; }
+.calc-msg { flex-basis: 100%; font-size: .8rem; color: #c2410c; }
+body.calc-stale #btnCalc { box-shadow: 0 0 0 3px rgba(234, 88, 12, .55); }
+body.calc-stale .center, body.calc-stale #panel { opacity: .55; transition: opacity .15s; }
+@media print { .calc-bar { display: none !important; } }
+.inputs label.calc-auto { flex-direction: row; align-items: center; margin: 0; font-size: .85rem; color: var(--fg); }
+.inputs label.calc-auto input { width: auto; }

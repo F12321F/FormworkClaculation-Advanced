@@ -86,7 +86,7 @@
     return `SUCOOT 實固股份有限公司${n ? ' · ' + n : ''} · ${reportId()}`;
   };
 
-  function update() {
+  function update(formOnly) {
     // L 型柱模只支援蜂巢鋼（同行動版 c96f15c）：選 L 型時主墊條固定為蜂巢鋼，其他選項停用
     { const lType = elementType() !== 'wall' && $('tieMode').value === 'corner';
       [...$('priType').options].forEach((op) => { op.disabled = lType && op.value !== 'BaseBeam'; });
@@ -112,6 +112,8 @@
     $('s1').disabled = inp.s1auto; $('s2').disabled = inp.s2auto;
     { const fr = Math.max(0, inp.freeboard), lp = Math.min(inp.prepour, Math.max(0, inp.prelap)), hn = inp.htotal - inp.prepour - fr; $('hnet').textContent = fmt(hn, 2); $('hform').textContent = fmt(hn + fr + lp, 2); }
     document.querySelectorAll('.wp').forEach((e) => { e.textContent = Math.round(Math.min(100, Math.max(50, inp.warnPct))); });
+    if (formOnly) return; // 手動計算模式：只更新表單本身
+    lastSig = JSON.stringify(inp);
     model = A.solve(inp, ov);
     if (model && model.allow) $('plyAllow').innerHTML = plyAllowTxt(model);
     if (model && model.base && model.base.tieLenAuto) { $('tieLenIn').placeholder = `自動 ${model.base.tieLenAuto}`; $('tieLenHint').textContent = model.base.tieLenManual ? `（自動建議 ${model.base.tieLenAuto} mm）` : `目前自動取 ${model.base.tieLenAuto} mm（依牆厚，伸入牆內至牆厚 − 保護層 50）`; }
@@ -391,7 +393,8 @@
   function setField(id, value) {
     const el = $(id);
     el.value = value;
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    fromPanel = true;
+    try { el.dispatchEvent(new Event('change', { bubbles: true })); } finally { fromPanel = false; }
   }
 
   // ------------------------------------------------------------ 修改面板
@@ -700,15 +703,43 @@
     $('B').value = dims[lastEl].B; $('D').value = dims[lastEl].D; $('plyOrient').value = dims[lastEl].orient;
   }));
   // 文字／數字欄位輸入時延遲 400 ms 才重算重繪（避免每按一鍵全部重算卡頓）；下拉、勾選及 change 事件立即更新
-  let inTimer = 0;
+  let inTimer = 0, dirty = false, fromPanel = false, lastSig = '';
   const flushInput = () => { if (inTimer) { clearTimeout(inTimer); inTimer = 0; } };
-  document.getElementById('inputs').addEventListener('change', (e) => { flushInput(); onInput(e); });
+  document.getElementById('inputs').addEventListener('change', (e) => { if (e.target.id === 'autoCalc') return; flushInput(); onInput(e); });
   document.getElementById('inputs').addEventListener('input', (e) => {
     const ty = e.target.type;
-    if (ty === 'number' || ty === 'text' || ty === 'date') { flushInput(); inTimer = setTimeout(() => { inTimer = 0; onInput(e); }, 400); }
+    if (ty === 'number' || ty === 'text' || ty === 'date') {
+      flushInput();
+      if (!autoCalc) { update(true); markDirty(); return; } // 手動：只更新表單，按「輸入確定」才計算
+      inTimer = setTimeout(() => { inTimer = 0; onInput(e); }, 400);
+    }
   });
-  // 切換頁面、列印、匯出前先讓焦點欄位失焦（觸發 change），確保已完成重算
-  const commitFocus = () => { const a = document.activeElement; if (a && a !== document.body && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) a.blur(); };
+  // 手動計算模式（同行動版 50829b4）：預設手動，改輸入只更新表單；按「輸入確定（計算）」或欄位內按 Enter 才計算、出圖。
+  // 點圖修改、修改面板仍即時計算（有未計算的輸入變更時先計算）；輸出 PDF／Excel／CAD、切換計算書、列印前亦先計算
+  const AUTO_KEY = 'fw-autoCalc';
+  let autoCalc = false;
+  try { autoCalc = localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { /* 無痕 */ }
+  $('autoCalc').checked = autoCalc;
+  function setDirty(v) { dirty = v; document.body.classList.toggle('calc-stale', v); $('calcMsg').hidden = !v; }
+  const markDirty = () => setDirty(JSON.stringify(readInputs()) !== lastSig); // 與上次計算之輸入相同則不標示
+  function calcNow() { flushInput(); setDirty(false); update(); }
+  function ensureCalc() { if (dirty) calcNow(); }
+  $('btnCalc').addEventListener('click', () => { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('inputs').contains(a)) a.blur(); calcNow(); });
+  $('autoCalc').addEventListener('change', (e) => {
+    autoCalc = e.target.checked;
+    try { localStorage.setItem(AUTO_KEY, autoCalc ? '1' : '0'); } catch (er) { /* 無痕 */ }
+    if (autoCalc) ensureCalc();
+  });
+  $('inputs').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !/^(number|text|date)$/.test(e.target.type || '')) return;
+    e.preventDefault(); calcNow();
+  });
+  // 設計畫面其他地方（圖面、修改面板、復原／重做、頂列按鈕、分頁）操作前，先計算未計算之輸入變更
+  document.addEventListener('pointerdown', (e) => { if (dirty && !e.target.closest('#inputs, .fmodal')) ensureCalc(); }, true);
+  document.addEventListener('keydown', (e) => { if (dirty && (e.ctrlKey || e.metaKey) && /^[zyZY]$/.test(e.key)) ensureCalc(); }, true);
+  window.addEventListener('beforeprint', ensureCalc);
+  // 切換頁面、列印、匯出前先讓焦點欄位失焦（觸發 change），並完成未計算之變更
+  const commitFocus = () => { const a = document.activeElement; if (a && a !== document.body && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) a.blur(); ensureCalc(); };
   let lastSecHasLen = true;
   function onInput(e) {
     const el = e.target;
@@ -720,7 +751,7 @@
       if (has !== lastSecHasLen) delete ov.sec;
       lastSecHasLen = has;
     }
-    update();
+    if (autoCalc || fromPanel) { setDirty(false); update(); } else { update(true); markDirty(); }
   }
 
   // ------------------------------------------------------------ 計算書、列印、Excel

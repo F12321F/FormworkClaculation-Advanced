@@ -32,6 +32,11 @@
   <!-- ======================= 設計畫面 ======================= -->
   <main id="viewDesign" class="design">
     <aside class="inputs" id="inputs">
+      <div class="calc-bar" id="calcBar">
+        <button type="button" id="btnCalc" class="pri-btn">輸入確定（計算）</button>
+        <label class="calc-auto"><input type="checkbox" id="autoCalc" /> 自動計算</label>
+        <div id="calcMsg" class="calc-msg" hidden>輸入已變更，按「輸入確定」重新計算</div>
+      </div>
       <div class="in-tabs" id="inTabs" role="tablist"></div>
       <div class="field-legend"><span><i class="m"></i>可手動輸入</span><span><i class="a"></i>預設值／自動值</span></div>
       <details open data-tab="proj">
