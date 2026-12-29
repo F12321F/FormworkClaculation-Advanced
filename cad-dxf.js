@@ -567,8 +567,10 @@
       const zone = { x0: Math.min(xe, xEnd + g * 100), x1: Math.max(xe, xEnd + g * 100), y0: b.cy - 200, y1: b.cy + 60 };
       all.filter((q) => (has(q, 'platstop') || has(q, 'platdeck') || (has(q, 'plat') && q.tagName === 'circle') || has(q, 'platseat')) && !used.has(q)).forEach((q) => { if (inside(zone, q, 0)) used.add(q); });
     });
-    // ---- L 型斜拉桿座（Triangle Plate）俯視：扁方管 60×80 定插銷原點與軸向
-    all.filter((el) => el.tagName === 'polygon' && has(el, 'diagseat') && has(el, 'tube')).forEach((el) => {
+    // ---- L 型斜拉桿座：行動版 db74938 改用公司 Angle Bracket（方管 60×40 L80、板 6t），Triangle Plate 圖塊已不適用；
+    //      取得 Angle Bracket 圖塊前不插入圖塊，保留 App 依新尺寸繪製之圖形（FW-CORNER）
+    const DIAG_BLOCK = false;
+    all.filter((el) => DIAG_BLOCK && el.tagName === 'polygon' && has(el, 'diagseat') && has(el, 'tube')).forEach((el) => {
       const p = polyPts(svg, el); if (p.length !== 4 || !use('DIAG')) return;
       // 扁方管 u ±30；v −35～40（公司 2D 圖塊，新畫法）或 −40～40（舊）：插銷原點 = p0 + 30U + |v0|·V
       const hV = Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1]) || 1, v0 = near(hV, 75, 2) ? 35 : 40;
