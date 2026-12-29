@@ -794,6 +794,18 @@
     if (!m.isWall && Math.abs(L.faces[0].width - L.faces[1].width) >= 1) views.push({ t: `${el}立面配置圖（${L.faces[1].label}）`, o: E.elevation(m, L.faces[1].key, { hits: false }) });
     views.push({ t: m.isWall ? '牆模斷面圖（切於直立蜂巢鋼）' : '柱模斷面圖（切於 X 向面中央）', o: E.section(m) });
     const head = `${esc(P.name || '')}${P.item ? '　' + esc(P.item) : ''}`;
+    const FR = window.FormworkFrame;
+    if (FR && FR.ok) {
+      // 公司圖框（A3 橫式等比縮至 A4 橫式）：圖面置於內框標題欄上方，標題欄自動填入
+      const d = FR.F.draw, mg = 3, k = 297 / 420;
+      const box = `left:${((d[0] + mg) * k).toFixed(2)}mm;top:${((297 - d[3] + mg) * k).toFixed(2)}mm;width:${((d[2] - d[0] - 2 * mg) * k).toFixed(2)}mm;height:${((d[3] - d[1] - 2 * mg) * k).toFixed(2)}mm`;
+      return views.map((v, i) => {
+        const vals = { 工程名稱: [P.name, P.sub].filter(Boolean).join(' '), 客戶: P.client, 圖名: `${P.item ? P.item + ' ' : ''}${v.t}`, 繪圖: P.calc, 校核: P.check,
+          日期: FR.date(P.date), 單位: 'mm', 圖號: `${rid || ''}-${String(i + 1).padStart(2, '0')}`, 版次: P.rev, 比例: 'N/A' };
+        return `<div class="dpage land tf"><svg class="tfsvg" viewBox="0 0 420 297" xmlns="http://www.w3.org/2000/svg">${FR.svg(vals)}</svg>
+          <div class="tfdraw" style="${box}"><svg viewBox="${v.o.vb.join(' ')}" class="drawing" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${WM.wrap(v.o.svg, v.o.vb, wmText)}</svg></div></div>`;
+      }).join('');
+    }
     return views.map((v, i) => {
       const [, , w, h] = v.o.vb, land = w / h > 1.15;
       return `<div class="dpage ${land ? 'land' : 'port'}"><div class="dph"><span>${head}</span><span>${esc(v.t)}</span></div>
@@ -865,11 +877,14 @@
     [zElev, zPlan, zSect].forEach((z) => z.reset());
     const P = readProject(), m = model;
     const lines = [
-      `${P.name || '模板設計'}${P.item ? '　' + P.item : ''}　${m.isWall ? '牆模' : '柱模'}配置圖（單位 mm，比例 1:1）`,
+      `${P.name || '模板設計'}${P.item ? '　' + P.item : ''}　${m.isWall ? '牆模' : '柱模'}配置圖（單位 mm，模型空間 1:1；公司圖框依比例放大）`,
       `報告編號 ${reportId()}${P.date ? '　日期 ' + P.date : ''}${P.designer ? '　' + P.designer : ''}`,
       '構件為實固股份有限公司產品 CAD 圖塊（INSERT，依長度分段）；緊結立面、扣件為示意繪製。',
     ];
-    return window.FormworkDxf.build([{ svg: $('elev') }, { svg: $('sect') }, { svg: $('plan'), below: true }], { lines, model: m });
+    const FR = window.FormworkFrame;
+    const frameVals = FR && FR.ok ? { 工程名稱: [P.name, P.sub].filter(Boolean).join(' '), 客戶: P.client, 圖名: `${P.item ? P.item + ' ' : ''}${m.isWall ? '牆模' : '柱模'}配置圖（立面、斷面、平面）`,
+      繪圖: P.calc, 校核: P.check, 日期: FR.date(P.date), 單位: 'mm', 圖號: reportId(), 版次: P.rev } : null;
+    return window.FormworkDxf.build([{ svg: $('elev') }, { svg: $('sect') }, { svg: $('plan'), below: true }], { lines, model: m, frameVals });
   }
   $('btnDxf').addEventListener('click', () => {
     commitFocus();

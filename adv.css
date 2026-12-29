@@ -466,3 +466,9 @@ details.hint-d[open] > summary { margin-bottom: .2rem; }
 .fm-card .disclaimer { font-size: .8rem; color: var(--muted); }
 body.fm-open { overflow: hidden; }
 @media print { #btnFormula, .fmodal { display: none !important; } details.hint-d { display: none !important; } }
+
+/* 配置圖 PDF：公司圖框（A4 橫式） */
+.dpage.tf { position: relative; padding: 0; display: block; }
+.dpage.tf .tfsvg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dpage.tf .tfdraw { position: absolute; display: flex; align-items: center; justify-content: center; }
+.dpage.tf .tfdraw svg { width: 100%; height: 100%; }

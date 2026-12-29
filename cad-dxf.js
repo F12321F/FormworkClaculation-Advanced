@@ -30,6 +30,7 @@
     ['FW-WELD', 1, 'CONTINUOUS', '焊接', ['weld']],
     ['FW-DIM', 7, 'CONTINUOUS', '尺寸', ['dim', 'ext', 'dimt']],
     ['FW-NOTE', 7, 'CONTINUOUS', '標註', ['leader', 'leaderdot', 'lbl', 'lbl2', 'title']],
+    ['FW-FRAME', 7, 'CONTINUOUS', '圖框', ['tframe']],
     ['FW-MISC', 7, 'CONTINUOUS', '其他', []],
   ];
   const byClass = {};
@@ -102,6 +103,7 @@
     let xmin = Infinity, ymin = Infinity, xmax = -Infinity, ymax = -Infinity;
     const ext = (p) => { xmin = Math.min(xmin, p[0]); ymin = Math.min(ymin, p[1]); xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); };
     ents.forEach((e) => (e.p ? (Array.isArray(e.p[0]) ? e.p.forEach(ext) : ext(e.p)) : ext(e.c)));
+    if (meta && meta.frameExt) { ext(meta.frameExt.slice(0, 2)); ext(meta.frameExt.slice(2)); }
     if (!isFinite(xmin)) { xmin = ymin = 0; xmax = ymax = 1000; }
     g(0, 'SECTION'); g(2, 'HEADER');
     g(9, '$ACADVER'); g(1, 'AC1009');
@@ -136,6 +138,23 @@
       });
       g(0, 'ENDBLK'); g(8, '0');
     });
+    const fr = meta && meta.frame;
+    if (fr) {
+      // 公司圖框圖塊（圖框座標 mm；INSERT 時依比例放大），標題欄為屬性（ATTDEF）
+      g(0, 'BLOCK'); g(8, '0'); g(2, fr.name); g(70, 2); g(10, 0); g(20, 0); g(30, 0); g(3, fr.name);
+      fr.F.lines.forEach((l) => { g(0, 'LINE'); g(8, '0'); g(10, f(l[0])); g(20, f(l[1])); g(30, 0); g(11, f(l[2])); g(21, f(l[3])); g(31, 0); });
+      fr.F.solids.forEach((t) => { g(0, 'SOLID'); g(8, '0'); g(10, f(t[0])); g(20, f(t[1])); g(30, 0); g(11, f(t[2])); g(21, f(t[3])); g(31, 0); g(12, f(t[4])); g(22, f(t[5])); g(32, 0); g(13, f(t[4])); g(23, f(t[5])); g(33, 0); });
+      fr.F.texts.forEach((t) => {
+        g(0, 'TEXT'); g(8, '0'); g(10, f(t[0])); g(20, f(t[1])); g(30, 0); g(40, f(t[2])); g(1, esc(t[4]));
+        if (Math.abs(t[3]) > 0.01) g(50, f(t[3])); if (Math.abs(t[8] - 1) > 0.01) g(41, f(t[8])); g(7, 'CHT');
+        if (t[5] || t[6]) { if (t[5]) g(72, t[5]); g(11, f(t[0])); g(21, f(t[1])); g(31, 0); if (t[6]) g(73, t[6]); }
+      });
+      Object.entries(fr.F.fields).forEach(([k, a]) => {
+        g(0, 'ATTDEF'); g(8, '0'); g(10, f(a[0])); g(20, f(a[1])); g(30, 0); g(40, f(a[2])); g(1, ''); g(3, esc(k)); g(2, fr.tags[k]); g(70, 0); g(7, 'CHT');
+        if (a[3] || a[4]) { if (a[3]) g(72, a[3]); g(11, f(a[0])); g(21, f(a[1])); g(31, 0); if (a[4]) g(74, a[4]); }
+      });
+      g(0, 'ENDBLK'); g(8, '0');
+    }
     g(0, 'ENDSEC');
     g(0, 'SECTION'); g(2, 'ENTITIES');
     ents.forEach((e) => {
@@ -143,6 +162,15 @@
         g(0, 'INSERT'); g(8, e.layer); g(2, e.name); g(10, f(e.p[0])); g(20, f(e.p[1])); g(30, 0);
         if (Math.abs(e.sx - 1) > 1e-6) g(41, f(e.sx)); if (Math.abs(e.sy - 1) > 1e-6) g(42, f(e.sy));
         if (Math.abs(e.rot) > 1e-6) g(50, f(e.rot));
+        if (e.attribs && e.attribs.length) {
+          // R12：INSERT 66=1 後接 ATTRIB……SEQEND（屬性位置已依插入比例換算）
+          g(66, 1);
+          e.attribs.forEach((a) => {
+            g(0, 'ATTRIB'); g(8, e.layer); g(10, f(a.p[0])); g(20, f(a.p[1])); g(30, 0); g(40, f(a.h)); g(1, esc(a.v)); g(2, a.tag); g(70, 0); g(7, 'CHT');
+            if (a.ha || a.va) { if (a.ha) g(72, a.ha); g(11, f(a.p[0])); g(21, f(a.p[1])); g(31, 0); if (a.va) g(74, a.va); }
+          });
+          g(0, 'SEQEND'); g(8, e.layer);
+        }
       } else if (e.t === 'LINE') {
         g(0, 'LINE'); g(8, e.layer); g(10, f(e.p[0][0])); g(20, f(e.p[0][1])); g(30, 0); g(11, f(e.p[1][0])); g(21, f(e.p[1][1])); g(31, 0);
       } else if (e.t === 'CIRCLE') {
@@ -588,6 +616,28 @@
     return { t: 'INSERT', layer: it.layer, name: it.name, p: [e + ox, -f2 + oy], sx: det >= 0 ? sx : -sx, sy, rot: rot * 180 / Math.PI };
   }
 
+  /** 公司圖框：依全部圖元範圍選標準比例，圖框置中包住圖面，標題欄屬性填入 meta.frameVals（比例自動） */
+  const SCALES = [1, 2, 5, 10, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000];
+  function frame(ents, meta, FR) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const ext = (p) => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); };
+    ents.forEach((e) => {
+      if (e.t === 'CIRCLE') { ext([e.c[0] - e.r, e.c[1] - e.r]); ext([e.c[0] + e.r, e.c[1] + e.r]); }
+      else if (e.t === 'TEXT') { ext(e.p); ext([e.p[0] + e.s.length * e.h * 0.9, e.p[1] + e.h]); }
+      else if (e.p) (Array.isArray(e.p[0]) ? e.p.forEach(ext) : ext(e.p));
+    });
+    const F = FR.F, d = F.draw, mg = 4, aw = d[2] - d[0] - 2 * mg, ah = d[3] - d[1] - 2 * mg;
+    const need = Math.max((x1 - x0) / aw, (y1 - y0) / ah);
+    const S = SCALES.find((v) => v >= need) || Math.ceil(need / 500) * 500;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, fx = cx - ((d[0] + d[2]) / 2) * S, fy = cy - ((d[1] + d[3]) / 2) * S;
+    const vals = { ...meta.frameVals, 比例: `1:${S}` };
+    const attribs = Object.entries(F.fields).map(([k, a]) => ({ tag: FR.FIELDS[k], v: vals[k] == null ? '' : String(vals[k]), p: [fx + a[0] * S, fy + a[1] * S], h: a[2] * S, ha: a[3], va: a[4] }));
+    meta.frame = { name: 'SUCOOT_FRAME_A3', F, tags: FR.FIELDS };
+    meta.frameScale = S;
+    ents.push({ t: 'INSERT', layer: 'FW-FRAME', name: 'SUCOOT_FRAME_A3', p: [fx, fy], sx: S, sy: S, rot: 0, attribs });
+    meta.frameExt = [fx, fy, fx + F.w * S, fy + F.h * S];
+  }
+
   function build(views, meta) {
     const boxes = views.map((v) => { const vb = v.svg.viewBox.baseVal; return { v, x: vb.x, y: vb.y, w: vb.width, h: vb.height }; });
     const gap = Math.max(...boxes.map((b) => Math.max(b.w, b.h))) * 0.08;
@@ -611,6 +661,8 @@
     lines.forEach((s) => { ents.push({ t: 'TEXT', layer: 'FW-NOTE', p: [0, ty], h: th, s, rot: 0, just: 0 }); ty -= th * 1.6; });
     ents.push({ t: 'TEXT', layer: 'FW-NOTE', p: [0, ty], h: th * 0.8, s: '圖層說明：', rot: 0, just: 0 });
     for (let i = 0; i < LAYERS.length; i += 3) { ty -= th * 1.3; ents.push({ t: 'TEXT', layer: 'FW-NOTE', p: [0, ty], h: th * 0.7, s: LAYERS.slice(i, i + 3).map((l) => `${l[0]}＝${l[3]}`).join('　　'), rot: 0, just: 0 }); }
+    const FR = root.FormworkFrame;
+    if (FR && FR.ok && meta.frameVals) frame(ents, meta, FR);
     return write(ents, meta);
   }
 
