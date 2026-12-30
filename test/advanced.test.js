@@ -322,3 +322,18 @@ console.log('brace-first platform tests passed');
   assert.strictEqual(q(A.solve({ ...W, prepour: 0, prelap: 0 }), 'bbWedge'), undefined); // 無墊高則不列
   console.log('wall BB foot tests passed');
 }
+
+// 螺桿拉力依實際支點反力（行動版 aad3a4d）：2.4×2.4 柱、H2.7、穿柱螺桿 → 3 層；牆螺桿取連續梁支點反力
+{
+  const D = require('../core/design.js');
+  const an = D.beamAnalyze([150, 1200, 2250], () => 1, 0, 2400); // 兩跨連續＋兩端外伸，中支點反力 > 平均分配
+  assert.ok(Math.abs(Math.abs(an.R.reduce((a, b) => a + b, 0)) - 2400) < 1); // 反力合計＝總載重（中支點 1280，平均分配僅 800）
+  assert.ok(Math.max(...an.R.map(Math.abs)) > 2400 / 3 * 1.2);
+  const c = A.solve({ ...A.DEFAULTS, B: 2.4, D: 2.4, htotal: 2.7, tieMode: 'inside' });
+  assert.strictEqual(c.L.levels, 3); assert.ok(c.coefPri && c.coefPri.beam);
+  assert.ok(c.items.find((x) => x.key === 'tie').ratio <= 1);
+  const w = A.solve({ ...A.DEFAULTS, element: 'wall' });
+  const lv = w.levelInfo || [];
+  assert.ok(Math.abs(Math.max(...lv.map((x) => x.tie)) - w.res.tie.force) < 0.05 || !lv.length);
+  console.log('tie reaction tests passed');
+}

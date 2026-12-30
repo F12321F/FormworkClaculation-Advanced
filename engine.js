@@ -179,7 +179,7 @@
       L1 = LY.computeLayout({ ...base, s2max: inp.s2 || 600, aMax: 500 });
       if (L1.splicesPerBeam > 0 && primary.maker) primary = M.steelSection(priOpt, { steel, joint: true });
       if (hyb) coefPri = coef;
-      else if (inside) coefPri = (L1.tieX.length > 2 || L1.tieY.length > 2) ? coef : D.SUPPORT.simple;
+      else if (inside) coefPri = L1.priCoef || ((L1.tieX.length > 2 || L1.tieY.length > 2) ? coef : D.SUPPORT.simple); // 穿柱螺桿：依實際螺桿位置分析（同行動版 aad3a4d）
       else coefPri = isWall ? coef : D.SUPPORT.simple;
       s3 = isWall ? s3in : L1.s3act; tieW = isWall ? s3in : inside ? L1.tieWidth : L1.s3act; s1a = L1.s1act;
       limAt = (pk) => {
@@ -334,6 +334,13 @@
       const pk = pz(lo), trib = hi - lo;
       if (!tie || pk * trib > tie.q * tie.trib) tie = { q: pk, trib, label: `第 ${i + 1} 支（距底 ${Math.round(z)}），p = ${f1(pk)} kPa` };
     });
+    // 螺桿拉力＝直立蜂巢鋼連續梁之支點反力（依實際螺桿位置、隨高度變化之側壓，含上下端外伸），與負擔高度法取大者（同行動版 aad3a4d）
+    if (Z.length >= 2) {
+      const an = D.beamAnalyze(Z, (z) => pz(z) / 1000, 0, H);
+      const R = an.R.map(Math.abs), k = R.indexOf(Math.max(...R)), zk = an.sup[k], pk = Math.max(pz(zk), 0.5);
+      const h = R[k] / (pk / 1000); // 等效負擔高度：T = p·h·b
+      if (!tie || pk * h > tie.q * tie.trib) tie = { q: pk, trib: h, beam: true, label: `第 ${k + 1} 支（距底 ${Math.round(zk)}），p = ${f1(pk)} kPa；直立蜂巢鋼依實際螺桿位置之連續梁支點反力` };
+    }
     return { secondary: sec, cantilever: cant, primary: pri, priCantilever: pc, tie, plywood: ply };
   }
 
@@ -487,7 +494,7 @@
       cases: m.cases, tieWidth: L.wall ? L.tribMax : m.tieW,
       support: inp.support, deflPly: m.deflPly, deflSteel: m.deflSteel,
       tieCapacity: m.tieCap > 0 ? m.tieCap : 0,
-      primarySupport: m.isWall ? undefined : m.coefPri === m.coef ? inp.support : 'simple', tieShare: m.tieShare,
+      primarySupport: m.isWall ? undefined : m.coefPri && m.coefPri.beam ? m.coefPri : m.coefPri === m.coef ? inp.support : 'simple', tieShare: m.tieShare,
     });
     if (!res.ok) return { ok: false, errors: res.errors };
     m.res = res;
@@ -975,9 +982,11 @@
   /** 牆：各支螺桿（沿直立蜂巢鋼）之負擔高度、局部側壓與拉力（負擔寬度 = 蜂巢鋼最大負擔寬） */
   function wallTieInfo(m) {
     const L = m.L, Z = L.tieZ;
+    // 支點反力（同行動版 aad3a4d）：直立蜂巢鋼連續梁依實際螺桿位置分析，與負擔高度法取大者
+    const R = Z.length >= 2 ? D.beamAnalyze(Z, (z) => m.pz(z) / 1000, 0, L.H).R.map(Math.abs) : null;
     return Z.map((z, i) => {
       const lo = i === 0 ? 0 : (z + Z[i - 1]) / 2, pk = m.pz(lo);
-      const tie = (pk / 1000 * L.tieTrib[i] * L.tribMax) / 1000;
+      const tie = Math.max(pk / 1000 * L.tieTrib[i], R ? R[i] : 0) * L.tribMax / 1000;
       const tr = m.tieCap > 0 ? tie / m.tieCap : 0;
       return { i, z, p: pk, trib: L.tieTrib[i], below: i ? z - Z[i - 1] : z, above: i < Z.length - 1 ? Z[i + 1] - z : L.H - z, tie, tieRatio: tr, ratio: tr, status: statusOf(tr, m.warn) };
     });
