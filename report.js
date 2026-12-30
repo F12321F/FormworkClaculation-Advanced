@@ -352,6 +352,14 @@
     priBody += L.wall
       ? `<table class="t sm"><tr><th>蜂巢鋼</th><th>距牆端 x (mm)</th><th>左側間距 (mm)</th><th>負擔寬度 (mm)</th><th>使用率</th><th>判定</th></tr>${m.priInfo.map((q) => `<tr><td>${q.i + 1}</td><td>${n2(q.x, 0)}</td><td>${n2(q.left, 0)}</td><td>${n2(q.trib, 0)}</td><td>${n2(q.ratio * 100, 1)}%</td><td>${ST[q.status]}</td></tr>`).join('')}</table>`
       : `<table class="t sm"><tr><th>層</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔寬度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>主墊條使用率</th><th>繫桿拉力 (kN)</th><th>判定</th></tr>${m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.chk.ratio * 100, 1)}%</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table>`;
+    // 柱箍錯開原因（同行動版 6cefad3）
+    if (!L.wall && !L.corner && L.pri) {
+      const gap = Math.max(m.inp.B, m.inp.D) * 500 + m.t + m.secondary.depth - L.pri.total / 2;
+      const g = gap > 0 ? `蜂巢鋼端部距相鄰面蜂巢鋼僅 ${n2(gap, 0)} mm，施工誤差即可能碰觸` : '蜂巢鋼於柱角交錯重疊';
+      priBody += `<p class="xlpara sm">${L.tieMode === 'inside'
+        ? `柱箍：X、Y 向主墊條上下錯開 ${m.primary.width} mm 配置。原因：兩向穿柱螺桿若同一高度會於柱內交叉（蜂巢鋼中央縫僅 50 mm，無法於縫內錯開套管）；且${g}。`
+        : `柱箍：X、Y 向主墊條上下錯開 ${m.primary.width} mm 配置（${g}），繫桿於鄰面次墊條外側通過。`}</p>`;
+    }
     sheet(`檢核${xlName(m.primary)}${m.primary.joint ? '（含續接點）' : ''}`, priBody, priM);
     // 螺桿、盤帽之容許荷載（Excel：依試驗報告／型錄安全荷重）
     const shNum = t.share === 1 ? '' : t.share < 0.6 ? '0.5 × ' : '0.707 × ';
