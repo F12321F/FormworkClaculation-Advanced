@@ -349,3 +349,21 @@ console.log('brace-first platform tests passed');
   assert.ok(/\d+／\d+ mm/.test(A.bom(c, 1).items.find((x) => x.key === 'pvc').spec));
   console.log('L-type two-way tie tests passed');
 }
+
+// 穿柱／穿牆螺桿做法（行動版 807a6fb）：PVC 套管／不用套管／埋入段＋兩端可回收
+{
+  const it = (o) => A.bom(A.solve({ ...A.DEFAULTS, ...o }), 1).items, has = (a, k) => a.some((x) => x.key === k || x.key.startsWith(k + '-'));
+  const w = { element: 'wall', D: 0.3 };
+  const p = it({ ...w, tieSleeve: 'pvc' }), n = it({ ...w, tieSleeve: 'none' }), c = it({ ...w, tieSleeve: 'coupler' });
+  assert.ok(has(p, 'pvc') && has(p, 'tie') && /抽出回收/.test(p.find((x) => x.key === 'tie').note));
+  assert.ok(!has(n, 'pvc') && has(n, 'tieCut') && /埋入不回收/.test(n.find((x) => x.key === 'tie').note));
+  const ties = p.find((x) => x.key === 'tie').qty;
+  assert.ok(!has(c, 'pvc') && !c.some((x) => x.key === 'tie'));
+  assert.strictEqual(c.find((x) => x.key === 'tieEmb-200').qty, ties); // 牆厚 300 − 2×40 → 200
+  assert.strictEqual(c.find((x) => x.key === 'tieCoupler').qty, 2 * ties);
+  assert.strictEqual(c.filter((x) => x.key.startsWith('tieOut-')).reduce((a, x) => a + x.qty, 0), 2 * ties);
+  // 柱外繫、單面牆不適用（維持原項目）
+  assert.ok(it({ tieSleeve: 'coupler' }).some((x) => x.key === 'tie'));
+  assert.ok(it({ ...w, wallType: 1, tieSleeve: 'coupler' }).some((x) => x.key === 'tie'));
+  console.log('tie sleeve method tests passed');
+}

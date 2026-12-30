@@ -38,9 +38,15 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 350,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceP0: 0, braceQ: 1.5, platLive: 2.45, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, bbFoot: 'wedge', chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, bbFoot: 'wedge', tieSleeve: 'pvc', chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
+
+  /** 穿柱／穿牆螺桿做法說明（同行動版 807a6fb） */
+  const sleeveTx = (inp) => ({ pvc: 'PVC 套管 by site，拆模後螺桿抽出回收', none: '不用套管，螺桿埋入不回收（拆模後切除外露段並防鏽）', coupler: '埋入段＋兩端內牙接頭接可回收外段' })[inp.tieSleeve || 'pvc'];
+  const crossTx = (inp) => ((inp.tieSleeve || 'pvc') === 'pvc'
+    ? '於蜂巢鋼中央縫（50 mm）內上下錯開（X 向偏下、Y 向偏上），PVC 套管外徑須能錯開'
+    : '於蜂巢鋼中央縫（50 mm）內上下錯開（X 向偏下、Y 向偏上），螺桿中心可錯開約 33 mm');
 
   /** 依輸入求自動配置（與行動版 app.js renderDesign 相同流程） */
   function autoDesign(inp) {
@@ -109,7 +115,7 @@
     const aCant = (pk, s1) => D.maxSpan(secondary, (pk / 1000 * s1) / warn, D.SUPPORT.cantilever, D.cantDefl(deflSteel));
     const base = {
       element: inp.element, B: inp.B * 1000, D: inp.D * 1000, H: Hmm,
-      sheet: size, orient, tPly: t, dSec: secondary.depth, dPri: primary.depth, wPri: primary.width,
+      sheet: size, orient, tPly: t, dSec: secondary.depth, dPri: primary.depth, wPri: primary.width, sleeve: inp.tieSleeve || 'pvc',
       s1max, s3max: inp.s3 || 1200, botMin: inp.botMin || 0, botMax: inp.botMax || Infinity,
       secLengths: secondary.lengths || null, priLengths: primary.lengths || null, tieMode: inside ? 'inside' : 'outside', corner,
       stiffeners: primary.lengths ? M.BASEBEAM_STIFFENERS : null, stiffT: M.BASEBEAM_SLOT.stiffT, slotMargin: M.BASEBEAM_SLOT.margin, tieDia: tieOpt ? tieOpt.dia : 17,
@@ -267,8 +273,8 @@
         const P = okC[0];
         setMode(P.m); runPass();
         const why = P.m === 'corner' ? '螺桿不穿柱'
-          : P.m === 'hyb' ? '螺桿平行短邊穿柱，加 PVC 套管 by site'
-            : '兩向螺桿同層交叉，於蜂巢鋼中央縫內上下錯開（X 向偏下、Y 向偏上），PVC 套管 by site';
+          : P.m === 'hyb' ? `螺桿平行短邊穿柱，${sleeveTx(inp)}`
+            : `兩向螺桿同層交叉，${crossTx(inp)}；${sleeveTx(inp)}`;
         cornerTxt = `L 型配置比較：${cmp} → 採<b>${P.name.replace(/，?每層 \d+ 支$/, '')}</b>（${why}；最大使用率 ${Math.round(P.R.rsMax * 100)}%，最小層距 ${Math.round(P.R.gmin)} mm）。`;
       } else {
         setMode('inside'); runPass();
@@ -1125,17 +1131,37 @@
       Object.entries(plankC).forEach(([l, k]) => items.push({ key: `platPlank-${l}`, name: '踏板（施工平台）', spec: `${PF.plank.w}×${l}×${PF.plank.t}t`, qty: k * PF.plank.n, unit: '片', note: `${sideTx} ${PF.plank.n} 排，${lenTx}` }));
       items.push({ key: 'platSwivel', name: `${M.WALL_UNIT_PARTS.swivel.name}（施工平台）`, spec: M.WALL_UNIT_PARTS.swivel.spec, qty: pl.posts * PF.rail.n, unit: '個', note: `每支立桿 ${PF.rail.n} 個，固定立桿與扶手` });
     }
+    // 穿柱／穿牆螺桿做法（同行動版 807a6fb）：PVC 套管（回收）／不用套管（埋入不回收）／埋入段＋兩端可回收（內牙接頭）
+    const sleeveMode = L.oneSide || (!L.wall && L.tieMode !== 'inside') ? null : (m.inp.tieSleeve || 'pvc');
+    const thkGroups = L.wall ? [{ n: L.quantities.ties, T: m.inp.D * 1000 }]
+      : [{ n: (L.tieX || []).length * L.levels, T: m.inp.D * 1000 }, { n: (L.tieY || []).length * L.levels, T: m.inp.B * 1000 }].filter((g) => g.n > 0);
+    const REC = 40; // 埋入段兩端各凹入混凝土面 40 mm（錐形塞成孔）
     if (L.oneSide) {
       items.push({ key: 'weld', name: '螺桿焊牆內鋼筋', spec: '焊接', qty: 'by site', unit: '', note: `每支螺桿內端 1 處（${L.quantities.ties} 處），焊接強度及鋼筋錨定由現場確認；螺桿埋入不回收` });
-    } else if (L.wall) {
+    } else if (L.wall && sleeveMode === 'pvc') {
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿牆）', spec: `長 ${Math.round(m.inp.D * 1000)} mm（＝牆厚）`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），兩端錐形止水塞，拆模後螺桿抽出回收` });
-    } else if (L.tieMode === 'inside') {
+    } else if (L.tieMode === 'inside' && sleeveMode === 'pvc') {
       items.push({ key: 'pvc', name: 'PVC 套管（螺桿穿柱）', spec: L.tieDir && L.tieDir !== 'XY' ? `長 ${Math.round((L.tieDir === 'X' ? m.inp.D : m.inp.B) * 1000)} mm` : `長 ${Math.round(m.inp.B * 1000)}／${Math.round(m.inp.D * 1000)} mm`, qty: 'by site', unit: '', note: `現場自備；參考每支螺桿 1 支（${L.quantities.ties} 支），含錐形止水塞` });
     }
     const tieLenR = Math.ceil(L.tieLen / 50) * 50;
     const plate = m.tieOpt && m.tieOpt.plate;
     if (L.quantities.ties > 0) {
-      items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
+      const rodNm = m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）';
+      if (sleeveMode === 'coupler') {
+        // 埋入段（一次性）＋兩端可回收外段，以內牙接頭連接
+        const embs = {};
+        thkGroups.forEach((g) => { const E = Math.floor((g.T - 2 * REC) / 50) * 50; embs[E] = embs[E] || { n: 0, T: g.T }; embs[E].n += g.n; });
+        Object.entries(embs).forEach(([E, g]) => items.push({ key: `tieEmb-${E}`, name: `埋入段${rodNm}`, spec: `長 ${E} mm`, qty: g.n, unit: '支', note: `混凝土厚 ${Math.round(g.T)}，兩端各凹入 ${REC} mm；埋入不回收（一次性）` }));
+        const outs = {};
+        thkGroups.forEach((g) => { const E = Math.floor((g.T - 2 * REC) / 50) * 50, Lo = Math.ceil(((tieLenR - E) / 2 + 30) / 50) * 50; outs[Lo] = (outs[Lo] || 0) + 2 * g.n; });
+        Object.entries(outs).forEach(([Lo, n]) => items.push({ key: `tieOut-${Lo}`, name: `可回收外段${rodNm}`, spec: `長 ${Lo} mm`, qty: n, unit: '支', note: '每支螺桿兩端各 1（旋入內牙接頭約 30 mm），拆模後拆下回收' }));
+        items.push({ key: 'tieCoupler', name: '內牙接頭（連接器）', spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配繫桿', qty: 2 * L.quantities.ties, unit: '個', note: '每支螺桿兩端各 1，置於凹孔內（錐形塞成孔 by site）' });
+        items.push({ key: 'tieRecess', name: '凹孔補平（無收縮水泥砂漿）', spec: '拆模後', qty: 'by site', unit: '', note: `每支螺桿兩端各 1 處（${2 * L.quantities.ties} 處）` });
+      } else {
+        items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
+        if (sleeveMode) items[items.length - 1].note += sleeveMode === 'pvc' ? '；拆模後抽出回收' : '；埋入不回收（一次性耗材）';
+        if (sleeveMode === 'none') items.push({ key: 'tieCut', name: '外露螺桿切除＋防鏽處理', spec: '拆模後', qty: 'by site', unit: '', note: `螺桿埋入不回收；每支兩端切除磨平（${2 * L.quantities.ties} 處），凹切後補砂漿防鏽` });
+      }
       items.push({ key: 'platenut', name: `${plate ? `盤帽 ${plate.code}` : '盤帽'}（墊板＋螺帽）`, spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿${m.tieOpt.code}同牙型）${plate ? `，底板 ${plate.base}` : ''}` : '配繫桿', qty: L.quantities.ties * (L.oneSide ? 1 : 2), unit: '個', note: `${L.oneSide ? '每支螺桿外端 1' : '每支螺桿兩端各 1'}${plate ? `，安全荷重 ${plate.safe.toLocaleString()} kgf` : '，規格另洽'}${L.wall ? '，壓於蜂巢鋼 50 mm 縫外側' : ''}` });
     }
     // 牆模系統單元（同行動版 39e05ea）：相鄰單元接縫以跨片續接螺桿（橫穿兩單元端部直立蜂巢鋼）＋兩端盤帽拉緊，每縫預設 3 層，每面皆計
@@ -1187,7 +1213,7 @@
     return `SC-${ds}-${h.toString(36).toUpperCase().padStart(7, '0')}`;
   }
 
-  const api = { DEFAULTS, reportId, pickBraceX, governing, governingWall, s1Tx, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
+  const api = { sleeveTx, crossTx, DEFAULTS, reportId, pickBraceX, governing, governingWall, s1Tx, autoDesign, solve, derive, bom, statusOf, worst, priBand, r10 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FormworkAdv = api;
 })(typeof self !== 'undefined' ? self : this);

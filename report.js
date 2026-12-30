@@ -372,7 +372,7 @@
     } else tb += t.capacity ? `<p class="xc">自訂容許拉力 ${n2(t.capacity, 2)} kN；T / T<sub>a</sub> = ${n2(t.ratio, 3)}　${okTx(t.ratio, m)}</p>` : '<p class="xc">未輸入容許拉力，不檢核。</p>';
     if (L.wall) tb += `<table class="t sm"><tr><th>螺桿列</th><th>距底 z (mm)</th><th>下方間距 (mm)</th><th>負擔高度 (mm)</th><th>局部側壓 p (kN/m²)</th><th>拉力 (kN)</th><th>判定</th></tr>${m.levelInfo.map((li) => `<tr><td>${li.i + 1}</td><td>${n2(li.z, 0)}</td><td>${n2(li.below, 0)}</td><td>${n2(li.trib, 0)}</td><td>${n2(li.p, 2)}</td><td>${n2(li.tie, 2)}</td><td>${ST[li.status]}</td></tr>`).join('')}</table><p class="xlpara sm">拉力 = max(p·h·b, R·b)：R 為直立蜂巢鋼依實際螺桿位置、隨高度變化之側壓所求之連續梁支點反力（含上下端外伸），b = ${n2(L.tribMax, 0)} mm。</p>`;
     else if (L.corner && !m.cornerOnly) tb += `<p class="xlpara sm">L 型柱模（已補穿柱螺桿）：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支。</p>`;
-    else tb += `<p class="xlpara sm">${L.tieMode === 'inside' ? `柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（PVC 套管），每支負擔寬度 b = ${n2(t.width, 0)} mm${L.priCoef ? '（b＝蜂巢鋼連續梁最大支點反力 ÷ w，依實際螺桿位置分析，非平均分配）' : ''}。` : '柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。'}</p>`;
+    else tb += `<p class="xlpara sm">${L.tieMode === 'inside' ? `柱內繫：每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支螺桿穿柱（${A.sleeveTx(m.inp)}），每支負擔寬度 b = ${n2(t.width, 0)} mm${L.priCoef ? '（b＝蜂巢鋼連續梁最大支點反力 ÷ w，依實際螺桿位置分析，非平均分配）' : ''}。` : '柱模每層 X、Y 向各 2 支繫桿，每支承受柱箍載重之一半。'}</p>`;
     sheet(`檢核${m.tieName === '角隅斜拉螺桿' ? '角隅斜拉螺桿' : '螺桿'}、盤帽之容許荷載`, tb);
     // 端部懸臂
     const cm = mem('cantilever');
@@ -395,7 +395,7 @@
       } else if (m.bothChk) {
         // L 型＋雙向補穿柱螺桿（同行動版 83b0e55）
         const k = m.bothChk;
-        oh += `<p class="xlines">L 型柱模（角隅＋雙向補穿柱螺桿，每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支）：<br>1. 各面蜂巢鋼以兩端角隅（相鄰面蜂巢鋼中心）及穿柱螺桿為支點之連續梁，依實際支點位置分析（主墊條檢核頁）。<br>2. 穿柱螺桿拉力取內支點最大反力。<br>3. 角隅斜拉螺桿拉力 = 兩向蜂巢鋼端部支點反力之合力 √(R<sub>X</sub>² + R<sub>Y</sub>²)。<br>4. 矩形連接器螺栓拉力 = 端部支點反力；蜂巢鋼另承受相鄰面端部反力之軸拉＋彎矩。<br>5. 兩向螺桿同層交叉，於蜂巢鋼中央縫內上下錯開（X 向偏下、Y 向偏上），PVC 套管 by site。</p>`
+        oh += `<p class="xlines">L 型柱模（角隅＋雙向補穿柱螺桿，每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支）：<br>1. 各面蜂巢鋼以兩端角隅（相鄰面蜂巢鋼中心）及穿柱螺桿為支點之連續梁，依實際支點位置分析（主墊條檢核頁）。<br>2. 穿柱螺桿拉力取內支點最大反力。<br>3. 角隅斜拉螺桿拉力 = 兩向蜂巢鋼端部支點反力之合力 √(R<sub>X</sub>² + R<sub>Y</sub>²)。<br>4. 矩形連接器螺栓拉力 = 端部支點反力；蜂巢鋼另承受相鄰面端部反力之軸拉＋彎矩。<br>5. 兩向螺桿同層交叉，${A.crossTx(m.inp)}；${A.sleeveTx(m.inp)}。</p>`
           + (k.rT != null ? `<div class="eq">角隅斜拉螺桿：T = √(R<sub>X</sub>² + R<sub>Y</sub>²) = <b>${n2(k.RT, 2)} kN</b>（${esc(k.label || '')}）；容許 ${n2(k.cap, 2)} kN ⇒ ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '')
           + `<div class="eq">矩形連接器：R = 端部支點反力 = ${n2(k.RE, 2)} kN；容許 4 × 303 × 198 ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
           + (k.rAx != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = 0.6 × ${k.Fy} × ${n2(k.A, 0)} ÷ 1000 = ${n2(k.Ta, 1)} kN；N / T<sub>a</sub> + M / M<sub>a</sub> = ${n2(k.RE / k.Ta, 3)} + ${n2(k.pmRb, 3)} = ${n2(k.rAx, 3)}　${ST[A.statusOf(k.rAx, m.warn)]}</div>` : '');
@@ -406,7 +406,7 @@
           + (k.rT != null ? `<div class="eq">角隅斜拉螺桿：R<sub>L</sub> = ½·p·h·L<sub>L</sub> = ${n2(k.RL, 2)} kN、R<sub>S</sub> = ½·p·h·L<sub>S</sub> = ${n2(k.RS, 2)} kN，T = √(R<sub>L</sub>² + R<sub>S</sub>²) = <b>${n2(k.T, 2)} kN</b>；容許 ${n2(k.cap, 2)} kN ⇒ ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '')
           + `<div class="eq">矩形連接器：R = max(R<sub>L</sub>, R<sub>S</sub>) = ${n2(k.R, 2)} kN；容許 4 × 303 × 198 ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
           + (k.rAx != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = ${n2(k.Ta, 1)} kN；長邊 ${n2(k.RS / k.Ta, 3)} + ${n2(k.pmRb, 3)}、短邊 ${n2(k.RL / k.Ta, 3)} + ${n2(sb.rb, 3)} ⇒ ${n2(k.rAx, 3)}　${ST[A.statusOf(k.rAx, m.warn)]}</div>` : '')
-          + `<p>每層 ${k.dir} 向（長邊）面穿柱螺桿 ${L.tiesPerLevel} 支，螺桿平行短邊穿柱（PVC 套管 by site）。</p>`;
+          + `<p>每層 ${k.dir} 向（長邊）面穿柱螺桿 ${L.tiesPerLevel} 支，螺桿平行短邊穿柱（${A.sleeveTx(m.inp)}）。</p>`;
       }
     }
     if (opt.brace) {

@@ -47,7 +47,7 @@
       pDist: $('pDist').checked, s2cap: num('s2cap') || 2000, tieMode: $('tieMode').value,
       braceType: $('braceType').value, braceFaces: +$('braceFaces').value, bracePer: $('bracePer').value, braceSides: +$('braceSides').value, braceAng: num('braceAng') || 60,
       braceP0: num('braceP0') || 0, braceQ: Number.isFinite(num('braceQ')) ? num('braceQ') : 1.5, platLive: Number.isFinite(num('platLive')) ? num('platLive') : 2.45, braceD: num('braceD') > 0 ? num('braceD') : 0,
-      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platGapMin: num('platGapMin') || 1800, platGapMax: num('platGapMax') || 2400, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, seamLv: num('seamLv') || 3, seamLen: num('seamLen') || 1200, chanBottom: $('chanBottom').value === '1', bbFoot: $('bbFoot').value, braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
+      s3: num('s3'), tieType: $('tieType').value, nutType: $('nutType').value, unitW: +$('unitW').value, wallType: +$('wallType').value, tieLenIn: num('tieLenIn') || 0, weldLen: num('weldLen') || 0, weldLeg: num('weldLeg') || 0, weldN: +$('weldN').value, weldCap: num('weldCap') || 0, unitList: $('unitList').value, platLv: $('platLv').value, platSides: +$('platSides').value, platGapMin: num('platGapMin') || 1800, platGapMax: num('platGapMax') || 2400, unitType: $('unitType').value, pipeMax: num('pipeMax') || 2400, seamLv: num('seamLv') || 3, seamLen: num('seamLen') || 1200, chanBottom: $('chanBottom').value === '1', bbFoot: $('bbFoot').value, tieSleeve: $('tieSleeve').value, braceRowN: $('braceRowN').value, unitOverride: Object.fromEntries(M.WALL_UNITS.map((u) => [u.w, { chan: num(`chan${u.w}`) || 0, pipe: num(`pipe${u.w}`) || 0, diag: num(`diag${u.w}`) || 0 }])), tieCap: num('tieCap') || 0, support: $('support').value,
       plyDeflAbs: num('plyDeflAbs') || 0, plyDeflRatio: num('plyDeflRatio') || 0, stDeflRatio: num('stDeflRatio') || 0,
       stDeflAbs: num('stDeflAbs') || 0, warnPct: num('warnPct') || 90, steelFy: num('steelFy'), steelE: num('steelE'),
     };
@@ -98,6 +98,12 @@
     $('lbB').textContent = isWall ? '牆長 L (m)' : '柱寬 B (m)';
     $('lbD').textContent = isWall ? '牆厚 t (m)' : '柱深 D (m)';
     $('tieModeRow').hidden = isWall;
+    // 穿柱／穿牆螺桿做法（同行動版 807a6fb）：單面牆、柱外繫不適用
+    $('sleeveRow').hidden = (isWall && inp.wallType === 1) || (!isWall && inp.tieMode === 'outside');
+    $('sleeveHint').hidden = $('sleeveRow').hidden;
+    $('sleeveHint').textContent = { pvc: '螺桿穿 PVC 套管，拆模後抽出重複使用；貫穿孔以無收縮水泥砂漿填補，兩端錐形止水塞。',
+      none: '螺桿直接埋入混凝土（一次性耗材）；拆模後切除外露段、磨平並做防鏽處理，無貫穿孔。',
+      coupler: '混凝土內埋入段（一次性）＋兩端內牙接頭接可回收外段螺桿；拆模只拆外段，柱／牆面留小凹孔補平。' }[inp.tieSleeve] || '';
     $('plyCustomRow').hidden = inp.plyBasis !== 'custom'; $('plyGradeRow').hidden = $('plyTermRow').hidden = inp.plyBasis !== 'code';
     const one = isWall && inp.wallType === 1; $('oneSideSet').hidden = !one;
     $('platSideRow').hidden = !isWall || one; $('platSet').hidden = !isWall; // 施工平台只提供牆模
