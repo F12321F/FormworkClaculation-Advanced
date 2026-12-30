@@ -225,6 +225,12 @@
       h += `<tr><td>矩形連接器<br><small>L 型直角接頭</small></td><td>每面 4 組 5/8" A325，F<sub>t</sub> = ${k.Ft} MPa、A<sub>b</sub> = ${k.Ab} mm²</td><td colspan="5">螺栓拉力 R = ½·p·h·b = ${fmt(k.R, 2)} kN / 容許 4·F<sub>t</sub>·A<sub>b</sub> = ${fmt(k.Rcap, 1)} kN　${pct(k.rC)}</td><td>${TAG[st(k.rC)]}</td></tr>`;
       if (k.rT != null) h += `<tr><td>主墊條 軸拉＋彎矩<br><small>相鄰面反力 R 為軸拉</small></td><td>T<sub>a</sub> = 0.6F<sub>y</sub>·A = 0.6 × ${k.Fy} × ${fmt(k.A, 0)} = ${fmt(k.Ta, 1)} kN</td><td colspan="5">N/T<sub>a</sub> + M/M<sub>a</sub> = ${fmt(k.rN, 3)} + ${fmt(k.rb, 3)} = ${pct(k.rT)}</td><td>${TAG[st(k.rT)]}</td></tr>`;
     }
+    if (m.bothChk) { // L 型＋雙向補穿柱螺桿（同行動版 83b0e55）
+      const k = m.bothChk;
+      if (k.rT != null) h += `<tr><td>角隅斜拉螺桿<br><small>${esc(k.label || '')}</small></td><td>T = √(R<sub>X</sub>² + R<sub>Y</sub>²)<br><small>兩向蜂巢鋼端部（角隅）支點反力，依連續梁分析</small></td><td colspan="5">T = ${fmt(k.RT, 2)} kN / 容許 ${fmt(k.cap, 1)} kN　${pct(k.rT)}</td><td>${TAG[st(k.rT)]}</td></tr>`;
+      h += `<tr><td>矩形連接器<br><small>L 型直角接頭</small></td><td>螺栓拉力 R = 端部支點反力<br><small>每面 4 組 5/8" A325，F<sub>t</sub> = 303 MPa</small></td><td colspan="5">R = ${fmt(k.RE, 2)} kN / 容許 ${fmt(k.Rcap, 1)} kN　${pct(k.rC)}</td><td>${TAG[st(k.rC)]}</td></tr>`;
+      if (k.rAx != null) h += `<tr><td>主墊條 軸拉＋彎矩<br><small>相鄰面端部反力為軸拉</small></td><td>T<sub>a</sub> = 0.6F<sub>y</sub>·A = ${fmt(k.Ta, 1)} kN</td><td colspan="5">${fmt(k.RE / k.Ta, 3)} + ${fmt(k.pmRb, 3)} = ${pct(k.rAx)}</td><td>${TAG[st(k.rAx)]}</td></tr>`;
+    }
     if (m.hybChk) {
       const k = m.hybChk, sb = k.sb;
       h += `<tr><td>短邊主墊條<br><small>${k.label}，角隅支點單跨簡支</small></td><td>${m.primary.name}</td><td>${fmt(k.Ls, 0)}</td><td>${fmt(k.wS, 2)}</td><td>${cell(sb.bend, sb.rb)}</td><td>${cell(sb.shear, sb.rv)}</td><td>${fmt(sb.delta, 2)} / ${fmt(sb.deltaAllow, 2)}<br>${pct(sb.rd)}</td><td>${TAG[st(k.rS)]}</td></tr>`;

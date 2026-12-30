@@ -238,7 +238,7 @@
       { key: 'platRail', group: '施工平台', label: `護欄桿柱 ${M.PLATFORM.post.spec}`, def: true, avail: !!m.platRailChk },
       { key: 'platPlank', group: '施工平台', label: `踏板 ${M.PLATFORM.plank.w}×${M.PLATFORM.plank.t}t`, def: true, avail: !!m.platPlankChk },
       { key: 'hexPin', label: '六角插銷', def: true, avail: !!(m.pinChk || m.platChk || hasPipe) },
-      { key: 'corner', label: 'L 型角隅／矩形連接器', def: true, avail: !!(m.cornerChk || m.hybChk) },
+      { key: 'corner', label: 'L 型角隅／矩形連接器', def: true, avail: !!(m.cornerChk || m.hybChk || m.bothChk) },
       { key: 'channel', label: '槽鋼', def: true, avail: hasChan },
       { key: 'clamp', label: '蜂巢鋼緊結＋鋼管', def: true, avail: hasPipe },
       { key: 'jointRod', label: '單元續接螺桿', def: true, avail: !!(L.joints && L.joints.length && L.linkZ) },
@@ -392,6 +392,13 @@
         oh += `<p class="xlines">L 型柱模：<br>1. 蜂巢鋼以相鄰面蜂巢鋼中心為支點之單跨簡支梁檢核（跨距 ${n2(L.s3act, 0)} mm）。<br>2. 角隅斜拉螺桿拉力 = 相鄰兩面端部反力之合力 = √2 × ½·p·h·b。<br>3. 矩形連接器螺栓受拉 R = ½·p·h·b。<br>4. 蜂巢鋼另以相鄰面反力為軸拉，與彎矩組合檢核。</p>`
           + `<div class="eq">矩形連接器：R = ½ × ${n2(t.q, 2)} × ${n2(t.trib, 0)} × ${n2(t.width, 0)} ÷ 10⁶ = <b>${n2(k.R, 2)} kN</b>；容許 = 4 × F<sub>t</sub> × A<sub>b</sub> = 4 × ${k.Ft} × ${k.Ab} ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ R / Ra = ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
           + (k.rT != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = 0.6 × ${k.Fy} × ${n2(k.A, 0)} ÷ 1000 = ${n2(k.Ta, 1)} kN；N / T<sub>a</sub> + M / M<sub>a</sub> = ${n2(k.rN, 3)} + ${n2(k.rb, 3)} = ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '');
+      } else if (m.bothChk) {
+        // L 型＋雙向補穿柱螺桿（同行動版 83b0e55）
+        const k = m.bothChk;
+        oh += `<p class="xlines">L 型柱模（角隅＋雙向補穿柱螺桿，每層 X 向 ${L.tieX.length} 支、Y 向 ${L.tieY.length} 支）：<br>1. 各面蜂巢鋼以兩端角隅（相鄰面蜂巢鋼中心）及穿柱螺桿為支點之連續梁，依實際支點位置分析（主墊條檢核頁）。<br>2. 穿柱螺桿拉力取內支點最大反力。<br>3. 角隅斜拉螺桿拉力 = 兩向蜂巢鋼端部支點反力之合力 √(R<sub>X</sub>² + R<sub>Y</sub>²)。<br>4. 矩形連接器螺栓拉力 = 端部支點反力；蜂巢鋼另承受相鄰面端部反力之軸拉＋彎矩。<br>5. 兩向螺桿同層交叉，於蜂巢鋼中央縫內上下錯開（X 向偏下、Y 向偏上），PVC 套管 by site。</p>`
+          + (k.rT != null ? `<div class="eq">角隅斜拉螺桿：T = √(R<sub>X</sub>² + R<sub>Y</sub>²) = <b>${n2(k.RT, 2)} kN</b>（${esc(k.label || '')}）；容許 ${n2(k.cap, 2)} kN ⇒ ${n2(k.rT, 3)}　${ST[A.statusOf(k.rT, m.warn)]}</div>` : '')
+          + `<div class="eq">矩形連接器：R = 端部支點反力 = ${n2(k.RE, 2)} kN；容許 4 × 303 × 198 ÷ 1000 = ${n2(k.Rcap, 1)} kN（5/8" A325）⇒ ${n2(k.rC, 3)}　${ST[A.statusOf(k.rC, m.warn)]}</div>`
+          + (k.rAx != null ? `<div class="eq">主墊條軸拉＋彎矩：T<sub>a</sub> = 0.6 F<sub>y</sub> A = 0.6 × ${k.Fy} × ${n2(k.A, 0)} ÷ 1000 = ${n2(k.Ta, 1)} kN；N / T<sub>a</sub> + M / M<sub>a</sub> = ${n2(k.RE / k.Ta, 3)} + ${n2(k.pmRb, 3)} = ${n2(k.rAx, 3)}　${ST[A.statusOf(k.rAx, m.warn)]}</div>` : '');
       } else if (m.hybChk) {
         const k = m.hybChk, sb = k.sb;
         oh += `<p class="xlines">L 型柱模（角隅＋${k.dir} 向長邊面補穿柱螺桿）：<br>1. 長邊蜂巢鋼以角隅及穿柱螺桿為支點之連續梁（最大跨距 ${n2(k.Lc, 0)} mm）。<br>2. 穿柱螺桿拉力取中間支點反力 1.25·p·h·L（保守）。<br>3. 短邊蜂巢鋼以角隅為支點之單跨簡支梁（跨距 ${n2(k.Ls, 0)} mm）。<br>4. 角隅斜拉螺桿拉力 = 長、短邊端部反力（各取 ½·p·h·L，保守）之合力。<br>5. 矩形連接器螺栓受拉取兩者大值。<br>6. 蜂巢鋼另以相鄰面反力為軸拉，與彎矩組合檢核。</p>`

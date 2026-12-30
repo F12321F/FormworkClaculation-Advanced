@@ -224,7 +224,8 @@ console.log('platform std length tests passed');
   assert.strictEqual(w.rules.find((r) => r.key === 'jointRod').status, 'ok'); }
 console.log('joint rod tests passed');
 // L 型柱模（行動版 a6a8aa0）
-{ const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner' }), it = A.bom(c, 1).items, q = (k) => (it.find((x) => x.key === k) || {}).qty;
+// 預設 1.3×1.3 自 83b0e55 起改選雙向補穿柱，故以 0.6×0.6（只用角隅）測
+{ const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 0.6, D: 0.6 }), it = A.bom(c, 1).items, q = (k) => (it.find((x) => x.key === k) || {}).qty;
   assert.ok(c.L.corner && c.L.tieMode === 'outside' && c.cornerOnly && Math.abs(c.tieShare - Math.SQRT1_2) < 1e-12);
   const nl = c.L.levels; assert.ok(q('rectConn') === 2 * nl && q('rectConnBolt') === 16 * nl && q('diagSeat') === 4 * nl && q('cornerRod') === 2 * nl && q('cornerNut') === 4 * nl && !q('tie') && q('beamClip') === c.L.quantities.beamClips && q('beamClip') >= c.L.secLines * nl * 2);
   assert.ok(c.items.some((x) => x.key === 'rectConn') && c.items.some((x) => x.key === 'priAxial'));
@@ -236,11 +237,12 @@ console.log('joint rod tests passed');
 { const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 1.5, D: 1.3, htotal: 6.1 });
   assert.strictEqual(A.bom(c, 1).items.find((x) => x.key === 'beamClip').qty, c.L.quantities.beamClips); }
 // L 型：只用角隅 vs 角隅＋長邊面單向補穿柱螺桿（行動版 4b2f197）
-{ const h = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 1.5, D: 2.0, factor: 63.27 / 43.88 });
-  assert.ok(h.L.tieDir === 'Y' && h.L.tieMode === 'inside' && h.hybChk && h.L.shortSpan > 0 && /角隅＋Y 向/.test(h.cornerTxt));
+// 自 83b0e55 起另有雙向補穿柱候選；以 2.0×1.2、H4（單向較少層）測單向分支
+{ const h = A.solve({ ...A.DEFAULTS, tieMode: 'corner', B: 2.0, D: 1.2, htotal: 4.0 });
+  assert.ok(h.L.tieDir === 'X' && h.L.tieMode === 'inside' && h.hybChk && h.L.shortSpan > 0 && /角隅＋X 向/.test(h.cornerTxt));
   assert.ok(['shortPri', 'cornerRodT', 'rectConn', 'priAxial'].every((k) => h.items.some((x) => x.key === k)));
   assert.ok(Math.abs(h.hybChk.T - Math.hypot(h.hybChk.RL, h.hybChk.RS)) < 1e-9 && h.hybChk.R === Math.max(h.hybChk.RL, h.hybChk.RS));
-  const it = A.bom(h, 1).items; assert.ok(it.find((x) => x.key === 'pvc').spec === `長 1500 mm` && it.some((x) => x.key === 'cornerChan'));
+  const it = A.bom(h, 1).items; assert.ok(it.find((x) => x.key === 'pvc').spec === `長 1200 mm` && it.some((x) => x.key === 'cornerChan'));
   assert.ok(h.L.corner.chanLen % 500 === 0 && h.L.corner.chanLen >= h.L.priZ[h.L.priZ.length - 1] - h.L.priZ[0] + 200); }
 // 斜撐指定設計軸力 P0、六角頭插銷、施工平台插銷（行動版 4b2f197）
 { const M2 = require('../core/materials.js');
@@ -336,4 +338,14 @@ console.log('brace-first platform tests passed');
   const lv = w.levelInfo || [];
   assert.ok(Math.abs(Math.max(...lv.map((x) => x.tie)) - w.res.tie.force) < 0.05 || !lv.length);
   console.log('tie reaction tests passed');
+}
+
+// L 型＋雙向補穿柱螺桿（行動版 83b0e55）：1.3×1.3 預設 → 角隅＋雙向（每面 1 支），角隅斜拉螺桿取兩向端部反力合力
+{
+  const c = A.solve({ ...A.DEFAULTS, tieMode: 'corner' });
+  assert.strictEqual(c.L.tieDir, 'XY'); assert.ok(c.bothChk && c.L.cornerRw && c.L.cornerRw.T > c.L.cornerRw.R);
+  assert.strictEqual(c.L.tieX.length, 1); assert.strictEqual(c.L.tieY.length, 1);
+  assert.ok(/雙向補穿柱螺桿/.test(c.cornerTxt) && c.items.some((x) => x.key === 'cornerRodT') && c.overall !== 'ng');
+  assert.ok(/\d+／\d+ mm/.test(A.bom(c, 1).items.find((x) => x.key === 'pvc').spec));
+  console.log('L-type two-way tie tests passed');
 }
