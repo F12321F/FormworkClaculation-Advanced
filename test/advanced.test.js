@@ -367,3 +367,15 @@ console.log('brace-first platform tests passed');
   assert.ok(it({ ...w, wallType: 1, tieSleeve: 'coupler' }).some((x) => x.key === 'tie'));
   console.log('tie sleeve method tests passed');
 }
+
+// L 型螺桿配置手動指定、蓮霧頭（行動版 0316fa7）
+{
+  const L0 = { ...A.DEFAULTS, tieMode: 'corner', B: 2.4, D: 2.4, htotal: 3.0 };
+  const au = A.solve(L0), bo = A.solve({ ...L0, cornerPlan: 'both' }), co = A.solve({ ...L0, cornerPlan: 'corner' });
+  assert.strictEqual(au.L.tieDir, 'XY'); assert.strictEqual(au.L.tiesPerLevel, 2);
+  assert.strictEqual(bo.L.tiesPerLevel, 4); assert.ok(/手動指定/.test(bo.cornerTxt) && /自動會選/.test(bo.cornerTxt));
+  assert.ok(!co.L.tieDir && co.L.tieMode === 'outside' && /手動指定：只用角隅/.test(co.cornerTxt));
+  const it = A.bom(A.solve({ ...A.DEFAULTS, element: 'wall', tieSleeve: 'coupler' }), 1).items;
+  assert.strictEqual(it.find((x) => x.key === 'tieCone').qty, it.find((x) => x.key === 'tieCoupler').qty);
+  console.log('L-type manual plan / cone tests passed');
+}

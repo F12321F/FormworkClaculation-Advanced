@@ -155,6 +155,13 @@
         </div>
         <div id="priHint" class="hint"></div>
         <label id="tieModeRow">柱箍繫桿位置<select id="tieMode"><option value="outside">柱外（螺桿走柱外）</option><option value="inside">柱內（螺桿穿柱）</option><option value="corner">L 型（角隅斜拉，螺桿不穿柱；限蜂巢鋼）</option></select></label>
+        <label id="cornerPlanRow" hidden>L 型螺桿配置<select id="cornerPlan">
+          <option value="auto" selected>自動（取蜂巢鋼層數最少）</option>
+          <option value="corner">只用角隅（螺桿不穿柱）</option>
+          <option value="hyb">角隅＋單向補穿柱螺桿</option>
+          <option value="both1">角隅＋雙向補穿柱螺桿（每面 1 支）</option>
+          <option value="both">角隅＋雙向補穿柱螺桿（依螺桿間距）</option>
+        </select></label>
         <div class="hint" id="cornerHint" hidden></div>
         <label id="sleeveRow">穿柱／穿牆螺桿做法<select id="tieSleeve">
           <option value="pvc" selected>PVC 套管（螺桿抽出回收）</option>

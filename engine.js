@@ -38,7 +38,7 @@
     secType: 'TopBeam', secThk: 2.3, s1auto: true, s1: 250, s1grade: true, s1cap: 350,
     priType: 'BaseBeam', s2auto: true, s2round: 100, s2: 1500, botMin: 300, botMax: 400,
     pDist: true, s2cap: 2000, tieMode: 'outside', braceType: 'auto', braceFaces: 4, bracePer: 'auto', braceSides: 1, braceAng: 60, braceP0: 0, braceQ: 1.5, platLive: 2.45, braceD: 0, braceSp: 2400,
-    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, bbFoot: 'wedge', tieSleeve: 'pvc', chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
+    s3: 1200, tieType: 'TR17', nutType: 'WN-92P', tieCap: 0, unitW: 2440, unitList: '', platLv: 'auto', platSides: 1, wallType: 2, tieLenIn: 0, weldLen: 100, weldLeg: 6, weldN: 2, weldCap: 0, platGapMin: 1800, platGapMax: 2400, unitType: 'rc', pipeMax: 2400, seamLv: 3, seamLen: 1200, bbFoot: 'wedge', tieSleeve: 'pvc', cornerPlan: 'auto', chanBottom: false, unitOverride: {}, braceRowN: '1', support: 'continuous',
     plyDeflAbs: 3, plyDeflRatio: 0, stDeflRatio: 360, stDeflAbs: 0, warnPct: 90, steelFy: 245, steelE: 200000,
   };
 
@@ -269,7 +269,13 @@
       });
       const cmp = C.map((x) => `${x.name} ${x.R.ok ? `${x.R.n} 層` : `不可行（${Math.round(x.R.rsMax * 100)}%）`}`).join('；');
       const okC = C.filter((x) => x.R.ok).sort((a, b) => a.R.n - b.R.n || a.ties - b.ties);
-      if (okC.length) {
+      const want = inp.cornerPlan || 'auto'; // L 型螺桿配置手動指定（同行動版 0316fa7）
+      const man = want !== 'auto' ? (C.find((x) => x.m === want) || C.find((x) => x.m === 'both1')) : null;
+      if (man) {
+        const P = man;
+        setMode(P.m); runPass();
+        cornerTxt = `L 型配置比較：${cmp} → <b>手動指定：${P.name.replace(/，?每層 \d+ 支$/, '')}</b>（每層 ${P.ties} 支；${P.R.ok ? `最大使用率 ${Math.round(P.R.rsMax * 100)}%，最小層距 ${Math.round(P.R.gmin)} mm` : `⚠ 層距縮至蜂巢鋼寬仍不足（${Math.round(P.R.rsMax * 100)}%），請改其他配置`}）${okC.length && okC[0].m !== P.m ? `；自動會選「${okC[0].name}」${okC[0].R.n} 層` : ''}。`;
+      } else if (okC.length) {
         const P = okC[0];
         setMode(P.m); runPass();
         const why = P.m === 'corner' ? '螺桿不穿柱'
@@ -1155,7 +1161,8 @@
         const outs = {};
         thkGroups.forEach((g) => { const E = Math.floor((g.T - 2 * REC) / 50) * 50, Lo = Math.ceil(((tieLenR - E) / 2 + 30) / 50) * 50; outs[Lo] = (outs[Lo] || 0) + 2 * g.n; });
         Object.entries(outs).forEach(([Lo, n]) => items.push({ key: `tieOut-${Lo}`, name: `可回收外段${rodNm}`, spec: `長 ${Lo} mm`, qty: n, unit: '支', note: '每支螺桿兩端各 1（旋入內牙接頭約 30 mm），拆模後拆下回收' }));
-        items.push({ key: 'tieCoupler', name: '內牙接頭（連接器）', spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配繫桿', qty: 2 * L.quantities.ties, unit: '個', note: '每支螺桿兩端各 1，置於凹孔內（錐形塞成孔 by site）' });
+        items.push({ key: 'tieCoupler', name: '內牙接頭（連接器）', spec: m.tieOpt ? `${m.tieOpt.thread} Ø${m.tieOpt.dia}（與螺桿同牙型）` : '配繫桿', qty: 2 * L.quantities.ties, unit: '個', note: '每支螺桿兩端各 1，置於蓮霧頭內' });
+        items.push({ key: 'tieCone', name: '蓮霧頭（錐形塞）', spec: m.tieOpt ? `配 ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '配繫桿', qty: 2 * L.quantities.ties, unit: '個', note: `每支螺桿兩端各 1，貼模板內側成凹孔（深約 ${REC} mm）；拆模後取出` });
         items.push({ key: 'tieRecess', name: '凹孔補平（無收縮水泥砂漿）', spec: '拆模後', qty: 'by site', unit: '', note: `每支螺桿兩端各 1 處（${2 * L.quantities.ties} 處）` });
       } else {
         items.push({ key: 'tie', name: m.tieOpt ? `螺桿${m.tieOpt.code} ${m.tieOpt.thread} Ø${m.tieOpt.dia}` : '繫桿（含螺帽、墊板）', spec: `長${L.oneSide ? '' : '約'} ${tieLenR} mm`, qty: L.quantities.ties, unit: '支', note: L.wall ? `直立蜂巢鋼 ${L.tiesPerLevel} 支 × 每支 ${L.levels} 支${L.oneSide ? '；外端盤帽、內端焊牆內鋼筋' : ''}` : `${L.levels} 層 × ${L.tiesPerLevel} 支` });
