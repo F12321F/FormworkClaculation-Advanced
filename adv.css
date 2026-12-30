@@ -504,3 +504,11 @@ body.calc-stale .center, body.calc-stale #panel { opacity: .55; transition: opac
 @media print { .calc-bar { display: none !important; } }
 .inputs label.calc-auto { flex-direction: row; align-items: center; margin: 0; font-size: .85rem; color: var(--fg); }
 .inputs label.calc-auto input { width: auto; }
+
+/* 深色模式：輸入欄維持淺底，字改中深灰（同行動版 5341fb2；原本沿用深色主題之淺色字，在淺底上幾乎看不見） */
+@media (prefers-color-scheme: dark) {
+  #inputs input[type=number], #inputs input[type=text], #inputs input[type=date], #inputs select { color: #374151; }
+  #inputs input.is-auto, #inputs select.is-auto, #inputs input:disabled, #inputs input[readonly] { color: #64748b; }
+  #inputs input::placeholder { color: #94a3b8; }
+  #inputs select option { color: #1f2933; background: #fff; }
+}
